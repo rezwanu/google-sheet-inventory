@@ -1880,6 +1880,14 @@ function CreateOrderModal({
   const [notes, setNotes] = useState(initialOrder?.Notes || '');
   const [reserveStock, setReserveStock] = useState(initialOrder?.StockReserved ?? true);
   const [isPreOrder, setIsPreOrder] = useState(initialOrder?.IsPreOrder ?? false);
+  const [syncToLedger, setSyncToLedger] = useState(() =>
+    Boolean(
+      initialOrder?.SyncToCustomerLedger ??
+        (initialOrder?.OrderSource === 'In-Store / POS' ||
+          initialOrder?.OrderSource === 'Walk-in' ||
+          initialOrder?.CourierName === 'Counter Pickup')
+    )
+  );
 
   // পণ্য কার্ট স্টেট
   const [selectedItems, setSelectedItems] = useState(
@@ -1913,6 +1921,7 @@ function CreateOrderModal({
     if (src === 'In-Store / POS' || src === 'Walk-in') {
       setCourierName('Counter Pickup');
       setDeliveryCharge(0);
+      setSyncToLedger(true);
       if (!customerAddress || customerAddress.trim() === '') {
         setCustomerAddress('কাউন্টার / শোরুম পিকআপ');
       }
@@ -2033,6 +2042,7 @@ function CreateOrderModal({
       Notes: notes.trim(),
       StockReserved: isPreOrder ? false : reserveStock,
       IsPreOrder: isPreOrder,
+      SyncToCustomerLedger: dueAmount > 0 ? syncToLedger : false,
       CreatedAt: initialOrder ? initialOrder.CreatedAt : new Date().toISOString(),
       UpdatedAt: new Date().toISOString(),
       ActivityLog: initialOrder
@@ -2441,6 +2451,20 @@ function CreateOrderModal({
                 </span>
               </div>
             </div>
+
+            {dueAmount > 0 && !initialOrder && (
+              <label className="flex items-center gap-2.5 p-3 rounded-md bg-[#FAFAFA] border border-neutral-200/80 text-xs text-[#111111] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncToLedger}
+                  onChange={(e) => setSyncToLedger(e.target.checked)}
+                  className="w-4 h-4 rounded accent-[#0F172A] cursor-pointer"
+                />
+                <span>
+                  এই বকেয়া (<span className="font-mono tabular-nums font-semibold text-[#B91C1C]">{currencySymbol}{dueAmount}</span>) সরাসরি গ্রাহকের <strong>বাকির খাতা ও লেজারে</strong> যোগ করুন
+                </span>
+              </label>
+            )}
           </div>
 
           {/* ডেলিভারি নির্দেশিকা ও স্টক রিজার্ভ */}

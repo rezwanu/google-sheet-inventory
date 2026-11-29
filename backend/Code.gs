@@ -2228,14 +2228,17 @@ function handleCreateSale(spreadsheet, payload) {
     notes || ''
   ]);
 
-  // ৫. কাস্টমার ডাটাবেসে তথ্য স্বয়ংক্রিয় সংরক্ষণ ও হালনাগাদ
+  // ৫. কাস্টমার ডাটাবেসে তথ্য স্বয়ংক্রিয় সংরক্ষণ ও হালনাগাদ (বকেয়া ও লেজারসহ)
   const cName = String(customerName || '').trim();
   const cPhone = String(customerPhone || '').trim();
   const cEmail = String(payload.customerEmail || '').trim();
   const cAddress = String(payload.customerAddress || '').trim();
   const cType = String(payload.customerType || 'Regular').trim();
+  const dueAmount = Number(payload.dueAmount !== undefined ? payload.dueAmount : (payload.DueAmount || 0)) || 0;
+  const paidAmount = payload.paidAmount !== undefined ? Number(payload.paidAmount) : Math.max(0, grandTotal - dueAmount);
+  const timestampStr = Utilities.formatDate(timestamp, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
 
-  if (cName && cName !== 'Walk-in Customer') {
+  if (cPhone || (cName && cName !== 'Walk-in Customer')) {
     try {
       const customersSheet = ensureCustomersSheet(spreadsheet);
       const custData = getSheetRowsAsObjects(SHEETS.CUSTOMERS);
@@ -2243,7 +2246,7 @@ function handleCreateSale(spreadsheet, payload) {
       // ফোন অথবা নাম দিয়ে কাস্টমার মেলানো
       const existingCust = custData.find(c => 
         (cPhone && String(c.Phone || '').trim() === cPhone) ||
-        (cName && String(c.CustomerName || '').trim().toLowerCase() === cName.toLowerCase())
+        (cName && cName !== 'Walk-in Customer' && String(c.CustomerName || '').trim().toLowerCase() === cName.toLowerCase())
       );
 
       const custHeaders = customersSheet.getRange(1, 1, 1, customersSheet.getLastColumn()).getValues()[0];
@@ -2256,6 +2259,10 @@ function handleCreateSale(spreadsheet, payload) {
         CustomerType: findCol(custHeaders, 'CustomerType', 'Type'),
         TotalOrders: findCol(custHeaders, 'TotalOrders', 'Orders'),
         TotalSpent: findCol(custHeaders, 'TotalSpent', 'Spent'),
+        TotalPurchases: findCol(custHeaders, 'TotalPurchases'),
+        TotalPaid: findCol(custHeaders, 'TotalPaid', 'Paid'),
+        CurrentDue: findCol(custHeaders, 'CurrentDue', 'Due'),
+        LastPaymentDate: findCol(custHeaders, 'LastPaymentDate'),
         Status: findCol(custHeaders, 'Status'),
         CreatedAt: findCol(custHeaders, 'CreatedAt', 'Created'),
         UpdatedAt: findCol(custHeaders, 'UpdatedAt', 'Updated')
@@ -2269,15 +2276,31 @@ function handleCreateSale(spreadsheet, payload) {
       const segCol = findCol(custHeaders, 'CustomerSegment', 'Segment');
       const lastOrderCol = findCol(custHeaders, 'LastOrderDate', 'LastOrder');
 
+      let resolvedCustId = '';
+      let resolvedBalanceAfterSale = 0;
+
       if (existingCust && existingCust._rowIndex) {
-        // বিদ্যমান কাস্টমার আপডেট (মোট অর্ডার ও স্পেন্ট বৃদ্ধি)
+        resolvedCustId = String(existingCust.CustomerID || '').trim();
+        // বিদ্যমান কাস্টমার আপডেট (মোট অর্ডার, স্পেন্ট, বকেয়া ও পরিশোধ বৃদ্ধি)
         const prevOrders = Number(existingCust.TotalOrders) || 0;
         const prevSpent = Number(existingCust.TotalSpent) || 0;
+        const prevPurchases = Number(existingCust.TotalPurchases) || prevSpent;
+        const prevPaid = Number(existingCust.TotalPaid) || 0;
+        const prevDue = Number(existingCust.CurrentDue) || 0;
+
         const newOrders = prevOrders + 1;
         const newSpent = prevSpent + grandTotal;
+        const newPurchases = prevPurchases + grandTotal;
+        const newPaid = prevPaid + paidAmount;
+        const newDue = Math.max(0, prevDue + dueAmount);
+        resolvedBalanceAfterSale = newDue;
         
         if (colMap.TotalOrders !== -1) customersSheet.getRange(existingCust._rowIndex, colMap.TotalOrders + 1).setValue(newOrders);
         if (colMap.TotalSpent !== -1) customersSheet.getRange(existingCust._rowIndex, colMap.TotalSpent + 1).setValue(newSpent);
+        if (colMap.TotalPurchases !== -1) customersSheet.getRange(existingCust._rowIndex, colMap.TotalPurchases + 1).setValue(newPurchases);
+        if (colMap.TotalPaid !== -1) customersSheet.getRange(existingCust._rowIndex, colMap.TotalPaid + 1).setValue(newPaid);
+        if (colMap.CurrentDue !== -1) customersSheet.getRange(existingCust._rowIndex, colMap.CurrentDue + 1).setValue(newDue);
+        if (paidAmount > 0 && colMap.LastPaymentDate !== -1) customersSheet.getRange(existingCust._rowIndex, colMap.LastPaymentDate + 1).setValue(timestampStr);
         if (cAddress && colMap.Address !== -1 && !existingCust.Address) customersSheet.getRange(existingCust._rowIndex, colMap.Address + 1).setValue(cAddress);
         if (cEmail && colMap.Email !== -1 && !existingCust.Email) customersSheet.getRange(existingCust._rowIndex, colMap.Email + 1).setValue(cEmail);
 
@@ -2306,16 +2329,23 @@ function handleCreateSale(spreadsheet, payload) {
         if (colMap.UpdatedAt !== -1) customersSheet.getRange(existingCust._rowIndex, colMap.UpdatedAt + 1).setValue(timestamp);
       } else {
         // নতুন কাস্টমার এন্ট্রি তৈরি (ডায়নামিক কলাম ম্যাপিং দ্বারা)
-        const custId = generateUniqueId('CUST');
+        const custId = String(payload.customerId || '').trim() || generateUniqueId('CUST');
+        resolvedCustId = custId;
+        resolvedBalanceAfterSale = Math.max(0, dueAmount);
+
         const newRow = new Array(custHeaders.length).fill('');
         if (colMap.CustomerID !== -1) newRow[colMap.CustomerID] = custId;
-        if (colMap.CustomerName !== -1) newRow[colMap.CustomerName] = cName;
+        if (colMap.CustomerName !== -1) newRow[colMap.CustomerName] = cName || 'নামহীন গ্রাহক';
         if (colMap.Phone !== -1) newRow[colMap.Phone] = cPhone;
         if (colMap.Email !== -1) newRow[colMap.Email] = cEmail;
         if (colMap.Address !== -1) newRow[colMap.Address] = cAddress;
         if (colMap.CustomerType !== -1) newRow[colMap.CustomerType] = cType;
         if (colMap.TotalOrders !== -1) newRow[colMap.TotalOrders] = 1;
         if (colMap.TotalSpent !== -1) newRow[colMap.TotalSpent] = grandTotal;
+        if (colMap.TotalPurchases !== -1) newRow[colMap.TotalPurchases] = grandTotal;
+        if (colMap.TotalPaid !== -1) newRow[colMap.TotalPaid] = paidAmount;
+        if (colMap.CurrentDue !== -1) newRow[colMap.CurrentDue] = resolvedBalanceAfterSale;
+        if (paidAmount > 0 && colMap.LastPaymentDate !== -1) newRow[colMap.LastPaymentDate] = timestampStr;
         if (colMap.Status !== -1) newRow[colMap.Status] = 'Active';
         if (colMap.CreatedAt !== -1) newRow[colMap.CreatedAt] = timestamp;
         if (colMap.UpdatedAt !== -1) newRow[colMap.UpdatedAt] = timestamp;
@@ -2327,6 +2357,28 @@ function handleCreateSale(spreadsheet, payload) {
         if (lastOrderCol !== -1) newRow[lastOrderCol] = timestamp;
 
         customersSheet.appendRow(newRow);
+      }
+
+      // যদি বিক্রয়ে বকেয়া (dueAmount > 0) থাকে, তবে CustomerLedger শিটে 'Sale' (Debit) রো যোগ করা
+      if (dueAmount > 0) {
+        const ledgerSheet = ensureCustomerLedgerSheet(spreadsheet);
+        ledgerSheet.appendRow([
+          generateUniqueId('LEDGER'),
+          timestampStr,
+          resolvedCustId,
+          cName || (existingCust ? existingCust.CustomerName : 'Customer'),
+          cPhone || (existingCust ? existingCust.Phone : ''),
+          invoiceNo,
+          invoiceNo,
+          'Sale',
+          dueAmount, // Debit (বাকি বিক্রয়)
+          0,         // Credit
+          resolvedBalanceAfterSale,
+          paymentMethod || 'Due',
+          payload.transactionRef || '',
+          cashierEmail || 'POS Cashier',
+          notes || (paymentMethod === 'Split' ? 'মাল্টি-পেমেন্ট স্প্লিট বাকি' : 'ইনভয়েস বিক্রয়ের বাকি')
+        ]);
       }
     } catch (custErr) {
       Logger.log('Customer sync soft error: ' + custErr.toString());
@@ -3950,6 +4002,10 @@ function doPost(e) {
         result = handleRecordCustomerPayment(spreadsheet, payload);
         break;
 
+      case 'addCustomerDue':
+        result = handleAddCustomerDue(spreadsheet, payload);
+        break;
+
       case 'updateCustomerCreditLimit':
         result = handleUpdateCustomerCreditLimit(spreadsheet, payload);
         break;
@@ -4411,10 +4467,130 @@ function handleUpdateCustomerCreditLimit(spreadsheet, payload) {
 
   SpreadsheetApp.flush();
 
+  // কাস্টমার লেজারে নতুন বাকি / পূর্বের জের / সমন্বয় এন্ট্রি (OpeningDue, Sale, Adjustment)
+  // এবং ক্রেডিট লিমিট আপডেট হ্যান্ডলার
   return {
     success: true,
     message: `গ্রাহকের ক্রেডিট লিমিট ৳${creditLimit} হিসেবে সফলভাবে হালনাগাদ করা হয়েছে।`,
     data: { customerId: target.CustomerID, creditLimit: creditLimit }
+  };
+}
+
+/**
+ * ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue) অথবা বকেয়া মওকুফ/সমন্বয় (Adjustment) হ্যান্ডলার
+ */
+function handleAddCustomerDue(spreadsheet, payload) {
+  const amount = Number(payload.amount || payload.Amount || 0);
+  if (isNaN(amount) || amount <= 0) {
+    return { success: false, message: 'সঠিক টাকার পরিমাণ প্রদান করুন।' };
+  }
+
+  const customerId = String(payload.customerId || payload.CustomerID || '').trim();
+  const phone = String(payload.customerPhone || payload.phone || payload.Phone || '').trim();
+  const name = String(payload.customerName || payload.name || payload.CustomerName || '').trim();
+  const address = String(payload.customerAddress || payload.Address || '').trim();
+  const entryType = String(payload.entryType || payload.EntryType || 'OpeningDue').trim();
+  const orderId = String(payload.orderId || payload.OrderID || '').trim();
+  const invoiceNo = String(payload.invoiceNo || payload.InvoiceNo || '').trim();
+  const notes = String(payload.notes || payload.Notes || '').trim();
+  const collectedBy = String(payload.collectedBy || payload.CollectedBy || 'Admin').trim();
+
+  if (!customerId && !phone && !name) {
+    return { success: false, message: 'গ্রাহকের নাম অথবা মোবাইল নম্বর প্রয়োজন।' };
+  }
+
+  const customersSheet = ensureCustomersSheet(spreadsheet);
+  const ledgerSheet = ensureCustomerLedgerSheet(spreadsheet);
+  const now = new Date();
+  const timestampStr = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+
+  const custData = getSheetRowsAsObjects(SHEETS.CUSTOMERS);
+  const targetCust = custData.find(c =>
+    (customerId && String(c.CustomerID || '').trim() === customerId) ||
+    (phone && String(c.Phone || '').trim() === phone) ||
+    (name && String(c.CustomerName || '').trim().toLowerCase() === name.toLowerCase())
+  );
+
+  let finalCustId = customerId || (targetCust ? targetCust.CustomerID : generateUniqueId('CUST'));
+  let finalCustName = name || (targetCust ? targetCust.CustomerName : 'Customer');
+  let finalCustPhone = phone || (targetCust ? targetCust.Phone : '');
+  const currentDue = targetCust ? (Number(targetCust.CurrentDue) || 0) : 0;
+
+  const isReduction = entryType === 'Adjustment';
+  const newDue = isReduction ? Math.max(0, currentDue - amount) : (currentDue + amount);
+  const debitAmt = isReduction ? 0 : amount;
+  const creditAmt = isReduction ? amount : 0;
+
+  if (targetCust && targetCust._rowIndex) {
+    const custHeaders = customersSheet.getRange(1, 1, 1, customersSheet.getLastColumn()).getValues()[0];
+    const dueCol = findCol(custHeaders, 'CurrentDue', 'Due');
+    const updatedCol = findCol(custHeaders, 'UpdatedAt', 'Updated');
+    if (dueCol !== -1) customersSheet.getRange(targetCust._rowIndex, dueCol + 1).setValue(newDue);
+    if (updatedCol !== -1) customersSheet.getRange(targetCust._rowIndex, updatedCol + 1).setValue(timestampStr);
+  } else {
+    const custHeaders = customersSheet.getRange(1, 1, 1, customersSheet.getLastColumn()).getValues()[0];
+    const colMap = {
+      CustomerID: findCol(custHeaders, 'CustomerID', 'ID'),
+      CustomerName: findCol(custHeaders, 'CustomerName', 'Name'),
+      Phone: findCol(custHeaders, 'Phone', 'Mobile'),
+      Address: findCol(custHeaders, 'Address'),
+      CustomerType: findCol(custHeaders, 'CustomerType', 'Type'),
+      CurrentDue: findCol(custHeaders, 'CurrentDue', 'Due'),
+      Status: findCol(custHeaders, 'Status'),
+      CreatedAt: findCol(custHeaders, 'CreatedAt', 'Created'),
+      UpdatedAt: findCol(custHeaders, 'UpdatedAt', 'Updated')
+    };
+    const newRow = new Array(custHeaders.length).fill('');
+    if (colMap.CustomerID !== -1) newRow[colMap.CustomerID] = finalCustId;
+    if (colMap.CustomerName !== -1) newRow[colMap.CustomerName] = finalCustName;
+    if (colMap.Phone !== -1) newRow[colMap.Phone] = finalCustPhone;
+    if (colMap.Address !== -1) newRow[colMap.Address] = address;
+    if (colMap.CustomerType !== -1) newRow[colMap.CustomerType] = 'Regular';
+    if (colMap.CurrentDue !== -1) newRow[colMap.CurrentDue] = newDue;
+    if (colMap.Status !== -1) newRow[colMap.Status] = 'Active';
+    if (colMap.CreatedAt !== -1) newRow[colMap.CreatedAt] = now;
+    if (colMap.UpdatedAt !== -1) newRow[colMap.UpdatedAt] = now;
+    customersSheet.appendRow(newRow);
+  }
+
+  const ledgerId = String(payload.ledgerId || payload.LedgerID || '').trim() || generateUniqueId('LEDGER');
+  ledgerSheet.appendRow([
+    ledgerId,
+    timestampStr,
+    finalCustId,
+    finalCustName,
+    finalCustPhone,
+    orderId,
+    invoiceNo,
+    entryType,
+    debitAmt,
+    creditAmt,
+    newDue,
+    isReduction ? 'Adjustment' : 'Due',
+    '',
+    collectedBy,
+    notes || (isReduction ? 'বকেয়া সমন্বয় / মওকুফ' : 'পূর্বের জের / ম্যানুয়াল বাকি')
+  ]);
+
+  SpreadsheetApp.flush();
+
+  return {
+    success: true,
+    message: isReduction
+      ? `৳${amount} বকেয়া সমন্বয় সফল হয়েছে। বর্তমান বকেয়া: ৳${newDue}`
+      : `৳${amount} বাকি সফলভাবে যুক্ত হয়েছে। বর্তমান বকেয়া: ৳${newDue}`,
+    data: {
+      ledgerId: ledgerId,
+      customerId: finalCustId,
+      customerName: finalCustName,
+      customerPhone: finalCustPhone,
+      entryType: entryType,
+      debit: debitAmt,
+      credit: creditAmt,
+      previousDue: currentDue,
+      currentDue: newDue,
+      timestamp: timestampStr
+    }
   };
 }
 
@@ -5889,6 +6065,30 @@ function handleCreateOrder(spreadsheet, payload) {
     payload.CreatedBy || 'Admin'
   ]);
 
+  // যদি SyncToCustomerLedger সত্য হয় এবং বাকি থাকে, তবে Customers & CustomerLedger আপডেট
+  if (dueAmount > 0 && payload.SyncToCustomerLedger) {
+    try {
+      const cName = String(payload.CustomerName || '').trim();
+      const cPhone = String(payload.CustomerPhone || '').trim();
+      const cAddr = String(payload.CustomerAddress || '').trim();
+      if (cName || cPhone) {
+        handleAddCustomerDue(spreadsheet, {
+          customerName: cName,
+          customerPhone: cPhone,
+          customerAddress: cAddr,
+          amount: dueAmount,
+          entryType: 'Sale',
+          orderId: orderId,
+          invoiceNo: orderId,
+          collectedBy: payload.CreatedBy || 'Admin',
+          notes: `অর্ডার #${orderId} থেকে বকেয়া`
+        });
+      }
+    } catch (ordLedgerErr) {
+      Logger.log('Order ledger sync warning: ' + ordLedgerErr);
+    }
+  }
+
   return {
     success: true,
     message: 'অর্ডার সফলভাবে তৈরি ও সংরক্ষিত হয়েছে!',
@@ -7287,20 +7487,44 @@ function handleCreateSalesReturn(spreadsheet, payload) {
   }
 
   // কাস্টমার বাকির খাতা থেকে বকেয়া সমন্বয় (যদি DeductDue হয়)
-  if (refundMethod === 'DeductDue' && customerPhone) {
+  if (refundMethod === 'DeductDue' && (customerPhone || customerId)) {
     try {
-      const custSheet = getSheetCaseInsensitive(spreadsheet, SHEETS.CUSTOMERS);
+      const custSheet = ensureCustomersSheet(spreadsheet);
       if (custSheet && custSheet.getLastRow() > 1) {
         const cHeaders = custSheet.getRange(1, 1, 1, custSheet.getLastColumn()).getValues()[0];
+        const idIdx = findCol(cHeaders, 'CustomerID', 'ID');
         const phoneIdx = findCol(cHeaders, 'Phone', 'CustomerPhone');
+        const nameIdx = findCol(cHeaders, 'CustomerName', 'Name');
         const dueIdx = findCol(cHeaders, 'CurrentDue', 'DueAmount', 'Due');
-        if (phoneIdx !== -1 && dueIdx !== -1) {
+        if (dueIdx !== -1 && (phoneIdx !== -1 || idIdx !== -1)) {
           const cData = custSheet.getDataRange().getValues();
           for (let cr = 1; cr < cData.length; cr++) {
-            if (String(cData[cr][phoneIdx]).trim() === String(customerPhone).trim()) {
+            const matchById = idIdx !== -1 && customerId && String(cData[cr][idIdx]).trim() === String(customerId).trim();
+            const matchByPhone = phoneIdx !== -1 && customerPhone && String(cData[cr][phoneIdx]).trim() === String(customerPhone).trim();
+            if (matchById || matchByPhone) {
               const currentDue = Number(cData[cr][dueIdx]) || 0;
               const newDue = Math.max(0, currentDue - totalRefundAmount);
               custSheet.getRange(cr + 1, dueIdx + 1).setValue(newDue);
+
+              // CustomerLedger শিটেও রিটার্ন-সমন্বয় রো যুক্ত করা
+              const ledgerSheet = ensureCustomerLedgerSheet(spreadsheet);
+              ledgerSheet.appendRow([
+                generateUniqueId('LEDGER'),
+                timestampStr,
+                (idIdx !== -1 ? cData[cr][idIdx] : customerId) || '',
+                (nameIdx !== -1 ? cData[cr][nameIdx] : customerName) || customerName || 'Customer',
+                (phoneIdx !== -1 ? cData[cr][phoneIdx] : customerPhone) || customerPhone || '',
+                invoiceNo,
+                invoiceNo,
+                'Adjustment',
+                0,
+                totalRefundAmount,
+                newDue,
+                'Return Adjustment',
+                returnId,
+                processedBy,
+                `পণ্য রিটার্ন ইনভয়েস #${invoiceNo} থেকে বকেয়া সমন্বয়`
+              ]);
               break;
             }
           }

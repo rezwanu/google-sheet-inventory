@@ -1355,6 +1355,41 @@ export async function postUpdateCustomerCreditLimit(apiUrl, customerId, creditLi
 }
 
 /**
+ * কাস্টমারের ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue) অথবা সমন্বয়/মওকুফ (Adjustment) যোগ করা (action: 'addCustomerDue')
+ */
+export async function postAddCustomerDue(apiUrl, dueData) {
+  if (!apiUrl || !apiUrl.trim()) {
+    return {
+      success: false,
+      message: 'গুগল শিট API URL পাওয়া যায়নি।',
+    };
+  }
+
+  const payload = {
+    action: 'addCustomerDue',
+    ...dueData,
+  };
+
+  try {
+    const response = await fetch(apiUrl.trim(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify(payload),
+      redirect: 'follow',
+    });
+
+    return await response.json();
+  } catch (err) {
+    return {
+      success: false,
+      message: `বকেয়া এন্ট্রি সার্ভারে পাঠাতে সমস্যা হয়েছে: ${err.message}`,
+    };
+  }
+}
+
+/**
  * ============================================================================
  * Phase 3: ডিজিটাল স্টোরফ্রন্ট, লয়ালটি ও ড্রপ-অফ কার্ট রিকভারি API
  * ============================================================================

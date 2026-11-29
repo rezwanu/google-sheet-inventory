@@ -106,6 +106,7 @@ import {
   saveLocalCustomerLedger,
   recordCustomerLedgerEntryLocally,
   recordCustomerPaymentLocally,
+  recordCustomerDueLocally,
   updateCustomerCreditLimitLocally,
   getLocalAbandonedCarts,
   saveLocalAbandonedCarts,
@@ -129,7 +130,9 @@ import {
   registerCustomerLocally,
   authenticateUser,
   logoutUser,
+  getOfflineQueue,
   addToOfflineQueue,
+  saveOfflineQueue,
   isDemoProduct,
   clearDemoData,
   sanitizeSettings,
@@ -232,6 +235,7 @@ import {
   postSteadfastCheckStatus,
   postSendSmsNotification,
   postRecordCustomerPayment,
+  postAddCustomerDue,
   postUpdateCustomerCreditLimit,
   postSaveAbandonedCart,
   postUpdateAbandonedCartStatus,
@@ -513,6 +517,7 @@ export default function App() {
 
   const [isCustomersModalOpen, setIsCustomersModalOpen] = useState(false);
   const [isCustomerLedgerModalOpen, setIsCustomerLedgerModalOpen] = useState(false);
+  const [ledgerInitialSearch, setLedgerInitialSearch] = useState('');
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [isCouponModalOpen, setIsCouponModalOpen] = useState(false);
   const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
@@ -1068,6 +1073,46 @@ export default function App() {
     if (manual) {
       setSyncStatus('syncing');
     }
+
+    // অফলাইন কিউতে জমে থাকা কাস্টমার পেমেন্ট / বাকি / ক্রেডিট লিমিট ক্লাউড ফেচের আগে পুশ করা
+    try {
+      const pendingQueue = getOfflineQueue();
+      if (Array.isArray(pendingQueue) && pendingQueue.length > 0) {
+        const remainingQueue = [];
+        for (const item of pendingQueue) {
+          if (item && item._queueType === 'CUSTOMER_PAYMENT') {
+            try {
+              const res = await postRecordCustomerPayment(effectiveApiUrl, item.payload);
+              if (!res || !res.success) remainingQueue.push(item);
+            } catch {
+              remainingQueue.push(item);
+            }
+          } else if (item && item._queueType === 'CUSTOMER_DUE') {
+            try {
+              const res = await postAddCustomerDue(effectiveApiUrl, item.payload);
+              if (!res || !res.success) remainingQueue.push(item);
+            } catch {
+              remainingQueue.push(item);
+            }
+          } else if (item && item._queueType === 'CREDIT_LIMIT') {
+            try {
+              const res = await postUpdateCustomerCreditLimit(
+                effectiveApiUrl,
+                item.payload?.customerId,
+                item.payload?.creditLimit,
+                item.payload?.customerPhone
+              );
+              if (!res || !res.success) remainingQueue.push(item);
+            } catch {
+              remainingQueue.push(item);
+            }
+          } else {
+            remainingQueue.push(item);
+          }
+        }
+        saveOfflineQueue(remainingQueue);
+      }
+    } catch {}
 
     let data = null;
     try {
@@ -2886,9 +2931,15 @@ export default function App() {
         }, saleOrder.grandTotal, saleDue, salePaid, Number(saleOrder.loyaltyEarned) || 0, Number(saleOrder.loyaltyRedeemed) || 0);
         setCustomers(updatedCustList);
 
-        // যদি বিক্রয়ে বকেয়া (Due) থাকে, তবে কাস্টমার লেজারে ডেবিট (Sale on Credit) এন্ট্রি সংরক্ষণ
+        // যদি বিক্রয়ে বকেয়া (Due) থাকে, তবে কাস্টমার লেজারে ডেবিট (Sale on Credit) এন্ট্রি সংরক্ষণ (সঠিক Balance সহ)
         if (saleDue > 0) {
-          const custId = saleOrder.customerId || updatedCustList.find(c => c.Phone === saleOrder.customerPhone)?.CustomerID || `CUST-${saleOrder.customerPhone}`;
+          const matchedCust = updatedCustList.find(c =>
+            (saleOrder.customerId && String(c.CustomerID || '').trim() === String(saleOrder.customerId).trim()) ||
+            (saleOrder.customerPhone && String(c.Phone || '').trim() === String(saleOrder.customerPhone).trim()) ||
+            (saleOrder.customerName && String(c.CustomerName || '').trim().toLowerCase() === String(saleOrder.customerName).trim().toLowerCase())
+          );
+          const custId = saleOrder.customerId || matchedCust?.CustomerID || `CUST-${saleOrder.customerPhone}`;
+          const balanceAfterSale = Number(matchedCust?.CurrentDue ?? saleDue);
           recordCustomerLedgerEntryLocally({
             CustomerID: custId,
             CustomerName: saleOrder.customerName,
@@ -2898,6 +2949,7 @@ export default function App() {
             EntryType: 'Sale',
             Debit: saleDue,
             Credit: 0,
+            Balance: balanceAfterSale,
             PaymentMethod: saleOrder.paymentMethod,
             TrxID: saleOrder.transactionRef || '',
             CollectedBy: activeUser?.FullName || activeUser?.Email || 'POS Cashier',
@@ -2990,25 +3042,77 @@ export default function App() {
     }
   };
 
-  // ৬.১ কাস্টমার বকেয়া আদায় হ্যান্ডলার (Customer Payment / Due Collection)
+  // ৬.১ কাস্টমার বকেয়া আদায় হ্যান্ডলার (Customer Payment / Due Collection + Bank Auto-Deposit + Audit + Offline Queue)
   const handleRecordCustomerPayment = async (paymentData) => {
     try {
-      const result = recordCustomerPaymentLocally({
+      const collectorName = activeUser?.FullName || activeUser?.Email || 'POS Cashier';
+      const paymentPayload = {
         ...paymentData,
-        CollectedBy: activeUser?.FullName || activeUser?.Email || 'POS Cashier'
-      });
+        CollectedBy: collectorName,
+        collectedBy: collectorName,
+      };
+      const result = recordCustomerPaymentLocally(paymentPayload);
       setCustomerLedger(getLocalCustomerLedger());
       setCustomers(getLocalCustomers());
+      if (paymentData.orderId) setOrders(getLocalOrders());
+      if (paymentData.invoiceNo || paymentData.orderId) setSalesHistory(getLocalSalesHistory());
+
+      // ডিজিটাল মাধ্যম (bKash / Nagad / Bank) হলে অটোমেটিক ব্যাংক/MFS অ্যাকাউন্টে DEPOSIT
+      try {
+        const pMethod = String(paymentData.paymentMethod || 'Cash').toLowerCase();
+        const amt = Number(paymentData.amount || 0);
+        if (amt > 0 && pMethod !== 'cash' && Array.isArray(bankAccounts) && bankAccounts.length > 0) {
+          const isMfs = pMethod.includes('bkash') || pMethod.includes('nagad') || pMethod.includes('rocket');
+          const matchedAcc =
+            bankAccounts.find((a) =>
+              isMfs
+                ? (a.AccountType === 'MFS Merchant' || String(a.BankName || '').toLowerCase().includes(pMethod))
+                : (a.AccountType === 'Current' || a.AccountType === 'Savings')
+            ) || bankAccounts[0];
+          if (matchedAcc) {
+            recordBankTransactionLocally({
+              accountId: matchedAcc.AccountID,
+              type: 'DEPOSIT',
+              amount: amt,
+              referenceNo: result.data?.LedgerID || paymentData.trxId || '',
+              source: `বকেয়া আদায় (${paymentData.paymentMethod || 'Digital'})`,
+              notes: `গ্রাহক: ${paymentData.customerName || 'Customer'}${paymentData.orderId ? ` | বিল: ${paymentData.orderId}` : ''}`,
+              date: new Date().toISOString().slice(0, 10),
+              performedBy: collectorName,
+              sourceType: 'due_collection',
+            });
+            setBankAccounts(getLocalBankAccounts());
+            setBankTransactions(getLocalBankTransactions());
+          }
+        }
+      } catch (bankErr) {
+        console.warn('Customer payment auto bank deposit warning:', bankErr);
+      }
+
+      // অডিট ট্রেইল লগ
+      const auditEntry = logAuditEventLocally({
+        userId: activeUser?.UserID || 'ADMIN',
+        userName: collectorName,
+        userRole: activeUser?.Role || 'Admin',
+        actionType: 'CUSTOMER_DUE_COLLECTION',
+        module: 'CustomerLedger',
+        description: `গ্রাহক "${paymentData.customerName}" (${paymentData.customerPhone || ''}) থেকে ৳${paymentData.amount} বকেয়া আদায় (${paymentData.paymentMethod || 'Cash'})`,
+        details: result.data,
+      });
+      setAuditLogs(getLocalAuditLogs());
+
       showToast(`৳${paymentData.amount} বকেয়া আদায় সফলভাবে লিপিবদ্ধ হয়েছে!`, 'success');
 
       if (settings.apiUrl) {
         try {
-          await postRecordCustomerPayment(settings.apiUrl, {
-            ...paymentData,
-            CollectedBy: activeUser?.FullName || activeUser?.Email || 'POS Cashier'
-          });
+          const cloudRes = await postRecordCustomerPayment(settings.apiUrl, paymentPayload);
+          if (!cloudRes || !cloudRes.success) {
+            addToOfflineQueue({ _queueType: 'CUSTOMER_PAYMENT', payload: paymentPayload, queuedAt: new Date().toISOString() });
+          }
+          postLogAuditEvent(settings.apiUrl, auditEntry).catch(() => {});
         } catch (cloudErr) {
-          console.warn('Customer payment cloud sync delayed:', cloudErr);
+          addToOfflineQueue({ _queueType: 'CUSTOMER_PAYMENT', payload: paymentPayload, queuedAt: new Date().toISOString() });
+          showToast('অফলাইন/সিঙ্ক বিলম্বিত: বকেয়া আদায় অফলাইন কিউতে সেভ হয়েছে।', 'info');
         }
       }
       return result;
@@ -3018,22 +3122,100 @@ export default function App() {
     }
   };
 
+  // ৬.১.১ ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue) অথবা সমন্বয়/মওকুফ (Adjustment) হ্যান্ডলার
+  const handleAddCustomerDue = async (dueData) => {
+    try {
+      const actorName = activeUser?.FullName || activeUser?.Email || 'Admin';
+      const duePayload = {
+        ...dueData,
+        collectedBy: actorName,
+        CollectedBy: actorName,
+      };
+      const result = recordCustomerDueLocally(duePayload);
+      if (!result || !result.success) {
+        showToast(result?.message || 'বকেয়া এন্ট্রি করা যায়নি।', 'error');
+        return result;
+      }
+      setCustomers(getLocalCustomers());
+      setCustomerLedger(getLocalCustomerLedger());
+
+      const isReduction = String(dueData.entryType || '') === 'Adjustment';
+      const auditEntry = logAuditEventLocally({
+        userId: activeUser?.UserID || 'ADMIN',
+        userName: actorName,
+        userRole: activeUser?.Role || 'Admin',
+        actionType: isReduction ? 'CUSTOMER_DUE_ADJUSTMENT' : 'CUSTOMER_DUE_ENTRY',
+        module: 'CustomerLedger',
+        description: isReduction
+          ? `গ্রাহক "${result.data.CustomerName}"-এর ৳${dueData.amount} বকেয়া সমন্বয়/মওকুফ (${dueData.notes || ''})`
+          : `গ্রাহক "${result.data.CustomerName}"-এর ৳${dueData.amount} ম্যানুয়াল/পূর্বের বাকি যোগ`,
+        details: result.data,
+      });
+      setAuditLogs(getLocalAuditLogs());
+
+      showToast(
+        isReduction
+          ? `৳${dueData.amount} বকেয়া সমন্বয় সফল হয়েছে!`
+          : `৳${dueData.amount} বাকি সফলভাবে যুক্ত হয়েছে!`,
+        'success'
+      );
+
+      if (settings.apiUrl) {
+        const cloudPayload = { ...duePayload, ledgerId: result.data.LedgerID, customerId: result.data.CustomerID };
+        try {
+          const cloudRes = await postAddCustomerDue(settings.apiUrl, cloudPayload);
+          if (!cloudRes || !cloudRes.success) {
+            addToOfflineQueue({ _queueType: 'CUSTOMER_DUE', payload: cloudPayload, queuedAt: new Date().toISOString() });
+          }
+          postLogAuditEvent(settings.apiUrl, auditEntry).catch(() => {});
+        } catch {
+          addToOfflineQueue({ _queueType: 'CUSTOMER_DUE', payload: cloudPayload, queuedAt: new Date().toISOString() });
+          showToast('অফলাইন/সিঙ্ক বিলম্বিত: এন্ট্রি অফলাইন কিউতে সেভ হয়েছে।', 'info');
+        }
+      }
+      return result;
+    } catch (err) {
+      showToast(`বকেয়া এন্ট্রি ব্যর্থ: ${err.message}`, 'error');
+      throw err;
+    }
+  };
+
   // ৬.২ কাস্টমার ক্রেডিট লিমিট আপডেট হ্যান্ডলার
   const handleUpdateCustomerCreditLimit = async (customerId, creditLimit, customerPhone) => {
     try {
       const updatedCustList = updateCustomerCreditLimitLocally(customerId, creditLimit, customerPhone);
       setCustomers(updatedCustList);
+
+      const actorName = activeUser?.FullName || activeUser?.Email || 'Admin';
+      const auditEntry = logAuditEventLocally({
+        userId: activeUser?.UserID || 'ADMIN',
+        userName: actorName,
+        userRole: activeUser?.Role || 'Admin',
+        actionType: 'UPDATE_CREDIT_LIMIT',
+        module: 'CustomerLedger',
+        description: `গ্রাহক (${customerId || customerPhone}) ক্রেডিট লিমিট ৳${Number(creditLimit).toLocaleString('en-IN')} সেট করা হয়েছে`,
+        details: { customerId, customerPhone, creditLimit },
+      });
+      setAuditLogs(getLocalAuditLogs());
+
       showToast(`ক্রেডিট লিমিট আপডেট হয়েছে: ৳${Number(creditLimit).toLocaleString('en-IN')}`, 'success');
 
       if (settings.apiUrl) {
+        const limitPayload = { customerId, creditLimit, customerPhone };
         try {
-          await postUpdateCustomerCreditLimit(settings.apiUrl, customerId, creditLimit, customerPhone);
+          const cloudRes = await postUpdateCustomerCreditLimit(settings.apiUrl, customerId, creditLimit, customerPhone);
+          if (!cloudRes || !cloudRes.success) {
+            addToOfflineQueue({ _queueType: 'CREDIT_LIMIT', payload: limitPayload, queuedAt: new Date().toISOString() });
+          }
+          postLogAuditEvent(settings.apiUrl, auditEntry).catch(() => {});
         } catch (cloudErr) {
-          console.warn('Credit limit cloud sync delayed:', cloudErr);
+          addToOfflineQueue({ _queueType: 'CREDIT_LIMIT', payload: limitPayload, queuedAt: new Date().toISOString() });
         }
       }
+      return { success: true };
     } catch (err) {
       showToast(`ক্রেডিট লিমিট আপডেট ব্যর্থ: ${err.message}`, 'error');
+      return { success: false, message: err.message };
     }
   };
 
@@ -3058,15 +3240,37 @@ export default function App() {
         saveLocalProducts(updatedProducts);
       }
 
-      // ২. কাস্টমার ডাটাবেস আপডেট (Customer Database Persistence)
+      // ২. কাস্টমার ডাটাবেস ও (যদি SyncToCustomerLedger অন থাকে) বাকির খাতা আপডেট
       if (orderData.CustomerName && orderData.CustomerPhone) {
+        const orderDue = orderData.SyncToCustomerLedger ? Number(orderData.DueAmount || 0) : 0;
+        const orderPaid = orderData.SyncToCustomerLedger ? Number(orderData.AdvancePaid || 0) : Number(orderData.TotalAmount || 0);
         const updatedCustList = saveOrUpdateCustomerLocally({
           CustomerName: orderData.CustomerName,
           Phone: orderData.CustomerPhone,
           Address: orderData.CustomerAddress,
           CustomerType: 'Regular',
-        }, orderData.TotalAmount);
+        }, orderData.TotalAmount, orderDue, orderPaid);
         setCustomers(updatedCustList);
+
+        if (orderDue > 0) {
+          const matchedCust = updatedCustList.find((c) => String(c.Phone || '').trim() === String(orderData.CustomerPhone).trim());
+          recordCustomerLedgerEntryLocally({
+            CustomerID: matchedCust?.CustomerID || `CUST-${orderData.CustomerPhone}`,
+            CustomerName: orderData.CustomerName,
+            CustomerPhone: orderData.CustomerPhone,
+            OrderID: orderData.OrderID,
+            InvoiceNo: orderData.OrderID,
+            EntryType: 'Sale',
+            Debit: orderDue,
+            Credit: 0,
+            Balance: Number(matchedCust?.CurrentDue ?? orderDue),
+            PaymentMethod: orderData.PaymentMethod || 'COD',
+            TrxID: orderData.TransactionID || '',
+            CollectedBy: activeUser?.FullName || 'Admin',
+            Notes: `অর্ডার #${orderData.OrderID} থেকে বকেয়া`,
+          });
+          setCustomerLedger(getLocalCustomerLedger());
+        }
       }
 
       // ৩. লোকাল অর্ডারে সেভ
@@ -4140,25 +4344,28 @@ export default function App() {
         if (custIdx !== -1) {
           const updatedCusts = [...customers];
           const curDue = Number(updatedCusts[custIdx].CurrentDue) || 0;
+          const newDueAfterReturn = Math.max(0, curDue - refundAmt);
           updatedCusts[custIdx] = {
             ...updatedCusts[custIdx],
-            CurrentDue: Math.max(0, curDue - refundAmt)
+            CurrentDue: newDueAfterReturn
           };
           setCustomers(updatedCusts);
           saveLocalCustomers(updatedCusts);
 
-          // লেজার এন্ট্রি
+          // লেজার এন্ট্রি (PascalCase অনুযায়ী)
           recordCustomerLedgerEntryLocally({
-            customerId: returnPayload.customerId,
-            customerName: returnPayload.customerName,
-            customerPhone: returnPayload.customerPhone,
-            transactionType: 'RETURN_ADJUST',
-            amount: refundAmt,
-            previousDue: curDue,
-            newDue: Math.max(0, curDue - refundAmt),
-            paymentMethod: 'Return Adjustment',
-            note: `পণ্য রিটার্ন ইনভয়েস #${returnPayload.invoiceNo} থেকে বকেয়া সমন্বয়`,
-            cashier: activeUser?.FullName || 'Cashier'
+            CustomerID: returnPayload.customerId,
+            CustomerName: returnPayload.customerName || updatedCusts[custIdx].CustomerName,
+            CustomerPhone: returnPayload.customerPhone || updatedCusts[custIdx].Phone,
+            OrderID: returnPayload.invoiceNo || '',
+            InvoiceNo: returnPayload.invoiceNo || '',
+            EntryType: 'Adjustment',
+            Debit: 0,
+            Credit: refundAmt,
+            Balance: newDueAfterReturn,
+            PaymentMethod: 'Return Adjustment',
+            CollectedBy: activeUser?.FullName || 'Cashier',
+            Notes: `পণ্য রিটার্ন ইনভয়েস #${returnPayload.invoiceNo} থেকে বকেয়া সমন্বয়`
           });
           setCustomerLedger(getLocalCustomerLedger());
         }
@@ -6064,7 +6271,10 @@ export default function App() {
               onAddCustomer={handleAddCustomer}
               onDeleteCustomer={handleDeleteCustomer}
               onRefreshCustomers={handleRefreshCustomers}
-              onOpenCustomerLedgerModal={() => setCurrentView('customer_ledger')}
+              onOpenCustomerLedgerModal={(cust) => {
+                setLedgerInitialSearch(cust?.Phone || cust?.CustomerName || '');
+                setCurrentView('customer_ledger');
+              }}
               showToast={showToast}
             />
           )}
@@ -6073,15 +6283,21 @@ export default function App() {
             <CustomerLedgerModal
               embedded={true}
               isOpen={true}
-              onClose={() => setCurrentView('pos')}
+              onClose={() => {
+                setLedgerInitialSearch('');
+                setCurrentView('pos');
+              }}
               customers={customers}
               customerLedger={customerLedger}
               orders={orders}
+              salesHistory={salesHistory}
               settings={settings}
               activeUser={activeUser}
               onRecordPayment={handleRecordCustomerPayment}
+              onAddCustomerDue={handleAddCustomerDue}
               onUpdateCreditLimit={handleUpdateCustomerCreditLimit}
               onSendSms={handleSendSmsNotification}
+              initialSearchQuery={ledgerInitialSearch}
               currencySymbol={settings.CurrencySymbol || '৳'}
               showToast={showToast}
             />
@@ -6722,7 +6938,8 @@ export default function App() {
             onAddCustomer={handleAddCustomer}
             onDeleteCustomer={handleDeleteCustomer}
             onRefreshCustomers={handleRefreshCustomers}
-            onOpenCustomerLedgerModal={() => {
+            onOpenCustomerLedgerModal={(cust) => {
+              setLedgerInitialSearch(cust?.Phone || cust?.CustomerName || '');
               setIsCustomersModalOpen(false);
               setIsCustomerLedgerModalOpen(true);
             }}
@@ -6732,15 +6949,21 @@ export default function App() {
         {isCustomerLedgerModalOpen && currentView !== 'customer_ledger' && (
           <CustomerLedgerModal
             isOpen={isCustomerLedgerModalOpen}
-            onClose={() => setIsCustomerLedgerModalOpen(false)}
+            onClose={() => {
+              setLedgerInitialSearch('');
+              setIsCustomerLedgerModalOpen(false);
+            }}
             customers={customers}
             customerLedger={customerLedger}
             orders={orders}
+            salesHistory={salesHistory}
             settings={settings}
             activeUser={activeUser}
             onRecordPayment={handleRecordCustomerPayment}
+            onAddCustomerDue={handleAddCustomerDue}
             onUpdateCreditLimit={handleUpdateCustomerCreditLimit}
             onSendSms={handleSendSmsNotification}
+            initialSearchQuery={ledgerInitialSearch}
             currencySymbol={settings.CurrencySymbol || '৳'}
             showToast={showToast}
           />

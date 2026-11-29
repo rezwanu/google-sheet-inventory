@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
   Search,
@@ -6,6 +6,7 @@ import {
   TrendingUp,
   Phone,
   MessageCircle,
+  MessageSquare,
   Printer,
   CheckCircle2,
   User,
@@ -15,9 +16,17 @@ import {
   ShieldAlert,
   RefreshCw,
   PlusCircle,
-  Edit3
+  Edit3,
+  Download,
+  SlidersHorizontal
 } from 'lucide-react';
 
+const ENTRY_TYPE_LABELS = {
+  Payment: 'পরিশোধ',
+  Sale: 'বাকি বিক্রয়',
+  OpeningDue: 'পূর্বের জের',
+  Adjustment: 'সমন্বয় / মওকুফ',
+};
 
 export default function CustomerLedgerModal({
   isOpen,
@@ -26,19 +35,28 @@ export default function CustomerLedgerModal({
   customers = [],
   customerLedger = [],
   orders = [],
+  salesHistory = [],
   settings = {},
   activeUser = null,
   onRecordPayment,
+  onAddCustomerDue,
   onUpdateCreditLimit,
   onSendSms,
+  initialSearchQuery = '',
   currencySymbol = '৳',
   showToast
 }) {
   const [activeTab, setActiveTab] = useState('due'); // 'due' | 'all' | 'transactions'
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
+  const [entryTypeFilter, setEntryTypeFilter] = useState('ALL'); // 'ALL' | 'Sale' | 'OpeningDue' | 'Payment' | 'Adjustment'
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
   const [selectedCustomerForPayment, setSelectedCustomerForPayment] = useState(null);
   const [selectedCustomerForStatement, setSelectedCustomerForStatement] = useState(null);
   const [selectedCustomerForLimit, setSelectedCustomerForLimit] = useState(null);
+  const [selectedCustomerForAdjust, setSelectedCustomerForAdjust] = useState(null);
+  const [isAddDueModalOpen, setIsAddDueModalOpen] = useState(false);
   const [printedReceiptData, setPrintedReceiptData] = useState(null);
 
   // পেমেন্ট কালেকশন ফর্ম স্টেট
@@ -46,11 +64,69 @@ export default function CustomerLedgerModal({
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [trxId, setTrxId] = useState('');
   const [notes, setNotes] = useState('');
+  const [selectedRefMemo, setSelectedRefMemo] = useState('');
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+
+  // নতুন ম্যানুয়াল বাকি / পূর্বের জের ফর্ম স্টেট
+  const [dueCustomerMode, setDueCustomerMode] = useState('existing'); // 'existing' | 'new'
+  const [dueTargetCustomerId, setDueTargetCustomerId] = useState('');
+  const [dueNewCustName, setDueNewCustName] = useState('');
+  const [dueNewCustPhone, setDueNewCustPhone] = useState('');
+  const [dueNewCustAddress, setDueNewCustAddress] = useState('');
+  const [dueEntryType, setDueEntryType] = useState('OpeningDue'); // 'OpeningDue' | 'Sale'
+  const [dueAmountInput, setDueAmountInput] = useState('');
+  const [dueInvoiceRef, setDueInvoiceRef] = useState('');
+  const [dueNotesInput, setDueNotesInput] = useState('');
+  const [isSubmittingDue, setIsSubmittingDue] = useState(false);
+
+  // বকেয়া সমন্বয় / মওকুফ ফর্ম স্টেট
+  const [adjustAmount, setAdjustAmount] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+  const [isSubmittingAdjust, setIsSubmittingAdjust] = useState(false);
 
   // ক্রেডিট লিমিট ফর্ম স্টেট
   const [newCreditLimit, setNewCreditLimit] = useState('');
   const [isUpdatingLimit, setIsUpdatingLimit] = useState(false);
+
+  // প্রি-ফিলড সার্চ (CustomersModal থেকে নির্দিষ্ট গ্রাহক ক্লিক করে আসলে)
+  useEffect(() => {
+    if ((isOpen || embedded) && initialSearchQuery) {
+      setSearchQuery(initialSearchQuery);
+      setActiveTab('all');
+    }
+  }, [isOpen, embedded, initialSearchQuery]);
+
+  // Escape চাপলে খোলা সাব-মডাল বন্ধ হওয়া
+  useEffect(() => {
+    if (!isOpen && !embedded) return;
+    const handleEsc = (e) => {
+      if (e.key !== 'Escape') return;
+      if (printedReceiptData) {
+        setPrintedReceiptData(null);
+      } else if (selectedCustomerForStatement) {
+        setSelectedCustomerForStatement(null);
+      } else if (selectedCustomerForPayment) {
+        setSelectedCustomerForPayment(null);
+      } else if (selectedCustomerForLimit) {
+        setSelectedCustomerForLimit(null);
+      } else if (selectedCustomerForAdjust) {
+        setSelectedCustomerForAdjust(null);
+      } else if (isAddDueModalOpen) {
+        setIsAddDueModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [
+    isOpen,
+    embedded,
+    printedReceiptData,
+    selectedCustomerForStatement,
+    selectedCustomerForPayment,
+    selectedCustomerForLimit,
+    selectedCustomerForAdjust,
+    isAddDueModalOpen,
+  ]);
 
   // ১. ড্যাশবোর্ড সারসংক্ষেপ মেট্রিক্স
   const metrics = useMemo(() => {
@@ -115,21 +191,143 @@ export default function CustomerLedgerModal({
     }).sort((a, b) => Number(b?.CurrentDue || 0) - Number(a?.CurrentDue || 0));
   }, [customers, activeTab, searchQuery]);
 
-  // ৩. ফিল্টারকৃত লেজার ট্রানজেকশন তালিকা
+  // ৩. ফিল্টারকৃত লেজার ট্রানজেকশন তালিকা (সার্চ + EntryType + তারিখ রেঞ্জ)
+  const matchesDateRange = (ts) => {
+    if (!startDate && !endDate) return true;
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return true;
+    const dayStr = d.toISOString().slice(0, 10);
+    if (startDate && dayStr < startDate) return false;
+    if (endDate && dayStr > endDate) return false;
+    return true;
+  };
+
   const filteredTransactions = useMemo(() => {
     const safeLedger = Array.isArray(customerLedger) ? customerLedger : [];
     return safeLedger.filter(tx => {
       if (!tx) return false;
+      if (entryTypeFilter !== 'ALL' && tx.EntryType !== entryTypeFilter) return false;
+      if (!matchesDateRange(tx.Timestamp)) return false;
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase().trim();
       return (
         (tx.CustomerName && String(tx.CustomerName).toLowerCase().includes(q)) ||
         (tx.CustomerPhone && String(tx.CustomerPhone).includes(q)) ||
         (tx.OrderID && String(tx.OrderID).toLowerCase().includes(q)) ||
+        (tx.InvoiceNo && String(tx.InvoiceNo).toLowerCase().includes(q)) ||
         (tx.TrxID && String(tx.TrxID).toLowerCase().includes(q))
       );
     });
-  }, [customerLedger, searchQuery]);
+  }, [customerLedger, searchQuery, entryTypeFilter, startDate, endDate]);
+
+  // নির্বাচিত গ্রাহকের বকেয়া অর্ডার ও ইনভয়েস তালিকা (Collect Payment লিংকিং-এর জন্য)
+  const unpaidRefsForSelectedCustomer = useMemo(() => {
+    if (!selectedCustomerForPayment) return [];
+    const cPhone = String(selectedCustomerForPayment.Phone || '').trim();
+    const cName = String(selectedCustomerForPayment.CustomerName || '').trim().toLowerCase();
+    const list = [];
+    const seen = new Set();
+
+    (Array.isArray(orders) ? orders : []).forEach((o) => {
+      const due = Number(o?.DueAmount || 0);
+      if (due <= 0) return;
+      const matchPhone = cPhone && String(o.CustomerPhone || '').trim() === cPhone;
+      const matchName = cName && String(o.CustomerName || '').trim().toLowerCase() === cName;
+      if (matchPhone || matchName) {
+        const refId = String(o.OrderID || o.OrderNumber || '').trim();
+        if (refId && !seen.has(refId)) {
+          seen.add(refId);
+          list.push({ type: 'order', id: refId, invoiceNo: o.OrderNumber || refId, due, date: o.CreatedAt || o.OrderDate });
+        }
+      }
+    });
+
+    (Array.isArray(salesHistory) ? salesHistory : []).forEach((s) => {
+      const due = Number(s?.dueAmount || 0);
+      if (due <= 0) return;
+      const matchPhone = cPhone && String(s.customerPhone || '').trim() === cPhone;
+      const matchName = cName && String(s.customerName || '').trim().toLowerCase() === cName;
+      if (matchPhone || matchName) {
+        const inv = String(s.invoiceNo || s.InvoiceNumber || s.id || '').trim();
+        if (inv && !seen.has(inv)) {
+          seen.add(inv);
+          list.push({ type: 'sale', id: inv, invoiceNo: inv, due, date: s.timestamp || s.date });
+        }
+      }
+    });
+
+    return list;
+  }, [selectedCustomerForPayment, orders, salesHistory]);
+
+  // নির্বাচিত কাস্টমারের খতিয়ান স্টেটমেন্ট তালিকা
+  const statementTransactions = useMemo(() => {
+    if (!selectedCustomerForStatement) return [];
+    return (Array.isArray(customerLedger) ? customerLedger : []).filter((tx) => {
+      if (!tx) return false;
+      const matchId =
+        tx.CustomerID &&
+        selectedCustomerForStatement.CustomerID &&
+        String(tx.CustomerID).trim() === String(selectedCustomerForStatement.CustomerID).trim();
+      const matchPhone =
+        tx.CustomerPhone &&
+        selectedCustomerForStatement.Phone &&
+        String(tx.CustomerPhone).trim() === String(selectedCustomerForStatement.Phone).trim();
+      if (!matchId && !matchPhone) return false;
+      if (entryTypeFilter !== 'ALL' && tx.EntryType !== entryTypeFilter) return false;
+      if (!matchesDateRange(tx.Timestamp)) return false;
+      return true;
+    });
+  }, [customerLedger, selectedCustomerForStatement, entryTypeFilter, startDate, endDate]);
+
+  // CSV এক্সপোর্ট হেল্পার
+  const handleExportLedgerCSV = (rows, filenamePrefix = 'Customer_Ledger') => {
+    if (!rows || rows.length === 0) {
+      if (showToast) showToast('এক্সপোর্ট করার মতো কোনো লেনদেন নেই।', 'warning');
+      return;
+    }
+    const headers = [
+      'LedgerID',
+      'Date',
+      'CustomerName',
+      'Phone',
+      'Order/Invoice',
+      'Type',
+      'Debit (Due)',
+      'Credit (Paid)',
+      'Balance',
+      'Method',
+      'TrxID',
+      'Collector',
+      'Notes',
+    ];
+    const csvRows = rows.map((tx) =>
+      [
+        `"${tx.LedgerID || ''}"`,
+        `"${new Date(tx.Timestamp).toLocaleString('en-GB')}"`,
+        `"${String(tx.CustomerName || '').replace(/"/g, '""')}"`,
+        `"${tx.CustomerPhone || ''}"`,
+        `"${tx.OrderID || tx.InvoiceNo || ''}"`,
+        `"${tx.EntryType || ''}"`,
+        Number(tx.Debit || 0),
+        Number(tx.Credit || 0),
+        Number(tx.Balance || 0),
+        `"${tx.PaymentMethod || ''}"`,
+        `"${tx.TrxID || ''}"`,
+        `"${tx.CollectedBy || ''}"`,
+        `"${String(tx.Notes || '').replace(/"/g, '""')}"`,
+      ].join(',')
+    );
+    const content = '\uFEFF' + [headers.join(','), ...csvRows].join('\r\n');
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${filenamePrefix}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   // পেমেন্ট সাবমিট হ্যান্ডলার
   const handlePaymentSubmit = async (e) => {
@@ -137,9 +335,11 @@ export default function CustomerLedgerModal({
     if (!selectedCustomerForPayment) return;
     const amt = Number(paymentAmount);
     if (isNaN(amt) || amt <= 0) {
-      alert('সঠিক টাকার পরিমাণ প্রদান করুন।');
+      if (showToast) showToast('সঠিক টাকার পরিমাণ প্রদান করুন।', 'warning');
       return;
     }
+
+    const matchedRef = unpaidRefsForSelectedCustomer.find((r) => r.id === selectedRefMemo);
 
     setIsSubmittingPayment(true);
     try {
@@ -148,18 +348,20 @@ export default function CustomerLedgerModal({
           customerId: selectedCustomerForPayment.CustomerID,
           customerName: selectedCustomerForPayment.CustomerName,
           customerPhone: selectedCustomerForPayment.Phone,
+          orderId: matchedRef?.type === 'order' ? matchedRef.id : matchedRef?.id || '',
+          invoiceNo: matchedRef?.invoiceNo || '',
           amount: amt,
           paymentMethod: paymentMethod,
           trxId: trxId.trim(),
-          notes: notes.trim(),
+          notes:
+            notes.trim() ||
+            (matchedRef ? `মেমো #${matchedRef.invoiceNo || matchedRef.id} পরিশোধ` : ''),
           collectedBy: activeUser?.FullName || activeUser?.Email || 'Admin'
         });
 
         if (res && res.success) {
-          if (showToast) showToast(res.message || 'বকেয়া সফলভাবে পরিশোধ হয়েছে!', 'success');
-          // রিসিট প্রিন্ট প্রস্তুত
           setPrintedReceiptData({
-            receiptNo: res.data?.ledgerId || `REC-${Date.now()}`,
+            receiptNo: res.data?.ledgerId || res.data?.LedgerID || `REC-${Date.now()}`,
             timestamp: new Date().toISOString(),
             customerName: selectedCustomerForPayment.CustomerName,
             customerPhone: selectedCustomerForPayment.Phone,
@@ -176,14 +378,112 @@ export default function CustomerLedgerModal({
           setPaymentAmount('');
           setTrxId('');
           setNotes('');
+          setSelectedRefMemo('');
         } else {
-          alert(res?.message || 'বকেয়া পরিশোধ সম্পন্ন করা যায়নি।');
+          if (showToast) showToast(res?.message || 'বকেয়া পরিশোধ সম্পন্ন করা যায়নি।', 'error');
         }
       }
     } catch (err) {
-      alert(`ত্রুটি: ${err.message}`);
+      if (showToast) showToast(`ত্রুটি: ${err.message}`, 'error');
     } finally {
       setIsSubmittingPayment(false);
+    }
+  };
+
+  // ম্যানুয়াল বাকি / পূর্বের জের সাবমিট হ্যান্ডলার
+  const handleAddDueSubmit = async (e) => {
+    e.preventDefault();
+    const amt = Number(dueAmountInput);
+    if (isNaN(amt) || amt <= 0) {
+      if (showToast) showToast('সঠিক বকেয়া টাকার পরিমাণ দিন।', 'warning');
+      return;
+    }
+
+    let payload = {
+      amount: amt,
+      entryType: dueEntryType,
+      invoiceNo: dueInvoiceRef.trim(),
+      orderId: dueInvoiceRef.trim(),
+      notes: dueNotesInput.trim(),
+      collectedBy: activeUser?.FullName || activeUser?.Email || 'Admin',
+    };
+
+    if (dueCustomerMode === 'existing') {
+      const cust = (customers || []).find((c) => String(c.CustomerID) === String(dueTargetCustomerId));
+      if (!cust) {
+        if (showToast) showToast('অনুগ্রহ করে একজন গ্রাহক নির্বাচন করুন।', 'warning');
+        return;
+      }
+      payload = {
+        ...payload,
+        customerId: cust.CustomerID,
+        customerName: cust.CustomerName,
+        customerPhone: cust.Phone,
+        customerAddress: cust.Address || '',
+      };
+    } else {
+      if (!dueNewCustName.trim() || !dueNewCustPhone.trim()) {
+        if (showToast) showToast('নতুন গ্রাহকের নাম এবং মোবাইল নম্বর আবশ্যক।', 'warning');
+        return;
+      }
+      payload = {
+        ...payload,
+        customerName: dueNewCustName.trim(),
+        customerPhone: dueNewCustPhone.trim(),
+        customerAddress: dueNewCustAddress.trim(),
+      };
+    }
+
+    setIsSubmittingDue(true);
+    try {
+      if (onAddCustomerDue) {
+        const res = await onAddCustomerDue(payload);
+        if (res && res.success) {
+          setIsAddDueModalOpen(false);
+          setDueAmountInput('');
+          setDueInvoiceRef('');
+          setDueNotesInput('');
+          setDueNewCustName('');
+          setDueNewCustPhone('');
+          setDueNewCustAddress('');
+        }
+      }
+    } finally {
+      setIsSubmittingDue(false);
+    }
+  };
+
+  // বকেয়া সমন্বয় / মওকুফ সাবমিট হ্যান্ডলার
+  const handleAdjustDueSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedCustomerForAdjust) return;
+    const amt = Number(adjustAmount);
+    const maxDue = Number(selectedCustomerForAdjust.CurrentDue || 0);
+    if (isNaN(amt) || amt <= 0 || amt > maxDue) {
+      if (showToast) showToast(`১ থেকে ৳${maxDue}-এর মধ্যে সঠিক পরিমাণ দিন।`, 'warning');
+      return;
+    }
+
+    setIsSubmittingAdjust(true);
+    try {
+      if (onAddCustomerDue) {
+        const res = await onAddCustomerDue({
+          customerId: selectedCustomerForAdjust.CustomerID,
+          customerName: selectedCustomerForAdjust.CustomerName,
+          customerPhone: selectedCustomerForAdjust.Phone,
+          amount: amt,
+          entryType: 'Adjustment',
+          notes: adjustReason.trim() || 'বকেয়া সমন্বয় / মওকুফ',
+          collectedBy: activeUser?.FullName || activeUser?.Email || 'Admin',
+        });
+        if (res && res.success) {
+          setSelectedCustomerForAdjust(null);
+          setAdjustAmount('');
+          setAdjustReason('');
+        }
+      }
+    } finally {
+      setIsSubmittingAdjust(false);
     }
   };
 
@@ -196,17 +496,20 @@ export default function CustomerLedgerModal({
     setIsUpdatingLimit(true);
     try {
       if (onUpdateCreditLimit) {
-        const res = await onUpdateCreditLimit(selectedCustomerForLimit.CustomerID, limit, selectedCustomerForLimit.Phone);
+        const res = await onUpdateCreditLimit(
+          selectedCustomerForLimit.CustomerID,
+          limit,
+          selectedCustomerForLimit.Phone
+        );
         if (res && res.success) {
-          if (showToast) showToast(res.message || 'ক্রেডিট লিমিট সফলভাবে আপডেট করা হয়েছে!', 'success');
           setSelectedCustomerForLimit(null);
           setNewCreditLimit('');
         } else {
-          alert(res?.message || 'ক্রেডিট লিমিট আপডেট করা যায়নি।');
+          if (showToast) showToast(res?.message || 'ক্রেডিট লিমিট আপডেট করা যায়নি।', 'error');
         }
       }
     } catch (err) {
-      alert(`ত্রুটি: ${err.message}`);
+      if (showToast) showToast(`ত্রুটি: ${err.message}`, 'error');
     } finally {
       setIsUpdatingLimit(false);
     }
@@ -239,7 +542,7 @@ ${storeName}`;
   // ১-ক্লিক SMS তাগাদা
   const handleSendSmsReminder = (customer) => {
     if (!customer || !customer.Phone) {
-      alert('গ্রাহকের মোবাইল নম্বর পাওয়া যায়নি।');
+      if (showToast) showToast('গ্রাহকের মোবাইল নম্বর পাওয়া যায়নি।', 'warning');
       return;
     }
     const storeName = settings?.StoreName || 'Pabna Bostraloy';
@@ -258,12 +561,12 @@ ${storeName}`;
           if (res && res.success) {
             if (showToast) showToast('বকেয়া তাগাদা SMS সফলভাবে পাঠানো হয়েছে!', 'success');
           } else {
-            alert(res?.message || 'SMS পাঠানো ব্যর্থ হয়েছে।');
+            if (showToast) showToast(res?.message || 'SMS পাঠানো ব্যর্থ হয়েছে।', 'error');
           }
         });
       }
     } else {
-      alert('SMS পাঠানোর গেটওয়ে সক্রিয় নেই। অনুগ্রহ করে Settings থেকে SMS গেটওয়ে চালু করুন।');
+      if (showToast) showToast('SMS গেটওয়ে সক্রিয় নেই। Settings থেকে SMS কনফিগার করুন।', 'warning');
     }
   };
 
@@ -273,50 +576,66 @@ ${storeName}`;
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-50 overflow-y-auto bg-neutral-900/40 flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200"}>
       <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] flex flex-col overflow-hidden" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"}>
         
-        {/* ১. আধুনিক হেডার ও ক্লোজ বাটন */}
-        <div className="p-4 sm:p-5 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-3.5">
+        {/* ১. হেডার ও ম্যানুয়াল বাকি + ক্লোজ বাটন */}
+        <div className="p-4 sm:p-5 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center space-x-3.5 min-w-0">
             <div className="w-10 h-10 rounded-md bg-white border border-neutral-200/80 text-[#0F172A] flex items-center justify-center shrink-0">
               <FileText className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111111]">
+                <h2 className="text-base sm:text-lg font-semibold font-heading tracking-tight text-[#111111] truncate">
                   বাকির খাতা ও কাস্টমার লেজার (Due & Credit Ledger)
                 </h2>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-50 text-[#B45309] border border-amber-200/80">
-                  ফেজ ২
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-50 text-[#15803D] border border-emerald-200/80">
+                  Live Sync
                 </span>
               </div>
               <p className="text-xs text-[#525252] mt-0.5">
-                গ্রাহকদের বকেয়া ব্যবস্থাপনা, কিস্তি ও আংশিক পরিশোধ আদায়, ক্রেডিট লিমিট ও স্বয়ংক্রিয় তাগাদা ইঞ্জিন
+                গ্রাহকদের বকেয়া, পূর্বের জের, কিস্তি পরিশোধ, ক্রেডিট লিমিট ও তাগাদা নিয়ন্ত্রণ
               </p>
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className={`min-h-[44px] sm:min-h-[36px] rounded-md transition-colors cursor-pointer flex items-center space-x-1 shrink-0 ${
-              embedded
-                ? 'px-3 py-1.5 bg-white hover:bg-[#F5F5F5] text-[#111111] font-medium text-xs border border-neutral-200/80'
-                : 'min-w-[44px] sm:min-w-[36px] p-2 hover:bg-neutral-200/60 text-[#525252] hover:text-[#111111] justify-center'
-            }`}
-            title={embedded ? "সেলস ক্যাটালগে ফিরে যান" : "বন্ধ করুন"}
-          >
-            {embedded ? (
-              <>
-                <span className="text-sm font-medium">←</span>
-                <span className="hidden sm:inline">ক্যাটালগে ফিরুন</span>
-              </>
-            ) : (
-              <X className="w-5 h-5" />
+          <div className="flex items-center gap-2 shrink-0">
+            {onAddCustomerDue && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDueCustomerMode((customers || []).length > 0 ? 'existing' : 'new');
+                  setDueTargetCustomerId(customers[0]?.CustomerID || '');
+                  setIsAddDueModalOpen(true);
+                }}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <PlusCircle className="w-3.5 h-3.5" />
+                <span>নতুন বাকি / পূর্বের জের</span>
+              </button>
             )}
-          </button>
+
+            <button
+              onClick={onClose}
+              className={`min-h-[44px] sm:min-h-[36px] rounded-md transition-colors cursor-pointer flex items-center space-x-1 shrink-0 ${
+                embedded
+                  ? 'px-3 py-1.5 bg-white hover:bg-[#F5F5F5] text-[#111111] font-medium text-xs border border-neutral-200/80'
+                  : 'min-w-[44px] sm:min-w-[36px] p-2 hover:bg-neutral-200/60 text-[#525252] hover:text-[#111111] justify-center'
+              }`}
+              title={embedded ? "সেলস ক্যাটালগে ফিরে যান" : "বন্ধ করুন"}
+            >
+              {embedded ? (
+                <>
+                  <span className="text-sm font-medium">←</span>
+                  <span className="hidden sm:inline">ক্যাটালগে ফিরুন</span>
+                </>
+              ) : (
+                <X className="w-5 h-5" />
+              )}
+            </button>
+          </div>
         </div>
 
-        {/* ২. টপ মেট্রিক্স কার্ডস গ্রিড (Executive Metric Banners) */}
+        {/* ২. টপ মেট্রিক্স কার্ডস গ্রিড */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 sm:p-5 bg-[#F5F5F5] border-b border-neutral-200/80 shrink-0">
-          {/* মোট বকেয়া পাওনা */}
           <div className="bg-white p-4 rounded-lg border border-neutral-200/80">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-[11px] font-medium text-[#525252] uppercase tracking-wider">মোট বকেয়া পাওনা</span>
@@ -330,7 +649,6 @@ ${storeName}`;
             <span className="text-[10px] text-[#737373] mt-0.5 block">কাস্টমারদের কাছে মোট পাওনা</span>
           </div>
 
-          {/* বাকিদার কাস্টমার সংখ্যা */}
           <div className="bg-white p-4 rounded-lg border border-neutral-200/80">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-[11px] font-medium text-[#525252] uppercase tracking-wider">বাকিদার কাস্টমার</span>
@@ -344,7 +662,6 @@ ${storeName}`;
             <span className="text-[10px] text-[#737373] mt-0.5 block">যাদের নিকট টাকা বাকি রয়েছে</span>
           </div>
 
-          {/* চলতি মাসে বকেয়া আদায় */}
           <div className="bg-white p-4 rounded-lg border border-neutral-200/80">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-[11px] font-medium text-[#525252] uppercase tracking-wider">চলতি মাসে আদায়</span>
@@ -355,10 +672,9 @@ ${storeName}`;
             <div className="mt-2 text-xl sm:text-2xl font-semibold text-[#15803D] font-mono tabular-nums tracking-tight">
               {currencySymbol}{metrics.monthCollected.toLocaleString('en-US')}
             </div>
-            <span className="text-[10px] text-[#737373] mt-0.5 block">নগদ বা ব্যাংকে সংগৃহীত বকেয়া</span>
+            <span className="text-[10px] text-[#737373] mt-0.5 block">নগদ ও ডিজিটাল সংগৃহীত</span>
           </div>
 
-          {/* লিমিট অতিক্রান্ত সতর্কবার্তা */}
           <div className="bg-white p-4 rounded-lg border border-neutral-200/80">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-[11px] font-medium text-[#525252] uppercase tracking-wider">লিমিট অতিক্রান্ত</span>
@@ -373,51 +689,128 @@ ${storeName}`;
           </div>
         </div>
 
-        {/* ৩. ট্যাব সুইচিং ও সার্চ ফিল্টার বার */}
-        <div className="p-4 bg-white border-b border-neutral-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center space-x-1 bg-[#F5F5F5] border border-neutral-200/80 p-1 rounded-md overflow-x-auto shrink-0">
-            <button
-              onClick={() => setActiveTab('due')}
-              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap font-mono tabular-nums border ${
-                activeTab === 'due'
-                  ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                  : 'border-transparent text-[#525252] hover:text-[#111111]'
-              }`}
-            >
-              বকেয়া তালিকা ({metrics.dueCustomersCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap font-mono tabular-nums border ${
-                activeTab === 'all'
-                  ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                  : 'border-transparent text-[#525252] hover:text-[#111111]'
-              }`}
-            >
-              সকল গ্রাহক ({customers.length})
-            </button>
-            <button
-              onClick={() => setActiveTab('transactions')}
-              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap font-mono tabular-nums border ${
-                activeTab === 'transactions'
-                  ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                  : 'border-transparent text-[#525252] hover:text-[#111111]'
-              }`}
-            >
-              লেনদেন হিস্ট্রি ({customerLedger.length})
-            </button>
+        {/* ৩. ট্যাব সুইচিং, সার্চ ও লেনদেন ফিল্টার বার */}
+        <div className="p-4 bg-white border-b border-neutral-200/80 space-y-3 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center space-x-1 bg-[#F5F5F5] border border-neutral-200/80 p-1 rounded-md overflow-x-auto shrink-0">
+              <button
+                onClick={() => setActiveTab('due')}
+                className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap font-mono tabular-nums border ${
+                  activeTab === 'due'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-transparent text-[#525252] hover:text-[#111111]'
+                }`}
+              >
+                বকেয়া তালিকা ({metrics.dueCustomersCount})
+              </button>
+              <button
+                onClick={() => setActiveTab('all')}
+                className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap font-mono tabular-nums border ${
+                  activeTab === 'all'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-transparent text-[#525252] hover:text-[#111111]'
+                }`}
+              >
+                সকল গ্রাহক ({customers.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('transactions')}
+                className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap font-mono tabular-nums border ${
+                  activeTab === 'transactions'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-transparent text-[#525252] hover:text-[#111111]'
+                }`}
+              >
+                লেনদেন হিস্ট্রি ({customerLedger.length})
+              </button>
+            </div>
+
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-[#737373] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="গ্রাহকের নাম, মোবাইল, অর্ডার বা ট্রানজেকশন দিয়ে খুঁজুন..."
+                className="w-full min-h-[44px] sm:min-h-[36px] pl-10 pr-8 py-2 bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-xs sm:text-sm text-[#111111] placeholder-[#737373] focus:outline-none focus:bg-white focus:border-[#0F172A] focus:ring-1 focus:ring-[#0F172A] font-medium"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#111111] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-[#737373] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="গ্রাহকের নাম, মোবাইল, অর্ডার বা ট্রানজেকশন দিয়ে খুঁজুন..."
-              className="w-full min-h-[44px] sm:min-h-[36px] pl-10 pr-4 py-2 bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-xs sm:text-sm text-[#111111] placeholder-[#737373] focus:outline-none focus:bg-white focus:border-[#0F172A] focus:ring-1 focus:ring-[#0F172A] font-medium"
-            />
-          </div>
+          {activeTab === 'transactions' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-200/60">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'ALL', label: 'সব' },
+                  { id: 'Sale', label: 'বাকি বিক্রয়' },
+                  { id: 'OpeningDue', label: 'পূর্বের জের' },
+                  { id: 'Payment', label: 'পরিশোধ' },
+                  { id: 'Adjustment', label: 'সমন্বয়' },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setEntryTypeFilter(t.id)}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
+                      entryTypeFilter === t.id
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-[#F5F5F5]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="min-h-[34px] px-2.5 py-1 bg-[#FAFAFA] border border-neutral-200/80 rounded-md font-mono text-[11px] text-[#111111]"
+                  title="শুরুর তারিখ"
+                />
+                <span className="text-[#737373]">–</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="min-h-[34px] px-2.5 py-1 bg-[#FAFAFA] border border-neutral-200/80 rounded-md font-mono text-[11px] text-[#111111]"
+                  title="শেষ তারিখ"
+                />
+                {(startDate || endDate || entryTypeFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStartDate('');
+                      setEndDate('');
+                      setEntryTypeFilter('ALL');
+                    }}
+                    className="min-h-[34px] px-2.5 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-[#F5F5F5] text-[11px] text-[#525252] cursor-pointer"
+                  >
+                    রিসেট
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleExportLedgerCSV(filteredTransactions, 'Customer_Ledger_History')}
+                  className="min-h-[34px] px-3 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-[#F5F5F5] text-[11px] font-medium text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV এক্সপোর্ট</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ৪. প্রধান স্ক্রোলেবল বডি কনটেন্ট */}
@@ -433,8 +826,8 @@ ${storeName}`;
                       <th className="p-3">গ্রাহকের নাম ও ফোন</th>
                       <th className="p-3">বিবরণ / অর্ডার</th>
                       <th className="p-3">ধরণ</th>
-                      <th className="p-3 text-right">ডেবিট (ক্রয়)</th>
-                      <th className="p-3 text-right">ক্রেডিট (পরিশোধ)</th>
+                      <th className="p-3 text-right">ডেবিট (বাকি)</th>
+                      <th className="p-3 text-right">ক্রেডিট (জমা)</th>
                       <th className="p-3 text-right">চলতি বকেয়া</th>
                       <th className="p-3 pr-4 text-center">মাধ্যম / রিসিভার</th>
                     </tr>
@@ -464,9 +857,9 @@ ${storeName}`;
                           </td>
                           <td className="p-3">
                             <div className="font-medium text-[#111111]">{tx.Notes || 'বকেয়া লেনদেন'}</div>
-                            {tx.OrderID && (
+                            {(tx.OrderID || tx.InvoiceNo) && (
                               <span className="text-[10px] font-mono tabular-nums text-[#111111] bg-[#F5F5F5] border border-neutral-200/80 px-1.5 py-0.5 rounded-md inline-block mt-0.5">
-                                {tx.OrderID}
+                                {tx.OrderID || tx.InvoiceNo}
                               </span>
                             )}
                           </td>
@@ -474,9 +867,11 @@ ${storeName}`;
                             <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium border ${
                               tx.EntryType === 'Payment'
                                 ? 'bg-emerald-50 text-[#15803D] border-emerald-200/80'
+                                : tx.EntryType === 'Adjustment'
+                                ? 'bg-amber-50 text-[#B45309] border-amber-200/80'
                                 : 'bg-red-50 text-[#B91C1C] border-red-200/80'
                             }`}>
-                              {tx.EntryType === 'Payment' ? 'পরিশোধ' : 'বাকি বিক্রয়'}
+                              {ENTRY_TYPE_LABELS[tx.EntryType] || tx.EntryType || 'বাকি বিক্রয়'}
                             </span>
                           </td>
                           <td className="p-3 text-right font-mono tabular-nums font-semibold text-[#111111]">
@@ -549,7 +944,6 @@ ${storeName}`;
                           </div>
                         )}
 
-                        {/* ব্যালেন্স বক্স */}
                         <div className="bg-[#F5F5F5] p-3 rounded-md border border-neutral-200/80 grid grid-cols-2 gap-2 text-xs">
                           <div>
                             <span className="text-[10px] text-[#737373] uppercase font-medium block">বর্তমান বকেয়া</span>
@@ -580,39 +974,67 @@ ${storeName}`;
                       </div>
 
                       {/* অ্যাকশন বাটনসমূহ */}
-                      <div className="pt-2 border-t border-neutral-200/80 grid grid-cols-4 gap-1.5">
-                        {/* ১. বকেয়া পরিশোধ গ্রহণ বাটন */}
-                        <button
-                          onClick={() => {
-                            setSelectedCustomerForPayment(cust);
-                            setPaymentAmount(due > 0 ? due.toString() : '');
-                          }}
-                          className="col-span-2 min-h-[44px] sm:min-h-[36px] py-2 px-2.5 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
-                          title="টাকা জমা / বকেয়া আদায় করুন"
-                        >
-                          <PlusCircle className="w-3.5 h-3.5" />
-                          <span>বকেয়া আদায়</span>
-                        </button>
+                      <div className="pt-2 border-t border-neutral-200/80 space-y-1.5">
+                        <div className="grid grid-cols-4 gap-1.5">
+                          <button
+                            onClick={() => {
+                              setSelectedCustomerForPayment(cust);
+                              setSelectedRefMemo('');
+                              setPaymentAmount(due > 0 ? due.toString() : '');
+                            }}
+                            className="col-span-2 min-h-[44px] sm:min-h-[36px] py-2 px-2.5 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
+                            title="টাকা জমা / বকেয়া আদায় করুন"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5" />
+                            <span>বকেয়া আদায়</span>
+                          </button>
 
-                        {/* ২. স্টেটমেন্ট / লেজার */}
-                        <button
-                          onClick={() => setSelectedCustomerForStatement(cust)}
-                          className="min-h-[44px] sm:min-h-[36px] py-2 px-2 rounded-md bg-[#F5F5F5] hover:bg-neutral-200/70 border border-neutral-200/80 text-[#111111] text-xs font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
-                          title="কাস্টমারের সম্পূর্ণ খতিয়ান স্টেটমেন্ট দেখুন"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline text-[10px]">খতিয়ান</span>
-                        </button>
+                          <button
+                            onClick={() => setSelectedCustomerForStatement(cust)}
+                            className="min-h-[44px] sm:min-h-[36px] py-2 px-2 rounded-md bg-[#F5F5F5] hover:bg-neutral-200/70 border border-neutral-200/80 text-[#111111] text-xs font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
+                            title="খতিয়ান স্টেটমেন্ট"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline text-[10px]">খতিয়ান</span>
+                          </button>
 
-                        {/* ৩. হোয়াটসঅ্যাপ তাগাদা */}
-                        <button
-                          onClick={() => handleSendWhatsAppReminder(cust)}
-                          className="min-h-[44px] sm:min-h-[36px] py-2 px-2 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-[#15803D] text-xs font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
-                          title="হোয়াটসঅ্যাপে বকেয়া তাগাদা পাঠান"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline text-[10px]">তাগাদা</span>
-                        </button>
+                          <button
+                            onClick={() => handleSendWhatsAppReminder(cust)}
+                            className="min-h-[44px] sm:min-h-[36px] py-2 px-2 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-[#15803D] text-xs font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
+                            title="WhatsApp তাগাদা"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline text-[10px]">WA</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSendSmsReminder(cust)}
+                            className="flex-1 min-h-[40px] sm:min-h-[32px] py-1 px-2 rounded-md bg-white hover:bg-[#F5F5F5] border border-neutral-200/80 text-[#525252] hover:text-[#111111] text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
+                            title="SMS তাগাদা পাঠান"
+                          >
+                            <MessageSquare className="w-3 h-3" />
+                            <span>SMS তাগাদা</span>
+                          </button>
+
+                          {due > 0 && onAddCustomerDue && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCustomerForAdjust(cust);
+                                setAdjustAmount('');
+                                setAdjustReason('');
+                              }}
+                              className="flex-1 min-h-[40px] sm:min-h-[32px] py-1 px-2 rounded-md bg-white hover:bg-amber-50 border border-neutral-200/80 text-[#B45309] text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
+                              title="বকেয়া ছাড় বা সমন্বয়"
+                            >
+                              <SlidersHorizontal className="w-3 h-3" />
+                              <span>বকেয়া সমন্বয়</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -621,13 +1043,12 @@ ${storeName}`;
             </div>
           )}
         </div>
-
       </div>
 
       {/* ৫. বকেয়া পরিশোধ গ্রহণ পপআপ মডাল (Collect Payment Modal) */}
       {selectedCustomerForPayment && (
         <div className="fixed inset-0 z-60 bg-neutral-900/40 flex items-center justify-center p-3">
-          <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-lg p-5 sm:p-6 space-y-5 animate-in zoom-in-95">
+          <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-lg p-5 sm:p-6 space-y-5 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-neutral-200/80">
               <div className="flex items-center space-x-2.5">
                 <div className="w-10 h-10 rounded-md bg-[#F5F5F5] border border-neutral-200/80 text-[#0F172A] flex items-center justify-center">
@@ -652,7 +1073,6 @@ ${storeName}`;
             </div>
 
             <form onSubmit={handlePaymentSubmit} className="space-y-4">
-              {/* বকেয়া স্ট্যাটাস কার্ড */}
               <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-md flex items-center justify-between text-xs">
                 <span className="font-medium text-[#B45309]">বর্তমান মোট বকেয়া:</span>
                 <span className="text-base font-semibold text-[#B91C1C] font-mono tabular-nums">
@@ -660,7 +1080,33 @@ ${storeName}`;
                 </span>
               </div>
 
-              {/* টাকার পরিমাণ ইনপুট */}
+              {unpaidRefsForSelectedCustomer.length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-[#525252] mb-1">
+                    নির্দিষ্ট মেমো / অর্ডার নির্বাচন (ঐচ্ছিক):
+                  </label>
+                  <select
+                    value={selectedRefMemo}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedRefMemo(val);
+                      const found = unpaidRefsForSelectedCustomer.find((r) => r.id === val);
+                      if (found && found.due > 0) {
+                        setPaymentAmount(String(found.due));
+                      }
+                    }}
+                    className="w-full min-h-[44px] sm:min-h-[36px] px-3 py-2 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111] font-mono focus:bg-white focus:outline-none focus:border-[#0F172A]"
+                  >
+                    <option value="">জেনারেল বকেয়া জমা (সব মিলিয়ে)</option>
+                    {unpaidRefsForSelectedCustomer.map((ref) => (
+                      <option key={ref.id} value={ref.id}>
+                        {ref.invoiceNo || ref.id} — বাকি: {currencySymbol}{ref.due}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-[#525252] mb-1">
                   জমা / পরিশোধের টাকার পরিমাণ ({currencySymbol}) *
@@ -697,7 +1143,6 @@ ${storeName}`;
                 </div>
               </div>
 
-              {/* পেমেন্ট মেথড নির্বাচন */}
               <div>
                 <label className="block text-xs font-medium text-[#525252] mb-1">
                   পেমেন্ট মাধ্যম (Payment Method) *
@@ -720,7 +1165,6 @@ ${storeName}`;
                 </div>
               </div>
 
-              {/* ট্রানজেকশন আইডি / রেফারেন্স */}
               {paymentMethod !== 'Cash' && (
                 <div>
                   <label className="block text-xs font-medium text-[#525252] mb-1">
@@ -736,7 +1180,6 @@ ${storeName}`;
                 </div>
               )}
 
-              {/* রিসিভার নোট */}
               <div>
                 <label className="block text-xs font-medium text-[#525252] mb-1">
                   মন্তব্য / নোট (ঐচ্ছিক):
@@ -774,6 +1217,249 @@ ${storeName}`;
                       <span>পরিশোধ নিশ্চিত করুন</span>
                     </>
                   )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ৫.১ নতুন ম্যানুয়াল বাকি / পূর্বের জের যোগ মডাল */}
+      {isAddDueModalOpen && (
+        <div className="fixed inset-0 z-60 bg-neutral-900/40 flex items-center justify-center p-3">
+          <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-lg p-5 sm:p-6 space-y-4 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-200/80">
+              <div>
+                <h3 className="text-base font-semibold tracking-tight text-[#111111]">
+                  নতুন বাকি / পূর্বের জের যুক্ত করুন
+                </h3>
+                <p className="text-xs text-[#525252] mt-0.5">
+                  পুরোনো খাতার বাকি অথবা সরাসরি নতুন বাকি লেজারে সংরক্ষণ করুন
+                </p>
+              </div>
+              <button
+                onClick={() => setIsAddDueModalOpen(false)}
+                className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] rounded-md bg-[#F5F5F5] text-[#525252] hover:text-[#111111] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddDueSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-2 bg-[#F5F5F5] p-1 rounded-md border border-neutral-200/80">
+                <button
+                  type="button"
+                  onClick={() => setDueCustomerMode('existing')}
+                  disabled={(customers || []).length === 0}
+                  className={`min-h-[36px] rounded-sm text-xs font-medium cursor-pointer disabled:opacity-40 ${
+                    dueCustomerMode === 'existing' ? 'bg-[#0F172A] text-white' : 'text-[#525252]'
+                  }`}
+                >
+                  বিদ্যমান গ্রাহক
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDueCustomerMode('new')}
+                  className={`min-h-[36px] rounded-sm text-xs font-medium cursor-pointer ${
+                    dueCustomerMode === 'new' ? 'bg-[#0F172A] text-white' : 'text-[#525252]'
+                  }`}
+                >
+                  + নতুন গ্রাহক
+                </button>
+              </div>
+
+              {dueCustomerMode === 'existing' ? (
+                <div>
+                  <label className="block text-xs font-medium text-[#525252] mb-1">গ্রাহক নির্বাচন করুন *</label>
+                  <select
+                    required
+                    value={dueTargetCustomerId}
+                    onChange={(e) => setDueTargetCustomerId(e.target.value)}
+                    className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111] focus:bg-white focus:border-[#0F172A]"
+                  >
+                    <option value="">-- গ্রাহক বাছাই করুন --</option>
+                    {(customers || []).map((c) => (
+                      <option key={c.CustomerID || c.Phone} value={c.CustomerID}>
+                        {c.CustomerName} ({c.Phone || 'No Phone'}) — বর্তমান বাকি: {currencySymbol}{Number(c.CurrentDue || 0)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#525252] mb-1">গ্রাহকের নাম *</label>
+                    <input
+                      type="text"
+                      required
+                      value={dueNewCustName}
+                      onChange={(e) => setDueNewCustName(e.target.value)}
+                      placeholder="যেমন: মো. করিম"
+                      className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#525252] mb-1">মোবাইল নম্বর *</label>
+                    <input
+                      type="text"
+                      required
+                      value={dueNewCustPhone}
+                      onChange={(e) => setDueNewCustPhone(e.target.value)}
+                      placeholder="01700-000000"
+                      className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs font-mono bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-[#525252] mb-1">ঠিকানা (ঐচ্ছিক)</label>
+                    <input
+                      type="text"
+                      value={dueNewCustAddress}
+                      onChange={(e) => setDueNewCustAddress(e.target.value)}
+                      placeholder="গ্রাহকের ঠিকানা"
+                      className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#525252] mb-1">বাকির ধরণ</label>
+                  <select
+                    value={dueEntryType}
+                    onChange={(e) => setDueEntryType(e.target.value)}
+                    className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                  >
+                    <option value="OpeningDue">পূর্বের খাতার জের (Opening Due)</option>
+                    <option value="Sale">নতুন বাকি বিক্রয় (Manual Sale)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#525252] mb-1">বকেয়ার পরিমাণ ({currencySymbol}) *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    required
+                    value={dueAmountInput}
+                    onChange={(e) => setDueAmountInput(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-sm font-semibold font-mono tabular-nums text-[#B91C1C] bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#525252] mb-1">খাতা / মেমো নম্বর (ঐচ্ছিক)</label>
+                  <input
+                    type="text"
+                    value={dueInvoiceRef}
+                    onChange={(e) => setDueInvoiceRef(e.target.value)}
+                    placeholder="যেমন: OLD-BOOK-12"
+                    className="w-full min-h-[38px] px-3 py-2 text-xs font-mono bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#525252] mb-1">নোট / বিবরণ (ঐচ্ছিক)</label>
+                  <input
+                    type="text"
+                    value={dueNotesInput}
+                    onChange={(e) => setDueNotesInput(e.target.value)}
+                    placeholder="যেমন: পূর্বের বাকি স্থানান্তর"
+                    className="w-full min-h-[38px] px-3 py-2 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddDueModalOpen(false)}
+                  className="min-h-[44px] sm:min-h-[36px] px-4 py-2 rounded-md border border-neutral-200/80 bg-white text-xs font-medium text-[#111111] cursor-pointer"
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingDue}
+                  className="min-h-[44px] sm:min-h-[36px] px-5 py-2 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingDue ? 'সংরক্ষণ হচ্ছে...' : 'বাকি যোগ করুন'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ৫.২ বকেয়া সমন্বয় / মওকুফ মডাল */}
+      {selectedCustomerForAdjust && (
+        <div className="fixed inset-0 z-60 bg-neutral-900/40 flex items-center justify-center p-3">
+          <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-md p-5 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center justify-between pb-2 border-b border-neutral-200/80">
+              <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
+                বকেয়া সমন্বয় / মওকুফ (Adjustment)
+              </h3>
+              <button
+                onClick={() => setSelectedCustomerForAdjust(null)}
+                className="min-h-[36px] min-w-[36px] rounded-md bg-[#F5F5F5] text-[#525252] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAdjustDueSubmit} className="space-y-3">
+              <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-md flex justify-between items-center text-xs">
+                <span className="font-medium text-[#111111]">{selectedCustomerForAdjust.CustomerName}</span>
+                <span className="font-mono tabular-nums font-semibold text-[#B91C1C]">
+                  বর্তমান বাকি: {currencySymbol}{Number(selectedCustomerForAdjust.CurrentDue || 0).toLocaleString()}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#525252] mb-1">
+                  ছাড় / সমন্বয়ের পরিমাণ ({currencySymbol}) *
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max={Number(selectedCustomerForAdjust.CurrentDue || 0)}
+                  step="any"
+                  required
+                  value={adjustAmount}
+                  onChange={(e) => setAdjustAmount(e.target.value)}
+                  placeholder="0"
+                  className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-sm font-mono tabular-nums font-semibold bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#525252] mb-1">সমন্বয়ের কারণ *</label>
+                <input
+                  type="text"
+                  required
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value)}
+                  placeholder="যেমন: ডিসকাউন্ট মওকুফ / হিসাব সমন্বয়"
+                  className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCustomerForAdjust(null)}
+                  className="min-h-[36px] px-3 py-1.5 text-xs font-medium border border-neutral-200/80 rounded-md cursor-pointer"
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingAdjust}
+                  className="min-h-[36px] px-4 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingAdjust ? 'Processing...' : 'সমন্বয় নিশ্চিত করুন'}
                 </button>
               </div>
             </form>
@@ -826,7 +1512,7 @@ ${storeName}`;
                 <button
                   type="submit"
                   disabled={isUpdatingLimit}
-                  className="min-h-[44px] sm:min-h-[36px] px-4 py-2 text-xs font-medium text-white bg-[#0F172A] hover:bg-slate-800 rounded-md cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] px-4 py-2 text-xs font-medium text-white bg-[#0F172A] hover:bg-slate-800 rounded-md cursor-pointer disabled:opacity-50"
                 >
                   {isUpdatingLimit ? 'সংরক্ষণ হচ্ছে...' : 'সংরক্ষণ করুন'}
                 </button>
@@ -840,7 +1526,7 @@ ${storeName}`;
       {selectedCustomerForStatement && (
         <div className="fixed inset-0 z-60 bg-neutral-900/40 flex items-center justify-center p-3">
           <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden animate-in zoom-in-95">
-            <div className="p-4 sm:p-5 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex items-center justify-between shrink-0">
+            <div className="p-4 sm:p-5 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex items-center justify-between shrink-0 no-print">
               <div>
                 <h3 className="text-base font-semibold tracking-tight text-[#111111]">
                   {selectedCustomerForStatement.CustomerName}-এর খতিয়ান স্টেটমেন্ট
@@ -857,35 +1543,52 @@ ${storeName}`;
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 bg-white">
+            <div id="printable-customer-statement" className="flex-1 overflow-y-auto p-4 sm:p-5 bg-white space-y-4">
+              <div className="border-b border-neutral-200/80 pb-3 flex items-start justify-between gap-4">
+                <div>
+                  <h4 className="text-sm font-semibold text-[#111111]">{settings?.StoreName || 'দোকান'}</h4>
+                  {settings?.Address && <p className="text-[11px] text-[#525252]">{settings.Address}</p>}
+                  {settings?.Phone && <p className="text-[11px] font-mono text-[#525252]">Phone: {settings.Phone}</p>}
+                </div>
+                <div className="text-right text-xs">
+                  <div className="font-semibold text-[#111111]">গ্রাহক খতিয়ান: {selectedCustomerForStatement.CustomerName}</div>
+                  <div className="font-mono text-[#525252]">{selectedCustomerForStatement.Phone}</div>
+                  <div className="font-mono tabular-nums font-semibold text-[#B91C1C] mt-0.5">
+                    মোট বকেয়া: {currencySymbol}{Number(selectedCustomerForStatement.CurrentDue || 0).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium uppercase text-[10px]">
                       <th className="p-2.5">তারিখ</th>
                       <th className="p-2.5">বিবরণ / মেমো নং</th>
-                      <th className="p-2.5 text-right">ডেবিট (ক্রয়)</th>
-                      <th className="p-2.5 text-right">ক্রেডিট (পরিশোধ)</th>
+                      <th className="p-2.5">ধরণ</th>
+                      <th className="p-2.5 text-right">ডেবিট (বাকি)</th>
+                      <th className="p-2.5 text-right">ক্রেডিট (জমা)</th>
                       <th className="p-2.5 text-right">বাকি ব্যালেন্স</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-200/80 font-medium text-[#525252]">
-                    {(Array.isArray(customerLedger) ? customerLedger : [])
-                      .filter(tx => 
-                        tx && (
-                          (tx.CustomerID && selectedCustomerForStatement?.CustomerID && String(tx.CustomerID) === String(selectedCustomerForStatement.CustomerID)) ||
-                          (tx.CustomerPhone && selectedCustomerForStatement?.Phone && String(tx.CustomerPhone).trim() === String(selectedCustomerForStatement.Phone).trim())
-                        )
-                      )
-                      .map((tx) => (
+                    {statementTransactions.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className="p-6 text-center text-[#737373]">
+                          কোনো লেনদেন পাওয়া যায়নি।
+                        </td>
+                      </tr>
+                    ) : (
+                      statementTransactions.map((tx) => (
                         <tr key={tx.LedgerID} className="hover:bg-[#FAFAFA]">
                           <td className="p-2.5 font-mono tabular-nums text-[11px] text-[#525252] whitespace-nowrap">
                             {new Date(tx.Timestamp).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short', year: 'numeric' })}
                           </td>
                           <td className="p-2.5">
-                            <div className="font-medium text-[#111111]">{tx.Notes || (tx.EntryType === 'Payment' ? 'বকেয়া জমা' : 'বিক্রয় বিল')}</div>
-                            {tx.OrderID && <span className="text-[10px] font-mono tabular-nums text-[#525252]">{tx.OrderID}</span>}
+                            <div className="font-medium text-[#111111]">{tx.Notes || ENTRY_TYPE_LABELS[tx.EntryType] || 'লেনদেন'}</div>
+                            {(tx.OrderID || tx.InvoiceNo) && <span className="text-[10px] font-mono tabular-nums text-[#525252]">{tx.OrderID || tx.InvoiceNo}</span>}
                           </td>
+                          <td className="p-2.5 text-[11px]">{ENTRY_TYPE_LABELS[tx.EntryType] || tx.EntryType}</td>
                           <td className="p-2.5 text-right font-mono tabular-nums font-semibold text-[#111111]">
                             {Number(tx.Debit || 0) > 0 ? `${currencySymbol}${Number(tx.Debit).toLocaleString()}` : '-'}
                           </td>
@@ -896,13 +1599,22 @@ ${storeName}`;
                             {currencySymbol}{Number(tx.Balance || 0).toLocaleString()}
                           </td>
                         </tr>
-                      ))}
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
             </div>
 
-            <div className="p-3 bg-[#FAFAFA] border-t border-neutral-200/80 flex justify-end shrink-0">
+            <div className="p-3 bg-[#FAFAFA] border-t border-neutral-200/80 flex items-center justify-between gap-2 shrink-0 no-print">
+              <button
+                type="button"
+                onClick={() => handleExportLedgerCSV(statementTransactions, `Statement_${selectedCustomerForStatement.CustomerName}`)}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 bg-white hover:bg-neutral-100 border border-neutral-200/80 text-[#111111] text-xs font-medium rounded-md inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>CSV এক্সপোর্ট</span>
+              </button>
               <button
                 onClick={() => window.print()}
                 className="min-h-[44px] sm:min-h-[36px] px-4 py-2 bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium rounded-md flex items-center space-x-1.5 cursor-pointer"
@@ -919,7 +1631,7 @@ ${storeName}`;
       {printedReceiptData && (
         <div className="fixed inset-0 z-70 bg-neutral-900/40 flex items-center justify-center p-3">
           <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-md p-6 space-y-4 animate-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-200/80">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-200/80 no-print">
               <div className="flex items-center space-x-2">
                 <CheckCircle2 className="w-6 h-6 text-[#15803D]" />
                 <h3 className="text-base font-semibold tracking-tight text-[#111111]">মানি রিসিট (Money Receipt)</h3>
@@ -976,7 +1688,7 @@ ${storeName}`;
               </div>
             </div>
 
-            <div className="pt-2 flex justify-end space-x-2">
+            <div className="pt-2 flex justify-end space-x-2 no-print">
               <button
                 onClick={() => setPrintedReceiptData(null)}
                 className="min-h-[44px] sm:min-h-[36px] px-4 py-2 bg-white hover:bg-[#F5F5F5] border border-neutral-200/80 text-[#111111] text-xs font-medium rounded-md cursor-pointer"

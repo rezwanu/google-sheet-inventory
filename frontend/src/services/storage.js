@@ -1604,6 +1604,11 @@ export function addToOfflineQueue(item) {
   setSecureStorageItem(STORAGE_KEYS.OFFLINE_QUEUE, queue);
 }
 
+export function saveOfflineQueue(queue) {
+  if (!Array.isArray(queue)) return;
+  setSecureStorageItem(STORAGE_KEYS.OFFLINE_QUEUE, queue);
+}
+
 export function clearOfflineQueue() {
   removeSecureStorageItem(STORAGE_KEYS.OFFLINE_QUEUE);
 }
@@ -2340,22 +2345,25 @@ export function recordCustomerPaymentLocally(paymentData) {
   const customerId = paymentData.customerId || paymentData.CustomerID;
   const phone = paymentData.customerPhone || paymentData.phone;
   const name = paymentData.customerName || paymentData.name;
+  const orderId = String(paymentData.orderId || paymentData.OrderID || '').trim();
+  const invoiceNo = String(paymentData.invoiceNo || paymentData.InvoiceNo || '').trim();
 
   const customers = getLocalCustomers();
   const custIndex = customers.findIndex(c => 
-    (customerId && c.CustomerID === customerId) ||
-    (phone && c.Phone === phone) ||
+    (customerId && String(c.CustomerID || '').trim() === String(customerId).trim()) ||
+    (phone && String(c.Phone || '').trim() === String(phone).trim()) ||
     (name && c.CustomerName?.toLowerCase() === name?.toLowerCase())
   );
 
+  let previousDue = 0;
   let newDue = 0;
   let targetCust = null;
 
   if (custIndex !== -1) {
     targetCust = customers[custIndex];
-    const currentDue = Number(targetCust.CurrentDue || 0);
+    previousDue = Number(targetCust.CurrentDue || 0);
     const totalPaid = Number(targetCust.TotalPaid || 0);
-    newDue = Math.max(0, currentDue - amount);
+    newDue = Math.max(0, previousDue - amount);
 
     customers[custIndex] = {
       ...targetCust,
@@ -2367,6 +2375,55 @@ export function recordCustomerPaymentLocally(paymentData) {
     saveLocalCustomers(customers);
   }
 
+  // যদি নির্দিষ্ট orderId থাকে, তবে লোকাল Orders-এর DueAmount/AdvancePaid সমন্বয় করা
+  if (orderId) {
+    try {
+      const localOrders = getLocalOrders();
+      let ordChanged = false;
+      const updatedOrders = localOrders.map((o) => {
+        if (String(o.OrderID || '').trim() === orderId || String(o.OrderNumber || '').trim() === orderId) {
+          ordChanged = true;
+          const curOrdDue = Number(o.DueAmount || 0);
+          const curOrdAdv = Number(o.AdvancePaid || 0);
+          const remDue = Math.max(0, curOrdDue - amount);
+          return {
+            ...o,
+            DueAmount: remDue,
+            AdvancePaid: curOrdAdv + amount,
+            PaymentStatus: remDue === 0 ? 'Paid' : 'Partial',
+            UpdatedAt: new Date().toISOString(),
+          };
+        }
+        return o;
+      });
+      if (ordChanged) setSecureStorageItem(STORAGE_KEYS.ORDERS, updatedOrders);
+    } catch {}
+  }
+
+  // যদি নির্দিষ্ট invoiceNo থাকে, তবে লোকাল SalesHistory-এর dueAmount/paidAmount সমন্বয় করা
+  if (invoiceNo || orderId) {
+    try {
+      const refNo = invoiceNo || orderId;
+      const history = getLocalSalesHistory();
+      let saleChanged = false;
+      const updatedHistory = history.map((s) => {
+        if (String(s.invoiceNo || s.InvoiceNumber || s.id || '').trim() === refNo) {
+          saleChanged = true;
+          const curSaleDue = Number(s.dueAmount || 0);
+          const curSalePaid = Number(s.paidAmount || 0);
+          const remSaleDue = Math.max(0, curSaleDue - amount);
+          return {
+            ...s,
+            dueAmount: remSaleDue,
+            paidAmount: curSalePaid + amount,
+          };
+        }
+        return s;
+      });
+      if (saleChanged) saveLocalSalesHistory(updatedHistory);
+    } catch {}
+  }
+
   // লেজারে এন্ট্রি যুক্ত করা
   const ledgerEntry = {
     LedgerID: `LEDGER-${Date.now()}`,
@@ -2374,15 +2431,15 @@ export function recordCustomerPaymentLocally(paymentData) {
     CustomerID: targetCust?.CustomerID || customerId || '',
     CustomerName: targetCust?.CustomerName || name || 'Customer',
     CustomerPhone: targetCust?.Phone || phone || '',
-    OrderID: paymentData.orderId || '',
-    InvoiceNo: paymentData.invoiceNo || '',
+    OrderID: orderId,
+    InvoiceNo: invoiceNo,
     EntryType: 'Payment',
     Debit: 0,
     Credit: amount,
     Balance: newDue,
     PaymentMethod: paymentData.paymentMethod || 'Cash',
     TrxID: paymentData.trxId || '',
-    CollectedBy: paymentData.collectedBy || 'Admin',
+    CollectedBy: paymentData.collectedBy || paymentData.CollectedBy || 'Admin',
     Notes: paymentData.notes || 'বকেয়া পরিশোধ আদায়'
   };
 
@@ -2392,25 +2449,136 @@ export function recordCustomerPaymentLocally(paymentData) {
     success: true,
     data: {
       ...ledgerEntry,
-      previousDue: targetCust ? Number(targetCust.CurrentDue || 0) : 0,
+      ledgerId: ledgerEntry.LedgerID,
+      previousDue,
       currentDue: newDue
     }
   };
 }
 
 /**
- * গ্রাহকের ক্রেডিট লিমিট লোকাল স্টোরেজে আপডেট করা
+ * ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue) অথবা সমন্বয়/মওকুফ (Adjustment) লোকাল স্টোরেজে এন্ট্রি
  */
-export function updateCustomerCreditLimitLocally(customerId, limit) {
-  const customers = getLocalCustomers();
-  const custIndex = customers.findIndex(c => c.CustomerID === customerId);
-  if (custIndex !== -1) {
-    customers[custIndex].CreditLimit = Math.max(0, Number(limit) || 0);
-    customers[custIndex].UpdatedAt = new Date().toISOString();
-    saveLocalCustomers(customers);
-    return customers[custIndex];
+export function recordCustomerDueLocally(dueData) {
+  const amount = Number(dueData.amount || dueData.Amount || 0);
+  if (isNaN(amount) || amount <= 0) {
+    return { success: false, message: 'সঠিক টাকার পরিমাণ দিন।' };
   }
-  return null;
+
+  const customerId = String(dueData.customerId || dueData.CustomerID || '').trim();
+  const phone = String(dueData.customerPhone || dueData.phone || dueData.Phone || '').trim();
+  const name = String(dueData.customerName || dueData.name || dueData.CustomerName || '').trim();
+  const address = String(dueData.customerAddress || dueData.Address || '').trim();
+  const entryType = String(dueData.entryType || dueData.EntryType || 'OpeningDue').trim();
+  const isReduction = entryType === 'Adjustment';
+
+  if (!customerId && !phone && !name) {
+    return { success: false, message: 'গ্রাহকের নাম অথবা মোবাইল নম্বর দিন।' };
+  }
+
+  const customers = getLocalCustomers();
+  let custIndex = customers.findIndex(c =>
+    (customerId && String(c.CustomerID || '').trim() === customerId) ||
+    (phone && String(c.Phone || '').trim() === phone) ||
+    (name && String(c.CustomerName || '').trim().toLowerCase() === name.toLowerCase())
+  );
+
+  const now = new Date().toISOString();
+  let previousDue = 0;
+  let newDue = 0;
+  let targetCust = null;
+
+  if (custIndex !== -1) {
+    targetCust = customers[custIndex];
+    previousDue = Number(targetCust.CurrentDue || 0);
+    newDue = isReduction ? Math.max(0, previousDue - amount) : (previousDue + amount);
+    customers[custIndex] = {
+      ...targetCust,
+      CurrentDue: newDue,
+      UpdatedAt: now,
+    };
+    targetCust = customers[custIndex];
+    saveLocalCustomers(customers);
+  } else {
+    newDue = isReduction ? 0 : amount;
+    targetCust = {
+      CustomerID: customerId || `CUST-${Date.now().toString().slice(-6)}`,
+      CustomerName: name || 'নামহীন গ্রাহক',
+      Phone: phone,
+      Email: '',
+      Address: address,
+      CustomerType: 'Regular',
+      CreditLimit: 0,
+      TotalOrders: 0,
+      TotalSpent: 0,
+      TotalPurchases: 0,
+      TotalPaid: 0,
+      CurrentDue: newDue,
+      LastPaymentDate: '',
+      LoyaltyPoints: 0,
+      TotalPointsEarned: 0,
+      TotalPointsRedeemed: 0,
+      CustomerSegment: 'New',
+      Status: 'Active',
+      CreatedAt: now,
+      UpdatedAt: now,
+    };
+    customers.unshift(targetCust);
+    saveLocalCustomers(customers);
+  }
+
+  const ledgerEntry = {
+    LedgerID: dueData.ledgerId || dueData.LedgerID || `LEDGER-${Date.now()}`,
+    Timestamp: dueData.timestamp || now,
+    CustomerID: targetCust.CustomerID,
+    CustomerName: targetCust.CustomerName,
+    CustomerPhone: targetCust.Phone || phone || '',
+    OrderID: String(dueData.orderId || dueData.OrderID || '').trim(),
+    InvoiceNo: String(dueData.invoiceNo || dueData.InvoiceNo || '').trim(),
+    EntryType: entryType,
+    Debit: isReduction ? 0 : amount,
+    Credit: isReduction ? amount : 0,
+    Balance: newDue,
+    PaymentMethod: isReduction ? 'Adjustment' : 'Due',
+    TrxID: '',
+    CollectedBy: dueData.collectedBy || dueData.CollectedBy || 'Admin',
+    Notes: dueData.notes || (isReduction ? 'বকেয়া সমন্বয় / মওকুফ' : 'পূর্বের জের / ম্যানুয়াল বাকি'),
+  };
+
+  recordCustomerLedgerEntryLocally(ledgerEntry);
+
+  return {
+    success: true,
+    data: {
+      ...ledgerEntry,
+      ledgerId: ledgerEntry.LedgerID,
+      previousDue,
+      currentDue: newDue,
+    },
+    customers,
+  };
+}
+
+/**
+ * গ্রাহকের ক্রেডিট লিমিট লোকাল স্টোরেজে আপডেট করা (ID অথবা Phone ম্যাচিংসহ সম্পূর্ণ লিস্ট রিটার্ন)
+ */
+export function updateCustomerCreditLimitLocally(customerId, limit, customerPhone = '') {
+  const customers = getLocalCustomers();
+  const cleanId = String(customerId || '').trim();
+  const cleanPhone = String(customerPhone || '').trim();
+  const custIndex = customers.findIndex(c =>
+    (cleanId && String(c.CustomerID || '').trim() === cleanId) ||
+    (cleanPhone && String(c.Phone || '').trim() === cleanPhone)
+  );
+  if (custIndex !== -1) {
+    customers[custIndex] = {
+      ...customers[custIndex],
+      CreditLimit: Math.max(0, Number(limit) || 0),
+      UpdatedAt: new Date().toISOString(),
+    };
+    saveLocalCustomers(customers);
+  }
+  return customers;
 }
 
 // ==========================================
