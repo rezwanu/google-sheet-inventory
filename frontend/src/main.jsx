@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import App from './App.jsx';
+import { isChunkLoadError } from './utils/lazyWithRetry.js';
 import './index.css';
 
 // গ্লোবাল এরর বাউন্ডারি (Blank White Screen রোধ করার জন্য)
@@ -20,18 +21,25 @@ class ErrorBoundary extends React.Component {
     this.setState({ errorInfo });
   }
 
-  handleReset = () => {
+  handleReset = async () => {
+    const chunkError = isChunkLoadError(this.state.error);
     try {
-      localStorage.removeItem('pos_cart');
-      localStorage.removeItem('pos_customer_ledger');
-      const cust = localStorage.getItem('pos_customers');
-      if (cust && !cust.trim().startsWith('[')) {
-        localStorage.removeItem('pos_customers');
+      sessionStorage.removeItem('pos_chunk_reload_at');
+      // চাঙ্ক এরর হলে ব্যবসার ডাটা (cart/ledger) মুছবো না, শুধু ব্রাউজার ক্যাশ ও SW রিসেট করবো
+      if (!chunkError) {
+        localStorage.removeItem('pos_cart');
+        const cust = localStorage.getItem('pos_customers');
+        if (cust && !cust.trim().startsWith('[')) {
+          localStorage.removeItem('pos_customers');
+        }
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
       }
       if ('caches' in window) {
-        caches.keys().then((names) => {
-          names.forEach((name) => caches.delete(name));
-        });
+        const names = await caches.keys();
+        await Promise.all(names.map((name) => caches.delete(name)));
       }
     } catch (e) {}
     window.location.href = window.location.origin + window.location.pathname + '?ts=' + Date.now();
@@ -39,6 +47,7 @@ class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
+      const chunkError = isChunkLoadError(this.state.error);
       return (
         <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] flex items-center justify-center p-4 font-sans text-[#111111] dark:text-[#FAFAFA]">
           <div className="max-w-lg w-full bg-white dark:bg-[#111113] rounded-lg p-6 border border-neutral-200/80 dark:border-neutral-800">
@@ -46,10 +55,12 @@ class ErrorBoundary extends React.Component {
               <AlertTriangle className="w-5 h-5" />
             </div>
             <h2 className="text-lg font-semibold font-heading tracking-tight text-[#111111] dark:text-[#FAFAFA] mb-1.5">
-              অ্যাপ্লিকেশনে সাময়িক ত্রুটি দেখা দিয়েছে
+              {chunkError ? 'অ্যাপের নতুন ভার্সন বা মডিউল লোড হয়নি' : 'অ্যাপ্লিকেশনে সাময়িক ত্রুটি দেখা দিয়েছে'}
             </h2>
             <p className="text-xs sm:text-sm text-[#525252] dark:text-neutral-400 mb-4">
-              ব্রাউজারের ক্যাশ বা ডেটা অসঙ্গতির কারণে এই সমস্যা হতে পারে। নিচের বাটনে ক্লিক করে ক্যাশ রিসেট ও রিলোড করুন।
+              {chunkError
+                ? 'নতুন আপডেট অথবা ব্রাউজার ক্যাশ/Service Worker-এর কারণে মডিউলটি পাওয়া যায়নি। আপনার সংরক্ষিত ডাটা সম্পূর্ণ সুরক্ষিত আছে — নিচের বাটনে ক্লিক করে ক্যাশ রিসেট ও রিলোড করুন।'
+                : 'ব্রাউজারের ক্যাশ বা ডেটা অসঙ্গতির কারণে এই সমস্যা হতে পারে। নিচের বাটনে ক্লিক করে ক্যাশ রিসেট ও রিলোড করুন।'}
             </p>
 
             {this.state.error && (
@@ -86,7 +97,12 @@ class ErrorBoundary extends React.Component {
 // PWA Service Worker রেজিস্ট্রেশন (শুধু প্রোডাকশন বিল্ডে, যাতে Vite HMR ব্যাহত না হয়)
 if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch(() => {});
   });
 }
 

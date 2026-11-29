@@ -250,3 +250,13 @@
 ### ৪.৫ পরবর্তীতে ঐচ্ছিক কারিগরি কাজ
 - [ ] লাইভ ব্রাউজারে ৪.৩ চেকলিস্ট যাচাই করা।
 - [ ] ভবিষ্যতে প্রয়োজন হলে `App.jsx`-এর কার্ট ও সিঙ্ক স্টেটগুলো আলাদা React Context / কাস্টম হুকে স্থানান্তর করা।
+
+---
+
+## ৫. ধাপ ৩ (v3.1): Vercel ডিপ্লয়মেন্ট, Service Worker ও Lazy Chunk এরর ফিক্স (২৯ নভেম্বর ২০২৬) ✓ সম্পন্ন
+
+- [x] **`sw.js` (v2) `Response` ত্রুটি সমাধান:** `CACHE_NAME` আপগ্রেড করে `enterprise-pos-shell-v2` করা হয়েছে; `fetch` ইভেন্টে `.catch(() => cached)` থেকে `undefined` রিটার্ন বন্ধ করে সর্বদা valid `Response` / `Response.error()` রিটার্ন নিশ্চিত করা হয়েছে। `.js`/`.css`/`.svg` ফাইলের জন্য HTML fallback পেজ ক্যাশ করা নিষিদ্ধ (`isValidCacheableResponse`) করা হয়েছে এবং `/assets/*` রিকোয়েস্ট Network-First-এ রাখা হয়েছে।
+- [x] **Vercel রাউটিং ও ক্যাশ হেডার (`frontend/vercel.json`):** `/assets/*`, `sw.js`, `manifest.webmanifest`, `icon.svg` যাতে `index.html`-এ rewrite না হয় সেজন্য নেগেটিভ-লুকঅ্যাহেড রুল দেওয়া হয়েছে এবং `sw.js` ও `index.html`-এ `no-cache, no-store, must-revalidate` ও `/assets/*`-এ `immutable` ক্যাশ হেডার সেট করা হয়েছে।
+- [x] **`lazyWithRetry` (`frontend/src/utils/lazyWithRetry.js`):** `App.jsx`-এর সব lazy-loaded মডিউলে রিট্রাই/অটো-রিকভারি র‍্যাপার যোগ করা হয়েছে যাতে ডিপ্লয়মেন্টের পর পুরোনো চাঙ্ক না পেলে `pos_chunk_reload_at` (১৫ সেকেন্ড কুলডাউন) গার্ডসহ ক্যাশ ক্লিয়ার করে ১ বার সেফ রিলোড হয়।
+- [x] **`ErrorBoundary` নিরাপদ রিসেট (`frontend/src/main.jsx`):** "ক্যাশ রিসেট ও রিলোড" বাটনে `serviceWorker.getRegistrations()` আনরেজিস্টার যুক্ত করা হয়েছে এবং চাঙ্ক লোড এররের ক্ষেত্রে লোকাল স্টোরেজের `pos_cart` / `pos_customer_ledger` ডাটা মোছা বন্ধ করে সম্পূর্ণ সুরক্ষিত রাখা হয়েছে। SW রেজিস্ট্রেশনে `{ updateViaCache: 'none' }` ও `reg.update()` যোগ করা হয়েছে।
+- [x] **বিল্ড ও স্ক্যান যাচাই:** `vite build` (`✓ built in 9.71s`, ০ এরর), ডিজাইন কনস্ট্রেইন্ট স্ক্যান `0` ভায়োলেশন, এবং `services/` ও `backend/`-এ ০ পরিবর্তন।
