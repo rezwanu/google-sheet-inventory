@@ -2321,14 +2321,19 @@ export function recordCustomerLedgerEntryLocally(entry) {
     CustomerPhone: entry.CustomerPhone || '',
     OrderID: entry.OrderID || '',
     InvoiceNo: entry.InvoiceNo || '',
-    EntryType: entry.EntryType || 'Payment', // 'Sale' | 'Payment' | 'Adjustment'
+    EntryType: entry.EntryType || 'Payment', // 'Sale' | 'OpeningDue' | 'Payment' | 'Adjustment'
     Debit: Number(entry.Debit || 0), // ক্রয়/বিল
     Credit: Number(entry.Credit || 0), // পরিশোধ
     Balance: Number(entry.Balance || 0),
     PaymentMethod: entry.PaymentMethod || 'Cash',
     TrxID: entry.TrxID || '',
     CollectedBy: entry.CollectedBy || 'Admin',
-    Notes: entry.Notes || ''
+    Notes: entry.Notes || '',
+    ItemsJSON: Array.isArray(entry.ItemsJSON)
+      ? JSON.stringify(entry.ItemsJSON)
+      : (Array.isArray(entry.items) ? JSON.stringify(entry.items) : (entry.ItemsJSON || '')),
+    TotalBill: Number(entry.TotalBill || 0),
+    PaidAmount: Number(entry.PaidAmount || 0),
   };
   ledger.unshift(newEntry);
   saveLocalCustomerLedger(ledger);
@@ -2457,12 +2462,36 @@ export function recordCustomerPaymentLocally(paymentData) {
 }
 
 /**
- * ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue) অথবা সমন্বয়/মওকুফ (Adjustment) লোকাল স্টোরেজে এন্ট্রি
+ * ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue), পণ্যভিত্তিক বাকি (Sale + আংশিক নগদ জমা) অথবা সমন্বয়/মওকুফ (Adjustment) লোকাল স্টোরেজে এন্ট্রি
  */
 export function recordCustomerDueLocally(dueData) {
-  const amount = Number(dueData.amount || dueData.Amount || 0);
+  const rawItems = Array.isArray(dueData.items) ? dueData.items : [];
+  const sanitizedItems = rawItems.map((it) => ({
+    productId: String(it.productId || it.ProductID || '').trim(),
+    productName: String(it.productName || it.ProductName || 'পণ্য').trim(),
+    unit: String(it.unit || it.Unit || 'Pcs').trim(),
+    isFabric: Boolean(it.isFabric),
+    goj: Number(it.goj) || 0,
+    gira: Number(it.gira) || 0,
+    quantity: Number(it.quantity) || 0,
+    sellingPrice: Number(it.sellingPrice) || 0,
+    total: it.total !== undefined
+      ? Number(it.total)
+      : Math.round((Number(it.quantity) || 0) * (Number(it.sellingPrice) || 0) * 100) / 100,
+  }));
+
+  const computedItemsTotal = sanitizedItems.reduce((sum, it) => sum + (Number(it.total) || 0), 0);
+  const paidAmount = Math.max(0, Number(dueData.paidAmount || dueData.PaidAmount || 0) || 0);
+  const totalBill = sanitizedItems.length > 0
+    ? Number(dueData.totalBill || dueData.TotalBill || computedItemsTotal)
+    : Number(dueData.totalBill || dueData.TotalBill || dueData.amount || dueData.Amount || 0);
+
+  const amount = dueData.amount !== undefined && dueData.amount !== ''
+    ? Number(dueData.amount)
+    : Math.max(0, totalBill - paidAmount);
+
   if (isNaN(amount) || amount <= 0) {
-    return { success: false, message: 'সঠিক টাকার পরিমাণ দিন।' };
+    return { success: false, message: 'সঠিক বকেয়া টাকার পরিমাণ দিন।' };
   }
 
   const customerId = String(dueData.customerId || dueData.CustomerID || '').trim();
@@ -2470,6 +2499,9 @@ export function recordCustomerDueLocally(dueData) {
   const name = String(dueData.customerName || dueData.name || dueData.CustomerName || '').trim();
   const address = String(dueData.customerAddress || dueData.Address || '').trim();
   const entryType = String(dueData.entryType || dueData.EntryType || 'OpeningDue').trim();
+  const deductStock = Boolean(dueData.deductStock || dueData.DeductStock);
+  const paymentMethod = String(dueData.paymentMethod || dueData.PaymentMethod || 'Cash').trim();
+  const trxId = String(dueData.trxId || dueData.TrxID || '').trim();
   const isReduction = entryType === 'Adjustment';
 
   if (!customerId && !phone && !name) {
@@ -2492,15 +2524,23 @@ export function recordCustomerDueLocally(dueData) {
     targetCust = customers[custIndex];
     previousDue = Number(targetCust.CurrentDue || 0);
     newDue = isReduction ? Math.max(0, previousDue - amount) : (previousDue + amount);
+    const prevPaid = Number(targetCust.TotalPaid || 0);
+    const shouldAddSaleStats = deductStock && !isReduction && totalBill > 0;
     customers[custIndex] = {
       ...targetCust,
       CurrentDue: newDue,
+      TotalPaid: (!isReduction && paidAmount > 0) ? (prevPaid + paidAmount) : prevPaid,
+      LastPaymentDate: (!isReduction && paidAmount > 0) ? now : (targetCust.LastPaymentDate || ''),
+      TotalOrders: shouldAddSaleStats ? (Number(targetCust.TotalOrders || 0) + 1) : Number(targetCust.TotalOrders || 0),
+      TotalSpent: shouldAddSaleStats ? (Number(targetCust.TotalSpent || 0) + totalBill) : Number(targetCust.TotalSpent || 0),
+      TotalPurchases: shouldAddSaleStats ? (Number(targetCust.TotalPurchases || targetCust.TotalSpent || 0) + totalBill) : Number(targetCust.TotalPurchases || 0),
       UpdatedAt: now,
     };
     targetCust = customers[custIndex];
     saveLocalCustomers(customers);
   } else {
     newDue = isReduction ? 0 : amount;
+    const shouldAddSaleStats = deductStock && !isReduction && totalBill > 0;
     targetCust = {
       CustomerID: customerId || `CUST-${Date.now().toString().slice(-6)}`,
       CustomerName: name || 'নামহীন গ্রাহক',
@@ -2509,12 +2549,12 @@ export function recordCustomerDueLocally(dueData) {
       Address: address,
       CustomerType: 'Regular',
       CreditLimit: 0,
-      TotalOrders: 0,
-      TotalSpent: 0,
-      TotalPurchases: 0,
-      TotalPaid: 0,
+      TotalOrders: shouldAddSaleStats ? 1 : 0,
+      TotalSpent: shouldAddSaleStats ? totalBill : 0,
+      TotalPurchases: shouldAddSaleStats ? totalBill : 0,
+      TotalPaid: !isReduction ? paidAmount : 0,
       CurrentDue: newDue,
-      LastPaymentDate: '',
+      LastPaymentDate: (!isReduction && paidAmount > 0) ? now : '',
       LoyaltyPoints: 0,
       TotalPointsEarned: 0,
       TotalPointsRedeemed: 0,
@@ -2526,6 +2566,16 @@ export function recordCustomerDueLocally(dueData) {
     customers.unshift(targetCust);
     saveLocalCustomers(customers);
   }
+
+  const itemsJsonStr = sanitizedItems.length > 0
+    ? JSON.stringify(sanitizedItems)
+    : (typeof dueData.itemsJson === 'string' ? dueData.itemsJson : '');
+
+  const defaultNotes = isReduction
+    ? 'বকেয়া সমন্বয় / মওকুফ'
+    : sanitizedItems.length > 0
+      ? `${entryType === 'Sale' ? 'পণ্য বাকি বিক্রয়' : 'পণ্যভিত্তিক পূর্বের জের'}${paidAmount > 0 ? ` (মোট বিল ৳${totalBill}, জমা ৳${paidAmount})` : ''}`
+      : 'পূর্বের জের / ম্যানুয়াল বাকি';
 
   const ledgerEntry = {
     LedgerID: dueData.ledgerId || dueData.LedgerID || `LEDGER-${Date.now()}`,
@@ -2539,10 +2589,13 @@ export function recordCustomerDueLocally(dueData) {
     Debit: isReduction ? 0 : amount,
     Credit: isReduction ? amount : 0,
     Balance: newDue,
-    PaymentMethod: isReduction ? 'Adjustment' : 'Due',
-    TrxID: '',
+    PaymentMethod: isReduction ? 'Adjustment' : (paidAmount > 0 ? `Due + ${paymentMethod}` : 'Due'),
+    TrxID: trxId,
     CollectedBy: dueData.collectedBy || dueData.CollectedBy || 'Admin',
-    Notes: dueData.notes || (isReduction ? 'বকেয়া সমন্বয় / মওকুফ' : 'পূর্বের জের / ম্যানুয়াল বাকি'),
+    Notes: dueData.notes || defaultNotes,
+    ItemsJSON: itemsJsonStr,
+    TotalBill: totalBill,
+    PaidAmount: paidAmount,
   };
 
   recordCustomerLedgerEntryLocally(ledgerEntry);
@@ -2554,6 +2607,10 @@ export function recordCustomerDueLocally(dueData) {
       ledgerId: ledgerEntry.LedgerID,
       previousDue,
       currentDue: newDue,
+      totalBill,
+      paidAmount,
+      deductStock,
+      items: sanitizedItems,
     },
     customers,
   };

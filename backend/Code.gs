@@ -527,7 +527,7 @@ function ensureCustomerLedgerSheet(spreadsheet) {
     ledgerSheet.appendRow([
       'LedgerID', 'Timestamp', 'CustomerID', 'CustomerName', 'CustomerPhone',
       'OrderID', 'InvoiceNo', 'EntryType', 'Debit', 'Credit', 'Balance',
-      'PaymentMethod', 'TrxID', 'CollectedBy', 'Notes'
+      'PaymentMethod', 'TrxID', 'CollectedBy', 'Notes', 'ItemsJSON'
     ]);
   } else {
     const lastCol = ledgerSheet.getLastColumn();
@@ -536,7 +536,7 @@ function ensureCustomerLedgerSheet(spreadsheet) {
       const requiredLedgerCols = [
         'LedgerID', 'Timestamp', 'CustomerID', 'CustomerName', 'CustomerPhone',
         'OrderID', 'InvoiceNo', 'EntryType', 'Debit', 'Credit', 'Balance',
-        'PaymentMethod', 'TrxID', 'CollectedBy', 'Notes'
+        'PaymentMethod', 'TrxID', 'CollectedBy', 'Notes', 'ItemsJSON'
       ];
       requiredLedgerCols.forEach(col => {
         if (findCol(headers, col) === -1) {
@@ -4477,12 +4477,33 @@ function handleUpdateCustomerCreditLimit(spreadsheet, payload) {
 }
 
 /**
- * ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue) অথবা বকেয়া মওকুফ/সমন্বয় (Adjustment) হ্যান্ডলার
+ * ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue), পণ্যভিত্তিক বাকি বিক্রয় (Sale + Stock/Sales সিঙ্ক) অথবা বকেয়া মওকুফ/সমন্বয় (Adjustment) হ্যান্ডলার
  */
 function handleAddCustomerDue(spreadsheet, payload) {
-  const amount = Number(payload.amount || payload.Amount || 0);
+  const rawItems = Array.isArray(payload.items) ? payload.items : [];
+  const deductStock = Boolean(payload.deductStock || payload.DeductStock);
+  const paidAmount = Math.max(0, Number(payload.paidAmount || payload.PaidAmount || 0) || 0);
+  const paymentMethod = String(payload.paymentMethod || payload.PaymentMethod || 'Cash').trim();
+  const trxId = String(payload.trxId || payload.TrxID || '').trim();
+
+  const computedItemsTotal = rawItems.reduce((sum, it) => {
+    const q = Number(it.quantity) || 0;
+    const p = Number(it.sellingPrice) || 0;
+    const t = it.total !== undefined ? Number(it.total) : (q * p);
+    return sum + (isNaN(t) ? 0 : t);
+  }, 0);
+
+  const totalBill = rawItems.length > 0
+    ? Number(payload.totalBill || payload.TotalBill || computedItemsTotal)
+    : Number(payload.totalBill || payload.TotalBill || payload.amount || payload.Amount || 0);
+
+  const rawAmount = payload.amount !== undefined ? payload.amount : payload.Amount;
+  const amount = rawAmount !== undefined && rawAmount !== ''
+    ? Number(rawAmount)
+    : Math.max(0, totalBill - paidAmount);
+
   if (isNaN(amount) || amount <= 0) {
-    return { success: false, message: 'সঠিক টাকার পরিমাণ প্রদান করুন।' };
+    return { success: false, message: 'সঠিক বকেয়া টাকার পরিমাণ প্রদান করুন।' };
   }
 
   const customerId = String(payload.customerId || payload.CustomerID || '').trim();
@@ -4490,8 +4511,8 @@ function handleAddCustomerDue(spreadsheet, payload) {
   const name = String(payload.customerName || payload.name || payload.CustomerName || '').trim();
   const address = String(payload.customerAddress || payload.Address || '').trim();
   const entryType = String(payload.entryType || payload.EntryType || 'OpeningDue').trim();
-  const orderId = String(payload.orderId || payload.OrderID || '').trim();
-  const invoiceNo = String(payload.invoiceNo || payload.InvoiceNo || '').trim();
+  let orderId = String(payload.orderId || payload.OrderID || '').trim();
+  let invoiceNo = String(payload.invoiceNo || payload.InvoiceNo || '').trim();
   const notes = String(payload.notes || payload.Notes || '').trim();
   const collectedBy = String(payload.collectedBy || payload.CollectedBy || 'Admin').trim();
 
@@ -4499,10 +4520,66 @@ function handleAddCustomerDue(spreadsheet, payload) {
     return { success: false, message: 'গ্রাহকের নাম অথবা মোবাইল নম্বর প্রয়োজন।' };
   }
 
-  const customersSheet = ensureCustomersSheet(spreadsheet);
-  const ledgerSheet = ensureCustomerLedgerSheet(spreadsheet);
+  const isReduction = entryType === 'Adjustment';
   const now = new Date();
   const timestampStr = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+
+  // ১. যদি স্টক কর্তন সক্রিয় থাকে, তবে আগে পণ্যের স্টক যাচাই ও প্রস্তুতি
+  let productsSheet = null;
+  let salesSheet = null;
+  let stockLogsSheet = null;
+  const validatedStockItems = [];
+
+  if (deductStock && !isReduction && rawItems.length > 0) {
+    productsSheet = spreadsheet.getSheetByName(SHEETS.PRODUCTS);
+    salesSheet = spreadsheet.getSheetByName(SHEETS.SALES);
+    stockLogsSheet = spreadsheet.getSheetByName(SHEETS.STOCK_LOGS);
+    const products = getSheetRowsAsObjects(SHEETS.PRODUCTS);
+
+    for (let i = 0; i < rawItems.length; i++) {
+      const it = rawItems[i];
+      const pid = String(it.productId || it.ProductID || '').trim();
+      const prod = products.find(p => String(p.ProductID || '').trim() === pid || (pid && String(p.Barcode || '').trim() === pid));
+      if (!prod) {
+        return { success: false, message: `পণ্য '${it.productName || pid}' ইনভেন্টরি ডাটাবেসে পাওয়া যায়নি।` };
+      }
+      const currentStock = Number(prod.StockQuantity) || 0;
+      const reqQty = Number(it.quantity) || 0;
+      if (reqQty <= 0) {
+        return { success: false, message: `'${prod.ProductName}'-এর সঠিক পরিমাণ প্রদান করুন।` };
+      }
+      if (currentStock < reqQty) {
+        return { success: false, message: `'${prod.ProductName}'-এর পর্যাপ্ত স্টক নেই! বর্তমান স্টক: ${currentStock}, প্রয়োজন: ${reqQty}` };
+      }
+      const uPrice = it.sellingPrice !== undefined ? Number(it.sellingPrice) : (Number(prod.SellingPrice) || 0);
+      const cPrice = Number(prod.CostPrice) || 0;
+      validatedStockItems.push({
+        productObj: prod,
+        productId: prod.ProductID,
+        productName: prod.ProductName,
+        unit: it.unit || prod.Unit || 'Pcs',
+        isFabric: Boolean(it.isFabric),
+        goj: Number(it.goj) || 0,
+        gira: Number(it.gira) || 0,
+        quantity: reqQty,
+        sellingPrice: uPrice,
+        costPrice: cPrice,
+        total: Math.round(reqQty * uPrice * 100) / 100,
+        variantId: it.variantId || '',
+        variantName: it.variantName || '',
+      });
+    }
+
+    if (!invoiceNo && salesSheet) {
+      invoiceNo = generateInvoiceNumber(salesSheet);
+    }
+    if (!orderId) {
+      orderId = invoiceNo;
+    }
+  }
+
+  const customersSheet = ensureCustomersSheet(spreadsheet);
+  const ledgerSheet = ensureCustomerLedgerSheet(spreadsheet);
 
   const custData = getSheetRowsAsObjects(SHEETS.CUSTOMERS);
   const targetCust = custData.find(c =>
@@ -4516,7 +4593,6 @@ function handleAddCustomerDue(spreadsheet, payload) {
   let finalCustPhone = phone || (targetCust ? targetCust.Phone : '');
   const currentDue = targetCust ? (Number(targetCust.CurrentDue) || 0) : 0;
 
-  const isReduction = entryType === 'Adjustment';
   const newDue = isReduction ? Math.max(0, currentDue - amount) : (currentDue + amount);
   const debitAmt = isReduction ? 0 : amount;
   const creditAmt = isReduction ? amount : 0;
@@ -4524,8 +4600,26 @@ function handleAddCustomerDue(spreadsheet, payload) {
   if (targetCust && targetCust._rowIndex) {
     const custHeaders = customersSheet.getRange(1, 1, 1, customersSheet.getLastColumn()).getValues()[0];
     const dueCol = findCol(custHeaders, 'CurrentDue', 'Due');
+    const paidCol = findCol(custHeaders, 'TotalPaid', 'Paid');
+    const lastPayCol = findCol(custHeaders, 'LastPaymentDate');
+    const ordersCol = findCol(custHeaders, 'TotalOrders', 'Orders');
+    const spentCol = findCol(custHeaders, 'TotalSpent', 'Spent');
+    const purchasesCol = findCol(custHeaders, 'TotalPurchases');
+    const lastOrderCol = findCol(custHeaders, 'LastOrderDate', 'LastOrder');
     const updatedCol = findCol(custHeaders, 'UpdatedAt', 'Updated');
+
     if (dueCol !== -1) customersSheet.getRange(targetCust._rowIndex, dueCol + 1).setValue(newDue);
+    if (!isReduction && paidAmount > 0) {
+      const prevPaid = Number(targetCust.TotalPaid) || 0;
+      if (paidCol !== -1) customersSheet.getRange(targetCust._rowIndex, paidCol + 1).setValue(prevPaid + paidAmount);
+      if (lastPayCol !== -1) customersSheet.getRange(targetCust._rowIndex, lastPayCol + 1).setValue(timestampStr);
+    }
+    if (deductStock && !isReduction && totalBill > 0) {
+      if (ordersCol !== -1) customersSheet.getRange(targetCust._rowIndex, ordersCol + 1).setValue((Number(targetCust.TotalOrders) || 0) + 1);
+      if (spentCol !== -1) customersSheet.getRange(targetCust._rowIndex, spentCol + 1).setValue((Number(targetCust.TotalSpent) || 0) + totalBill);
+      if (purchasesCol !== -1) customersSheet.getRange(targetCust._rowIndex, purchasesCol + 1).setValue((Number(targetCust.TotalPurchases) || 0) + totalBill);
+      if (lastOrderCol !== -1) customersSheet.getRange(targetCust._rowIndex, lastOrderCol + 1).setValue(now);
+    }
     if (updatedCol !== -1) customersSheet.getRange(targetCust._rowIndex, updatedCol + 1).setValue(timestampStr);
   } else {
     const custHeaders = customersSheet.getRange(1, 1, 1, customersSheet.getLastColumn()).getValues()[0];
@@ -4535,7 +4629,13 @@ function handleAddCustomerDue(spreadsheet, payload) {
       Phone: findCol(custHeaders, 'Phone', 'Mobile'),
       Address: findCol(custHeaders, 'Address'),
       CustomerType: findCol(custHeaders, 'CustomerType', 'Type'),
+      TotalOrders: findCol(custHeaders, 'TotalOrders', 'Orders'),
+      TotalSpent: findCol(custHeaders, 'TotalSpent', 'Spent'),
+      TotalPurchases: findCol(custHeaders, 'TotalPurchases'),
+      TotalPaid: findCol(custHeaders, 'TotalPaid', 'Paid'),
       CurrentDue: findCol(custHeaders, 'CurrentDue', 'Due'),
+      LastPaymentDate: findCol(custHeaders, 'LastPaymentDate'),
+      LastOrderDate: findCol(custHeaders, 'LastOrderDate', 'LastOrder'),
       Status: findCol(custHeaders, 'Status'),
       CreatedAt: findCol(custHeaders, 'CreatedAt', 'Created'),
       UpdatedAt: findCol(custHeaders, 'UpdatedAt', 'Updated')
@@ -4546,31 +4646,133 @@ function handleAddCustomerDue(spreadsheet, payload) {
     if (colMap.Phone !== -1) newRow[colMap.Phone] = finalCustPhone;
     if (colMap.Address !== -1) newRow[colMap.Address] = address;
     if (colMap.CustomerType !== -1) newRow[colMap.CustomerType] = 'Regular';
+    if (colMap.TotalOrders !== -1) newRow[colMap.TotalOrders] = (deductStock && !isReduction) ? 1 : 0;
+    if (colMap.TotalSpent !== -1) newRow[colMap.TotalSpent] = (deductStock && !isReduction) ? totalBill : 0;
+    if (colMap.TotalPurchases !== -1) newRow[colMap.TotalPurchases] = (deductStock && !isReduction) ? totalBill : 0;
+    if (colMap.TotalPaid !== -1) newRow[colMap.TotalPaid] = !isReduction ? paidAmount : 0;
     if (colMap.CurrentDue !== -1) newRow[colMap.CurrentDue] = newDue;
+    if (!isReduction && paidAmount > 0 && colMap.LastPaymentDate !== -1) newRow[colMap.LastPaymentDate] = timestampStr;
+    if (deductStock && !isReduction && colMap.LastOrderDate !== -1) newRow[colMap.LastOrderDate] = now;
     if (colMap.Status !== -1) newRow[colMap.Status] = 'Active';
     if (colMap.CreatedAt !== -1) newRow[colMap.CreatedAt] = now;
     if (colMap.UpdatedAt !== -1) newRow[colMap.UpdatedAt] = now;
     customersSheet.appendRow(newRow);
   }
 
+  // ২. স্টক কর্তন + StockLogs + Sales শিট আপডেট (যখন deductStock === true)
+  const sanitizedItems = rawItems.map(it => ({
+    productId: String(it.productId || it.ProductID || '').trim(),
+    productName: String(it.productName || it.ProductName || 'পণ্য').trim(),
+    unit: String(it.unit || it.Unit || 'Pcs').trim(),
+    isFabric: Boolean(it.isFabric),
+    goj: Number(it.goj) || 0,
+    gira: Number(it.gira) || 0,
+    quantity: Number(it.quantity) || 0,
+    sellingPrice: Number(it.sellingPrice) || 0,
+    total: it.total !== undefined ? Number(it.total) : Math.round((Number(it.quantity) || 0) * (Number(it.sellingPrice) || 0) * 100) / 100
+  }));
+
+  if (deductStock && !isReduction && validatedStockItems.length > 0 && productsSheet) {
+    const prodHeaders = productsSheet.getRange(1, 1, 1, productsSheet.getLastColumn()).getValues()[0];
+    let stockColIdx = findCol(prodHeaders, 'StockQuantity', 'StockQuantit', 'Stock', 'Quantity', 'Qty');
+    if (stockColIdx === -1) {
+      stockColIdx = prodHeaders.findIndex(h => /stock|qty|quant/i.test(String(h || '').trim()));
+    }
+    let updatedColIdx = findCol(prodHeaders, 'UpdatedAt', 'Updated');
+    if (updatedColIdx === -1) {
+      updatedColIdx = prodHeaders.findIndex(h => /update/i.test(String(h || '').trim()));
+    }
+
+    validatedStockItems.forEach(vItem => {
+      const prevStock = Number(vItem.productObj.StockQuantity) || 0;
+      const newStock = Math.max(0, Math.round((prevStock - vItem.quantity) * 10000) / 10000);
+      const rowIndex = vItem.productObj._rowIndex;
+
+      if (stockColIdx !== -1) {
+        productsSheet.getRange(rowIndex, stockColIdx + 1).setValue(newStock);
+      }
+      if (updatedColIdx !== -1) {
+        productsSheet.getRange(rowIndex, updatedColIdx + 1).setValue(now);
+      }
+
+      if (stockLogsSheet) {
+        stockLogsSheet.appendRow([
+          generateUniqueId('STKLOG'),
+          now,
+          vItem.productId,
+          vItem.productName,
+          'STOCK_OUT_SALE',
+          prevStock,
+          -vItem.quantity,
+          newStock,
+          vItem.costPrice,
+          'Customer Due Sale',
+          collectedBy,
+          invoiceNo,
+          `বাকির খাতা বিক্রয়: ${invoiceNo}`
+        ]);
+      }
+    });
+
+    if (salesSheet) {
+      const saleId = generateUniqueId('SALE');
+      const itemsSummaryText = validatedStockItems.map(i => `${i.productName} (x${i.quantity} ${i.unit})`).join(', ');
+      const salePaymentLabel = paidAmount > 0 ? (amount > 0 ? 'Split' : paymentMethod) : 'Due';
+      salesSheet.appendRow([
+        saleId,
+        invoiceNo,
+        now,
+        finalCustName,
+        finalCustPhone,
+        JSON.stringify(sanitizedItems),
+        itemsSummaryText,
+        totalBill,
+        0,
+        0,
+        0,
+        totalBill,
+        salePaymentLabel,
+        collectedBy,
+        'COMPLETED',
+        notes || `বাকির খাতা বিক্রয় (নগদ জমা: ৳${paidAmount}, বাকি: ৳${amount})`
+      ]);
+    }
+  }
+
+  const itemsJsonStr = sanitizedItems.length > 0
+    ? JSON.stringify(sanitizedItems)
+    : (typeof payload.itemsJson === 'string' ? payload.itemsJson : '');
+
+  const defaultNotes = isReduction
+    ? 'বকেয়া সমন্বয় / মওকুফ'
+    : sanitizedItems.length > 0
+      ? `${entryType === 'Sale' ? 'পণ্য বাকি বিক্রয়' : 'পণ্যভিত্তিক পূর্বের জের'}${paidAmount > 0 ? ` (মোট বিল ৳${totalBill}, জমা ৳${paidAmount})` : ''}`
+      : 'পূর্বের জের / ম্যানুয়াল বাকি';
+
   const ledgerId = String(payload.ledgerId || payload.LedgerID || '').trim() || generateUniqueId('LEDGER');
-  ledgerSheet.appendRow([
-    ledgerId,
-    timestampStr,
-    finalCustId,
-    finalCustName,
-    finalCustPhone,
-    orderId,
-    invoiceNo,
-    entryType,
-    debitAmt,
-    creditAmt,
-    newDue,
-    isReduction ? 'Adjustment' : 'Due',
-    '',
-    collectedBy,
-    notes || (isReduction ? 'বকেয়া সমন্বয় / মওকুফ' : 'পূর্বের জের / ম্যানুয়াল বাকি')
-  ]);
+  const ledgerHeaders = ledgerSheet.getRange(1, 1, 1, ledgerSheet.getLastColumn()).getValues()[0];
+  const ledgerRow = new Array(ledgerHeaders.length).fill('');
+  const setLedgerCol = (names, val) => {
+    const colIdx = findCol.apply(null, [ledgerHeaders].concat(names));
+    if (colIdx !== -1) ledgerRow[colIdx] = val;
+  };
+  setLedgerCol(['LedgerID'], ledgerId);
+  setLedgerCol(['Timestamp'], timestampStr);
+  setLedgerCol(['CustomerID'], finalCustId);
+  setLedgerCol(['CustomerName'], finalCustName);
+  setLedgerCol(['CustomerPhone'], finalCustPhone);
+  setLedgerCol(['OrderID'], orderId);
+  setLedgerCol(['InvoiceNo'], invoiceNo);
+  setLedgerCol(['EntryType'], entryType);
+  setLedgerCol(['Debit'], debitAmt);
+  setLedgerCol(['Credit'], creditAmt);
+  setLedgerCol(['Balance'], newDue);
+  setLedgerCol(['PaymentMethod'], isReduction ? 'Adjustment' : (paidAmount > 0 ? `Due + ${paymentMethod}` : 'Due'));
+  setLedgerCol(['TrxID'], trxId);
+  setLedgerCol(['CollectedBy'], collectedBy);
+  setLedgerCol(['Notes'], notes || defaultNotes);
+  setLedgerCol(['ItemsJSON'], itemsJsonStr);
+  ledgerSheet.appendRow(ledgerRow);
 
   SpreadsheetApp.flush();
 
@@ -4584,11 +4786,17 @@ function handleAddCustomerDue(spreadsheet, payload) {
       customerId: finalCustId,
       customerName: finalCustName,
       customerPhone: finalCustPhone,
+      orderId: orderId,
+      invoiceNo: invoiceNo,
       entryType: entryType,
       debit: debitAmt,
       credit: creditAmt,
+      paidAmount: paidAmount,
+      totalBill: totalBill,
+      deductStock: deductStock,
       previousDue: currentDue,
       currentDue: newDue,
+      itemsJson: itemsJsonStr,
       timestamp: timestampStr
     }
   };

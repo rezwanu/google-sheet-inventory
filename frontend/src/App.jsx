@@ -3122,12 +3122,45 @@ export default function App() {
     }
   };
 
-  // ৬.১.১ ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue) অথবা সমন্বয়/মওকুফ (Adjustment) হ্যান্ডলার
+  // ৬.১.১ ম্যানুয়াল বাকি / পূর্বের জের (OpeningDue), পণ্যভিত্তিক বাকি বিক্রয় (Sale + স্টক/সেলস সিঙ্ক) অথবা সমন্বয়/মওকুফ (Adjustment) হ্যান্ডলার
   const handleAddCustomerDue = async (dueData) => {
     try {
       const actorName = activeUser?.FullName || activeUser?.Email || 'Admin';
+      const isReduction = String(dueData.entryType || '') === 'Adjustment';
+      const itemsList = Array.isArray(dueData.items) ? dueData.items : [];
+      const shouldDeductStock = Boolean(dueData.deductStock) && !isReduction && itemsList.length > 0;
+      const paidAmt = !isReduction ? Math.max(0, Number(dueData.paidAmount || 0) || 0) : 0;
+      const totalBill = Number(dueData.totalBill || dueData.amount || 0);
+
+      // ১. যদি স্টক কর্তন চালু থাকে, আগে লোকাল স্টক পর্যাপ্ততা যাচাই করা
+      if (shouldDeductStock) {
+        for (const it of itemsList) {
+          const pid = String(it.productId || '').trim();
+          const prod = products.find((p) => String(p.ProductID || '').trim() === pid);
+          if (!prod) {
+            const msg = `'${it.productName || pid}' ইনভেন্টরিতে পাওয়া যায়নি।`;
+            showToast(msg, 'error');
+            return { success: false, message: msg };
+          }
+          const avail = Number(prod.StockQuantity) || 0;
+          const req = Number(it.quantity) || 0;
+          if (req <= 0 || avail < req) {
+            const msg = `'${prod.ProductName}'-এর পর্যাপ্ত স্টক নেই! বর্তমান মজুদ: ${avail}, প্রয়োজন: ${req}`;
+            showToast(msg, 'error');
+            return { success: false, message: msg };
+          }
+        }
+      }
+
+      const resolvedInvoiceNo = shouldDeductStock
+        ? (String(dueData.invoiceNo || '').trim() || `INV-${Date.now().toString().slice(-6)}`)
+        : String(dueData.invoiceNo || '').trim();
+      const resolvedOrderId = String(dueData.orderId || '').trim() || resolvedInvoiceNo;
+
       const duePayload = {
         ...dueData,
+        invoiceNo: resolvedInvoiceNo,
+        orderId: resolvedOrderId,
         collectedBy: actorName,
         CollectedBy: actorName,
       };
@@ -3139,7 +3172,100 @@ export default function App() {
       setCustomers(getLocalCustomers());
       setCustomerLedger(getLocalCustomerLedger());
 
-      const isReduction = String(dueData.entryType || '') === 'Adjustment';
+      // ২. যদি স্টক কর্তন চালু থাকে -> লোকাল ইনভেন্টরি, StockMovements এবং SalesHistory আপডেট
+      if (shouldDeductStock) {
+        const nowIso = new Date().toISOString();
+        let updatedProducts = [...products];
+        itemsList.forEach((soldItem) => {
+          const itemQty = Number(soldItem.quantity) || 0;
+          const targetPid = String(soldItem.productId || '').trim();
+          const foundProd = updatedProducts.find((p) => String(p.ProductID || '').trim() === targetPid);
+          const prevStock = foundProd ? (Number(foundProd.StockQuantity) || 0) : itemQty;
+          const newStock = Math.max(0, Math.round((prevStock - itemQty) * 10000) / 10000);
+
+          updatedProducts = updatedProducts.map((p) => {
+            if (String(p.ProductID || '').trim() === targetPid) {
+              return {
+                ...p,
+                StockQuantity: newStock,
+                UpdatedAt: nowIso,
+              };
+            }
+            return p;
+          });
+
+          recordStockMovementLocally({
+            location: 'Shop',
+            type: 'SALE',
+            reasonBangla: `বাকির খাতা বিক্রয় (মেমো #${resolvedInvoiceNo})`,
+            productId: targetPid,
+            productName: soldItem.productName || foundProd?.ProductName || 'পণ্য',
+            barcode: foundProd?.Barcode || '',
+            unit: soldItem.unit || foundProd?.Unit || 'Pcs',
+            quantity: itemQty,
+            previousStock: prevStock,
+            remainingStock: newStock,
+            referenceNo: resolvedInvoiceNo,
+            operatorName: actorName,
+          });
+        });
+        setProducts(updatedProducts);
+        saveLocalProducts(updatedProducts);
+        setStockMovements(getLocalStockMovements());
+
+        const completedSaleRecord = {
+          saleId: `SALE-${Date.now()}`,
+          invoiceNo: resolvedInvoiceNo,
+          timestamp: nowIso,
+          customerId: result.data.CustomerID,
+          customerName: result.data.CustomerName,
+          customerPhone: result.data.CustomerPhone,
+          items: itemsList,
+          subTotal: totalBill,
+          taxPercent: 0,
+          taxAmount: 0,
+          discountAmount: 0,
+          grandTotal: totalBill,
+          paidAmount: paidAmt,
+          dueAmount: Number(dueData.amount || 0),
+          paymentMethod: paidAmt > 0 ? (Number(dueData.amount || 0) > 0 ? 'Split' : (dueData.paymentMethod || 'Cash')) : 'Due',
+          cashierEmail: activeUser?.Email || actorName,
+        };
+        saveSaleLocally(completedSaleRecord);
+        setSalesHistory((prev) => [completedSaleRecord, ...(Array.isArray(prev) ? prev : [])]);
+      }
+
+      // ৩. আংশিক নগদ জমা ডিজিটাল মাধ্যমে হলে অটোমেটিক ব্যাংক/MFS অ্যাকাউন্টে DEPOSIT
+      try {
+        const pMethod = String(dueData.paymentMethod || 'Cash').toLowerCase();
+        if (paidAmt > 0 && pMethod !== 'cash' && pMethod !== 'due' && Array.isArray(bankAccounts) && bankAccounts.length > 0) {
+          const isMfs = pMethod.includes('bkash') || pMethod.includes('nagad') || pMethod.includes('rocket');
+          const matchedAcc =
+            bankAccounts.find((a) =>
+              isMfs
+                ? (a.AccountType === 'MFS Merchant' || String(a.BankName || '').toLowerCase().includes(pMethod))
+                : (a.AccountType === 'Current' || a.AccountType === 'Savings')
+            ) || bankAccounts[0];
+          if (matchedAcc) {
+            recordBankTransactionLocally({
+              accountId: matchedAcc.AccountID,
+              type: 'DEPOSIT',
+              amount: paidAmt,
+              referenceNo: resolvedInvoiceNo || result.data?.LedgerID || dueData.trxId || '',
+              source: `বাকির খাতায় আংশিক জমা (${dueData.paymentMethod || 'Digital'})`,
+              notes: `গ্রাহক: ${result.data.CustomerName}${resolvedInvoiceNo ? ` | মেমো: ${resolvedInvoiceNo}` : ''}`,
+              date: new Date().toISOString().slice(0, 10),
+              performedBy: actorName,
+              sourceType: 'due_collection',
+            });
+            setBankAccounts(getLocalBankAccounts());
+            setBankTransactions(getLocalBankTransactions());
+          }
+        }
+      } catch (bankErr) {
+        console.warn('Due entry partial payment auto bank deposit warning:', bankErr);
+      }
+
       const auditEntry = logAuditEventLocally({
         userId: activeUser?.UserID || 'ADMIN',
         userName: actorName,
@@ -3148,7 +3274,7 @@ export default function App() {
         module: 'CustomerLedger',
         description: isReduction
           ? `গ্রাহক "${result.data.CustomerName}"-এর ৳${dueData.amount} বকেয়া সমন্বয়/মওকুফ (${dueData.notes || ''})`
-          : `গ্রাহক "${result.data.CustomerName}"-এর ৳${dueData.amount} ম্যানুয়াল/পূর্বের বাকি যোগ`,
+          : `গ্রাহক "${result.data.CustomerName}"-এর ৳${dueData.amount} বাকি যোগ${itemsList.length > 0 ? ` (${itemsList.length}টি পণ্য${shouldDeductStock ? ', স্টক সমন্বয়সহ' : ''})` : ''}`,
         details: result.data,
       });
       setAuditLogs(getLocalAuditLogs());
@@ -3161,7 +3287,12 @@ export default function App() {
       );
 
       if (settings.apiUrl) {
-        const cloudPayload = { ...duePayload, ledgerId: result.data.LedgerID, customerId: result.data.CustomerID };
+        const cloudPayload = {
+          ...duePayload,
+          ledgerId: result.data.LedgerID,
+          customerId: result.data.CustomerID,
+          itemsJson: result.data.ItemsJSON || '',
+        };
         try {
           const cloudRes = await postAddCustomerDue(settings.apiUrl, cloudPayload);
           if (!cloudRes || !cloudRes.success) {
@@ -6289,6 +6420,7 @@ export default function App() {
               }}
               customers={customers}
               customerLedger={customerLedger}
+              products={products}
               orders={orders}
               salesHistory={salesHistory}
               settings={settings}
@@ -6955,6 +7087,7 @@ export default function App() {
             }}
             customers={customers}
             customerLedger={customerLedger}
+            products={products}
             orders={orders}
             salesHistory={salesHistory}
             settings={settings}

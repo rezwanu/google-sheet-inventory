@@ -18,8 +18,17 @@ import {
   PlusCircle,
   Edit3,
   Download,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Trash2,
+  Package,
+  Scissors
 } from 'lucide-react';
+import {
+  isFabricProduct,
+  isFabricUnit,
+  calculateTotalYards,
+  formatFabricQuantity,
+} from '../utils/fabricUtils';
 
 const ENTRY_TYPE_LABELS = {
   Payment: 'পরিশোধ',
@@ -28,12 +37,34 @@ const ENTRY_TYPE_LABELS = {
   Adjustment: 'সমন্বয় / মওকুফ',
 };
 
+const parseLedgerItems = (raw) => {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const createEmptyDueItemRow = () => ({
+  rowId: `DUE-ROW-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  productId: '',
+  searchTerm: '',
+  goj: '1',
+  gira: '0',
+  qty: '1',
+  unitPrice: '',
+});
+
 export default function CustomerLedgerModal({
   isOpen,
   onClose,
   embedded = false,
   customers = [],
   customerLedger = [],
+  products = [],
   orders = [],
   salesHistory = [],
   settings = {},
@@ -69,15 +100,88 @@ export default function CustomerLedgerModal({
 
   // নতুন ম্যানুয়াল বাকি / পূর্বের জের ফর্ম স্টেট
   const [dueCustomerMode, setDueCustomerMode] = useState('existing'); // 'existing' | 'new'
+  const [dueInputMode, setDueInputMode] = useState('direct'); // 'direct' | 'items'
   const [dueTargetCustomerId, setDueTargetCustomerId] = useState('');
   const [dueNewCustName, setDueNewCustName] = useState('');
   const [dueNewCustPhone, setDueNewCustPhone] = useState('');
   const [dueNewCustAddress, setDueNewCustAddress] = useState('');
   const [dueEntryType, setDueEntryType] = useState('OpeningDue'); // 'OpeningDue' | 'Sale'
+  const [deductStock, setDeductStock] = useState(false);
   const [dueAmountInput, setDueAmountInput] = useState('');
+  const [dueItems, setDueItems] = useState(() => [createEmptyDueItemRow()]);
+  const [openProductPickerRowId, setOpenProductPickerRowId] = useState(null);
+  const [duePaidInput, setDuePaidInput] = useState('');
+  const [duePaidMethod, setDuePaidMethod] = useState('Cash');
+  const [duePaidTrxId, setDuePaidTrxId] = useState('');
   const [dueInvoiceRef, setDueInvoiceRef] = useState('');
   const [dueNotesInput, setDueNotesInput] = useState('');
   const [isSubmittingDue, setIsSubmittingDue] = useState(false);
+
+  const safeProducts = useMemo(() => (Array.isArray(products) ? products : []), [products]);
+
+  const itemizedPreviewRows = useMemo(() => {
+    return dueItems.map((row) => {
+      const product = safeProducts.find((p) => String(p.ProductID) === String(row.productId)) || null;
+      const isFabric = product ? (isFabricProduct(product) || isFabricUnit(product.Unit)) : false;
+      const quantity = product
+        ? (isFabric ? calculateTotalYards(row.goj, row.gira) : Math.max(0, Number(row.qty) || 0))
+        : 0;
+      const unitPrice = row.unitPrice !== ''
+        ? Math.max(0, Number(row.unitPrice) || 0)
+        : (product ? Math.max(0, Number(product.SellingPrice) || 0) : 0);
+      const lineTotal = Math.round(quantity * unitPrice * 100) / 100;
+      const availableStock = product ? Math.max(0, Number(product.StockQuantity) || 0) : 0;
+      const isStockInsufficient = Boolean(deductStock && product && quantity > availableStock);
+      return {
+        row,
+        product,
+        isFabric,
+        quantity,
+        unitPrice,
+        lineTotal,
+        availableStock,
+        isStockInsufficient,
+      };
+    });
+  }, [dueItems, safeProducts, deductStock]);
+
+  const itemizedTotalBill = useMemo(() => {
+    const sum = itemizedPreviewRows.reduce((acc, r) => acc + (r.product ? r.lineTotal : 0), 0);
+    return Math.round(sum * 100) / 100;
+  }, [itemizedPreviewRows]);
+
+  const parsedDuePaidAmount = useMemo(() => {
+    if (dueInputMode !== 'items') return 0;
+    const val = Number(duePaidInput);
+    return isNaN(val) || val < 0 ? 0 : Math.round(val * 100) / 100;
+  }, [dueInputMode, duePaidInput]);
+
+  const computedNetDue = useMemo(() => {
+    if (dueInputMode !== 'items') return Number(dueAmountInput) || 0;
+    return Math.round((itemizedTotalBill - parsedDuePaidAmount) * 100) / 100;
+  }, [dueInputMode, dueAmountInput, itemizedTotalBill, parsedDuePaidAmount]);
+
+  const handleDueEntryTypeChange = (nextType) => {
+    setDueEntryType(nextType);
+    setDeductStock(nextType === 'Sale');
+  };
+
+  const resetAddDueForm = () => {
+    setDueInputMode('direct');
+    setDueEntryType('OpeningDue');
+    setDeductStock(false);
+    setDueAmountInput('');
+    setDueItems([createEmptyDueItemRow()]);
+    setOpenProductPickerRowId(null);
+    setDuePaidInput('');
+    setDuePaidMethod('Cash');
+    setDuePaidTrxId('');
+    setDueInvoiceRef('');
+    setDueNotesInput('');
+    setDueNewCustName('');
+    setDueNewCustPhone('');
+    setDueNewCustAddress('');
+  };
 
   // বকেয়া সমন্বয় / মওকুফ ফর্ম স্টেট
   const [adjustAmount, setAdjustAmount] = useState('');
@@ -390,23 +494,90 @@ export default function CustomerLedgerModal({
     }
   };
 
-  // ম্যানুয়াল বাকি / পূর্বের জের সাবমিট হ্যান্ডলার
+  // ম্যানুয়াল বাকি / পূর্বের জের / পণ্যভিত্তিক বাকি সাবমিট হ্যান্ডলার
   const handleAddDueSubmit = async (e) => {
     e.preventDefault();
-    const amt = Number(dueAmountInput);
-    if (isNaN(amt) || amt <= 0) {
-      if (showToast) showToast('সঠিক বকেয়া টাকার পরিমাণ দিন।', 'warning');
-      return;
-    }
 
     let payload = {
-      amount: amt,
       entryType: dueEntryType,
       invoiceNo: dueInvoiceRef.trim(),
       orderId: dueInvoiceRef.trim(),
       notes: dueNotesInput.trim(),
       collectedBy: activeUser?.FullName || activeUser?.Email || 'Admin',
+      deductStock: false,
+      paidAmount: 0,
+      paymentMethod: 'Due',
     };
+
+    if (dueInputMode === 'items') {
+      const selectedRows = itemizedPreviewRows.filter((r) => Boolean(r.product));
+      if (selectedRows.length === 0) {
+        if (showToast) showToast('কমপক্ষে একটি ইনভেন্টরি পণ্য নির্বাচন করুন।', 'warning');
+        return;
+      }
+
+      for (const r of selectedRows) {
+        if (r.quantity <= 0) {
+          if (showToast) showToast(`'${r.product.ProductName}'-এর সঠিক পরিমাণ দিন।`, 'warning');
+          return;
+        }
+        if (r.unitPrice < 0) {
+          if (showToast) showToast(`'${r.product.ProductName}'-এর সঠিক বিক্রয়মূল্য দিন।`, 'warning');
+          return;
+        }
+        if (deductStock && r.isStockInsufficient) {
+          const stockTxt = r.isFabric
+            ? formatFabricQuantity(r.availableStock, r.product.Unit || 'গজ')
+            : `${r.availableStock} ${r.product.Unit || 'Pcs'}`;
+          if (showToast) showToast(`'${r.product.ProductName}'-এর পর্যাপ্ত স্টক নেই! বর্তমান মজুদ: ${stockTxt}`, 'error');
+          return;
+        }
+      }
+
+      if (parsedDuePaidAmount > itemizedTotalBill) {
+        if (showToast) showToast('নগদ জমা মোট পণ্যের বিলের চেয়ে বেশি হতে পারবে না।', 'warning');
+        return;
+      }
+
+      if (computedNetDue <= 0) {
+        if (showToast) showToast('নিট বাকি ০ টাকার বেশি হতে হবে (নগদ জমা মোট বিলের চেয়ে কম দিন)।', 'warning');
+        return;
+      }
+
+      const sanitizedItems = selectedRows.map((r) => ({
+        productId: r.product.ProductID,
+        productName: r.product.ProductName,
+        unit: r.product.Unit || 'Pcs',
+        isFabric: r.isFabric,
+        goj: r.isFabric ? Math.max(0, parseInt(r.row.goj, 10) || 0) : 0,
+        gira: r.isFabric ? Math.max(0, parseInt(r.row.gira, 10) || 0) : 0,
+        quantity: r.quantity,
+        sellingPrice: r.unitPrice,
+        total: r.lineTotal,
+      }));
+
+      payload = {
+        ...payload,
+        amount: computedNetDue,
+        totalBill: itemizedTotalBill,
+        paidAmount: parsedDuePaidAmount,
+        paymentMethod: parsedDuePaidAmount > 0 ? duePaidMethod : 'Due',
+        trxId: parsedDuePaidAmount > 0 ? duePaidTrxId.trim() : '',
+        deductStock: Boolean(deductStock),
+        items: sanitizedItems,
+      };
+    } else {
+      const amt = Number(dueAmountInput);
+      if (isNaN(amt) || amt <= 0) {
+        if (showToast) showToast('সঠিক বকেয়া টাকার পরিমাণ দিন।', 'warning');
+        return;
+      }
+      payload = {
+        ...payload,
+        amount: amt,
+        totalBill: amt,
+      };
+    }
 
     if (dueCustomerMode === 'existing') {
       const cust = (customers || []).find((c) => String(c.CustomerID) === String(dueTargetCustomerId));
@@ -440,12 +611,7 @@ export default function CustomerLedgerModal({
         const res = await onAddCustomerDue(payload);
         if (res && res.success) {
           setIsAddDueModalOpen(false);
-          setDueAmountInput('');
-          setDueInvoiceRef('');
-          setDueNotesInput('');
-          setDueNewCustName('');
-          setDueNewCustPhone('');
-          setDueNewCustAddress('');
+          resetAddDueForm();
         }
       }
     } finally {
@@ -602,6 +768,7 @@ ${storeName}`;
               <button
                 type="button"
                 onClick={() => {
+                  resetAddDueForm();
                   setDueCustomerMode((customers || []).length > 0 ? 'existing' : 'new');
                   setDueTargetCustomerId(customers[0]?.CustomerID || '');
                   setIsAddDueModalOpen(true);
@@ -857,8 +1024,30 @@ ${storeName}`;
                           </td>
                           <td className="p-3">
                             <div className="font-medium text-[#111111]">{tx.Notes || 'বকেয়া লেনদেন'}</div>
+                            {(() => {
+                              const ledgerItems = parseLedgerItems(tx.ItemsJSON);
+                              if (ledgerItems.length === 0) return null;
+                              return (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {ledgerItems.map((it, idx) => (
+                                    <span
+                                      key={`${tx.LedgerID}-item-${idx}`}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-[#F5F5F5] border border-neutral-200/80 text-[10px] font-mono tabular-nums text-[#111111]"
+                                    >
+                                      <span className="font-sans font-medium">{it.productName}</span>
+                                      <span className="text-[#525252]">
+                                        {it.isFabric
+                                          ? formatFabricQuantity(it.quantity, it.unit || 'গজ', false)
+                                          : `${it.quantity} ${it.unit || 'Pcs'}`}
+                                      </span>
+                                      <span className="text-[#737373]">×{currencySymbol}{Number(it.sellingPrice || 0)}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                             {(tx.OrderID || tx.InvoiceNo) && (
-                              <span className="text-[10px] font-mono tabular-nums text-[#111111] bg-[#F5F5F5] border border-neutral-200/80 px-1.5 py-0.5 rounded-md inline-block mt-0.5">
+                              <span className="text-[10px] font-mono tabular-nums text-[#111111] bg-[#F5F5F5] border border-neutral-200/80 px-1.5 py-0.5 rounded-md inline-block mt-1">
                                 {tx.OrderID || tx.InvoiceNo}
                               </span>
                             )}
@@ -1227,17 +1416,18 @@ ${storeName}`;
       {/* ৫.১ নতুন ম্যানুয়াল বাকি / পূর্বের জের যোগ মডাল */}
       {isAddDueModalOpen && (
         <div className="fixed inset-0 z-60 bg-neutral-900/40 flex items-center justify-center p-3">
-          <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-lg p-5 sm:p-6 space-y-4 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
+          <div className={`bg-white rounded-lg border border-neutral-200/80 w-full ${dueInputMode === 'items' ? 'max-w-2xl' : 'max-w-lg'} p-5 sm:p-6 space-y-4 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto`}>
             <div className="flex items-center justify-between pb-3 border-b border-neutral-200/80">
               <div>
                 <h3 className="text-base font-semibold tracking-tight text-[#111111]">
                   নতুন বাকি / পূর্বের জের যুক্ত করুন
                 </h3>
                 <p className="text-xs text-[#525252] mt-0.5">
-                  পুরোনো খাতার বাকি অথবা সরাসরি নতুন বাকি লেজারে সংরক্ষণ করুন
+                  সরাসরি টাকার অঙ্ক অথবা ইনভেন্টরির পণ্য (গজ-গিরাসহ) দিয়ে লেজারে বাকি যোগ করুন
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setIsAddDueModalOpen(false)}
                 className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] rounded-md bg-[#F5F5F5] text-[#525252] hover:text-[#111111] flex items-center justify-center cursor-pointer"
               >
@@ -1246,6 +1436,7 @@ ${storeName}`;
             </div>
 
             <form onSubmit={handleAddDueSubmit} className="space-y-4">
+              {/* কাস্টমার মোড (বিদ্যমান vs নতুন) */}
               <div className="grid grid-cols-2 gap-2 bg-[#F5F5F5] p-1 rounded-md border border-neutral-200/80">
                 <button
                   type="button"
@@ -1322,18 +1513,47 @@ ${storeName}`;
                 </div>
               )}
 
+              {/* বাকির ধরণ + হিসাব পদ্ধতি সুইচার */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#525252] mb-1">বাকির ধরণ</label>
                   <select
                     value={dueEntryType}
-                    onChange={(e) => setDueEntryType(e.target.value)}
+                    onChange={(e) => handleDueEntryTypeChange(e.target.value)}
                     className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
                   >
                     <option value="OpeningDue">পূর্বের খাতার জের (Opening Due)</option>
                     <option value="Sale">নতুন বাকি বিক্রয় (Manual Sale)</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#525252] mb-1">হিসাবের ধরন</label>
+                  <div className="grid grid-cols-2 gap-1 bg-[#F5F5F5] p-1 rounded-md border border-neutral-200/80">
+                    <button
+                      type="button"
+                      onClick={() => setDueInputMode('direct')}
+                      className={`min-h-[30px] rounded-sm text-xs font-medium cursor-pointer ${
+                        dueInputMode === 'direct' ? 'bg-[#0F172A] text-white' : 'text-[#525252]'
+                      }`}
+                    >
+                      শুধু টাকা
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDueInputMode('items')}
+                      className={`min-h-[30px] rounded-sm text-xs font-medium cursor-pointer flex items-center justify-center gap-1 ${
+                        dueInputMode === 'items' ? 'bg-[#0F172A] text-white' : 'text-[#525252]'
+                      }`}
+                    >
+                      <Package className="w-3 h-3" />
+                      <span>ইনভেন্টরি পণ্য</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {dueInputMode === 'direct' ? (
                 <div>
                   <label className="block text-xs font-medium text-[#525252] mb-1">বকেয়ার পরিমাণ ({currencySymbol}) *</label>
                   <input
@@ -1347,7 +1567,352 @@ ${storeName}`;
                     className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 text-sm font-semibold font-mono tabular-nums text-[#B91C1C] bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
                   />
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-3 bg-[#FAFAFA] border border-neutral-200/80 rounded-lg p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#111111]">
+                      পণ্যের তালিকা ({dueItems.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDueItems((prev) => [...prev, createEmptyDueItemRow()])}
+                      className="text-xs font-medium text-[#0F172A] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      <span>আরও পণ্য যোগ করুন</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {itemizedPreviewRows.map((preview, idx) => {
+                      const { row, product, isFabric, quantity, unitPrice, lineTotal, availableStock, isStockInsufficient } = preview;
+                      const term = (row.searchTerm || '').trim().toLowerCase();
+                      const filteredProds = safeProducts
+                        .filter((p) => {
+                          if (!term) return true;
+                          return (
+                            String(p.ProductName || '').toLowerCase().includes(term) ||
+                            String(p.Barcode || '').toLowerCase().includes(term) ||
+                            String(p.Category || '').toLowerCase().includes(term)
+                          );
+                        })
+                        .slice(0, 30);
+                      const isPickerOpen = openProductPickerRowId === row.rowId;
+
+                      return (
+                        <div
+                          key={row.rowId}
+                          className={`bg-white border rounded-md p-3 space-y-2.5 ${
+                            isStockInsufficient ? 'border-[#B91C1C]' : 'border-neutral-200/80'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 relative">
+                              <label className="block text-[11px] font-medium text-[#525252] mb-1">
+                                পণ্য #{idx + 1} নির্বাচন করুন *
+                              </label>
+                              <div className="relative">
+                                <Search className="w-3.5 h-3.5 text-[#737373] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                <input
+                                  type="text"
+                                  value={product && !isPickerOpen ? product.ProductName : row.searchTerm}
+                                  onFocus={() => {
+                                    setOpenProductPickerRowId(row.rowId);
+                                    if (product && !row.searchTerm) {
+                                      setDueItems((prev) =>
+                                        prev.map((r) => (r.rowId === row.rowId ? { ...r, searchTerm: '' } : r))
+                                      );
+                                    }
+                                  }}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setOpenProductPickerRowId(row.rowId);
+                                    setDueItems((prev) =>
+                                      prev.map((r) =>
+                                        r.rowId === row.rowId ? { ...r, searchTerm: val, productId: '' } : r
+                                      )
+                                    );
+                                  }}
+                                  placeholder="নাম, বারকোড বা ক্যাটাগরি লিখে পণ্য খুঁজুন..."
+                                  className="w-full min-h-[38px] pl-8 pr-8 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111] focus:bg-white focus:border-[#0F172A]"
+                                />
+                                {(product || row.searchTerm) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenProductPickerRowId(row.rowId);
+                                      setDueItems((prev) =>
+                                        prev.map((r) =>
+                                          r.rowId === row.rowId
+                                            ? { ...r, productId: '', searchTerm: '', unitPrice: '' }
+                                            : r
+                                        )
+                                      );
+                                    }}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#111111] cursor-pointer"
+                                    title="মুছে ফেলুন"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+
+                              {isPickerOpen && (
+                                <div className="absolute left-0 right-0 mt-1 z-30 bg-white border border-neutral-200/80 rounded-md max-h-44 overflow-y-auto divide-y divide-neutral-200/80">
+                                  {filteredProds.length === 0 ? (
+                                    <div className="p-2.5 text-[11px] text-[#737373] text-center">
+                                      কোনো পণ্য পাওয়া যায়নি
+                                    </div>
+                                  ) : (
+                                    filteredProds.map((p) => {
+                                      const pFabric = isFabricProduct(p) || isFabricUnit(p.Unit);
+                                      const stkText = pFabric
+                                        ? formatFabricQuantity(p.StockQuantity || 0, p.Unit || 'গজ', false)
+                                        : `${Number(p.StockQuantity || 0)} ${p.Unit || 'Pcs'}`;
+                                      return (
+                                        <button
+                                          key={p.ProductID}
+                                          type="button"
+                                          onClick={() => {
+                                            setDueItems((prev) =>
+                                              prev.map((r) =>
+                                                r.rowId === row.rowId
+                                                  ? {
+                                                      ...r,
+                                                      productId: p.ProductID,
+                                                      searchTerm: p.ProductName,
+                                                      unitPrice: String(Number(p.SellingPrice) || 0),
+                                                      goj: pFabric ? '1' : r.goj,
+                                                      gira: pFabric ? '0' : r.gira,
+                                                      qty: pFabric ? r.qty : '1',
+                                                    }
+                                                  : r
+                                              )
+                                            );
+                                            setOpenProductPickerRowId(null);
+                                          }}
+                                          className="w-full text-left px-3 py-2 hover:bg-[#F5F5F5] flex items-center justify-between gap-2 text-xs cursor-pointer"
+                                        >
+                                          <div className="min-w-0">
+                                            <div className="font-medium text-[#111111] truncate">{p.ProductName}</div>
+                                            <div className="text-[10px] text-[#737373] font-mono">
+                                              {p.Category || 'General'} · মজুত: {stkText}
+                                            </div>
+                                          </div>
+                                          <div className="text-right shrink-0 font-mono tabular-nums font-semibold text-[#111111]">
+                                            {currencySymbol}{Number(p.SellingPrice || 0)}
+                                            <span className="block text-[10px] font-normal text-[#737373]">
+                                              /{p.Unit || 'Pcs'}
+                                            </span>
+                                          </div>
+                                        </button>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {dueItems.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setDueItems((prev) => prev.filter((r) => r.rowId !== row.rowId))}
+                                className="mt-6 min-h-[36px] min-w-[36px] rounded-md border border-neutral-200/80 text-[#B91C1C] hover:bg-red-50 flex items-center justify-center cursor-pointer"
+                                title="আইটেম মুছুন"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
+                          {product && (
+                            <div className="space-y-2 pt-1 border-t border-neutral-200/80">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#525252]">
+                                <span className="inline-flex items-center gap-1 font-medium text-[#111111]">
+                                  {isFabric ? <Scissors className="w-3 h-3" /> : <Package className="w-3 h-3" />}
+                                  <span>{isFabric ? 'গজ ও গিরা পরিমাপ' : `ইউনিট: ${product.Unit || 'Pcs'}`}</span>
+                                </span>
+                                <span className={`font-mono tabular-nums ${isStockInsufficient ? 'text-[#B91C1C] font-semibold' : 'text-[#525252]'}`}>
+                                  মজুত: {isFabric ? formatFabricQuantity(availableStock, product.Unit || 'গজ') : `${availableStock} ${product.Unit || 'Pcs'}`}
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
+                                {isFabric ? (
+                                  <>
+                                    <div>
+                                      <label className="block text-[10px] font-medium text-[#525252] mb-1">গজ</label>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={row.goj}
+                                        onChange={(e) =>
+                                          setDueItems((prev) =>
+                                            prev.map((r) => (r.rowId === row.rowId ? { ...r, goj: e.target.value } : r))
+                                          )
+                                        }
+                                        className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-medium text-[#525252] mb-1">গিরা (০–১৫)</label>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        max="15"
+                                        step="1"
+                                        value={row.gira}
+                                        onChange={(e) =>
+                                          setDueItems((prev) =>
+                                            prev.map((r) => (r.rowId === row.rowId ? { ...r, gira: e.target.value } : r))
+                                          )
+                                        }
+                                        className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                                      />
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div className="col-span-2">
+                                    <label className="block text-[10px] font-medium text-[#525252] mb-1">
+                                      পরিমাণ ({product.Unit || 'Pcs'})
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min="0.01"
+                                      step="any"
+                                      value={row.qty}
+                                      onChange={(e) =>
+                                        setDueItems((prev) =>
+                                          prev.map((r) => (r.rowId === row.rowId ? { ...r, qty: e.target.value } : r))
+                                        )
+                                      }
+                                      className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                                    />
+                                  </div>
+                                )}
+
+                                <div>
+                                  <label className="block text-[10px] font-medium text-[#525252] mb-1">
+                                    একক দর ({currencySymbol})
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={row.unitPrice}
+                                    onChange={(e) =>
+                                      setDueItems((prev) =>
+                                        prev.map((r) => (r.rowId === row.rowId ? { ...r, unitPrice: e.target.value } : r))
+                                      )
+                                    }
+                                    className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                                  />
+                                </div>
+
+                                <div className="bg-[#F5F5F5] border border-neutral-200/80 rounded-md px-2.5 py-1.5 text-right min-h-[36px] flex flex-col justify-center">
+                                  <span className="text-[10px] text-[#737373] leading-none">সাবটোটাল</span>
+                                  <span className="text-xs font-semibold font-mono tabular-nums text-[#111111] mt-0.5">
+                                    {currencySymbol}{lineTotal.toLocaleString()}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {isFabric && (
+                                <div className="text-[11px] font-mono tabular-nums text-[#525252]">
+                                  মোট কাপড়: {formatFabricQuantity(quantity, product.Unit || 'গজ')} × {currencySymbol}{unitPrice}
+                                </div>
+                              )}
+                              {isStockInsufficient && (
+                                <div className="text-[11px] text-[#B91C1C] font-medium">
+                                  সতর্কতা: পর্যাপ্ত স্টক নেই (স্টক কমানো চালু রয়েছে)
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* আংশিক নগদ জমা + স্টক সমন্বয় + নিট বাকি সারাংশ */}
+                  <div className="bg-white border border-neutral-200/80 rounded-md p-3 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-[#525252] mb-1">
+                          নগদ জমা / পরিশোধ ({currencySymbol})
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={duePaidInput}
+                          onChange={(e) => setDuePaidInput(e.target.value)}
+                          placeholder="0.00"
+                          className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-semibold font-mono tabular-nums text-[#15803D] bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-[#525252] mb-1">জমার মাধ্যম</label>
+                        <select
+                          value={duePaidMethod}
+                          onChange={(e) => setDuePaidMethod(e.target.value)}
+                          disabled={parsedDuePaidAmount <= 0}
+                          className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md disabled:opacity-50"
+                        >
+                          <option value="Cash">Cash (নগদ)</option>
+                          <option value="bKash">bKash</option>
+                          <option value="Nagad">Nagad</option>
+                          <option value="Bank">Bank Transfer</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-[#525252] mb-1">TrxID (ঐচ্ছিক)</label>
+                        <input
+                          type="text"
+                          value={duePaidTrxId}
+                          onChange={(e) => setDuePaidTrxId(e.target.value)}
+                          disabled={parsedDuePaidAmount <= 0 || duePaidMethod === 'Cash'}
+                          placeholder="ডিজিটাল রেফ."
+                          className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono bg-[#FAFAFA] border border-neutral-200/80 rounded-md disabled:opacity-50"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex items-start gap-2.5 p-2.5 rounded-md bg-[#FAFAFA] border border-neutral-200/80 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={deductStock}
+                        onChange={(e) => setDeductStock(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-[#0F172A] cursor-pointer"
+                      />
+                      <span className="text-xs text-[#111111] leading-snug">
+                        <strong className="font-medium block">ইনভেন্টরি থেকে স্টক কমান ও সেলস রেকর্ড তৈরি করুন</strong>
+                        <span className="text-[11px] text-[#525252]">
+                          {deductStock
+                            ? 'চালু আছে: সংরক্ষণ করলে পণ্যের বর্তমান স্টক কমবে এবং Sales ও StockLogs-এ ইনভয়েস যুক্ত হবে।'
+                            : 'বন্ধ আছে: শুধুমাত্র খাতার বকেয়া ও পণ্যের বিবরণ সেভ হবে, বর্তমান ইনভেন্টরি স্টক কমবে না।'}
+                        </span>
+                      </span>
+                    </label>
+
+                    <div className="pt-2 border-t border-neutral-200/80 grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
+                      <div>
+                        <span className="block text-[10px] font-sans text-[#737373]">মোট পণ্যের বিল</span>
+                        <span className="font-semibold text-[#111111]">{currencySymbol}{itemizedTotalBill.toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-sans text-[#737373]">নগদ জমা</span>
+                        <span className="font-semibold text-[#15803D]">-{currencySymbol}{parsedDuePaidAmount.toLocaleString()}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[10px] font-sans text-[#737373]">নিট বাকি (Net Due)</span>
+                        <span className="text-sm font-semibold text-[#B91C1C]">{currencySymbol}{Math.max(0, computedNetDue).toLocaleString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1586,6 +2151,28 @@ ${storeName}`;
                           </td>
                           <td className="p-2.5">
                             <div className="font-medium text-[#111111]">{tx.Notes || ENTRY_TYPE_LABELS[tx.EntryType] || 'লেনদেন'}</div>
+                            {(() => {
+                              const ledgerItems = parseLedgerItems(tx.ItemsJSON);
+                              if (ledgerItems.length === 0) return null;
+                              return (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {ledgerItems.map((it, idx) => (
+                                    <span
+                                      key={`${tx.LedgerID}-stmt-${idx}`}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-[#F5F5F5] border border-neutral-200/80 text-[10px] font-mono tabular-nums text-[#111111]"
+                                    >
+                                      <span className="font-sans font-medium">{it.productName}</span>
+                                      <span className="text-[#525252]">
+                                        {it.isFabric
+                                          ? formatFabricQuantity(it.quantity, it.unit || 'গজ', false)
+                                          : `${it.quantity} ${it.unit || 'Pcs'}`}
+                                      </span>
+                                      <span className="text-[#737373]">×{currencySymbol}{Number(it.sellingPrice || 0)}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                             {(tx.OrderID || tx.InvoiceNo) && <span className="text-[10px] font-mono tabular-nums text-[#525252]">{tx.OrderID || tx.InvoiceNo}</span>}
                           </td>
                           <td className="p-2.5 text-[11px]">{ENTRY_TYPE_LABELS[tx.EntryType] || tx.EntryType}</td>
