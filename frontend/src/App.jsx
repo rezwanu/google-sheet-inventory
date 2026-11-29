@@ -3132,8 +3132,10 @@ export default function App() {
       const paidAmt = !isReduction ? Math.max(0, Number(dueData.paidAmount || 0) || 0) : 0;
       const totalBill = Number(dueData.totalBill || dueData.amount || 0);
 
-      // ১. যদি স্টক কর্তন চালু থাকে, আগে লোকাল স্টক পর্যাপ্ততা যাচাই করা
+      // ১. যদি স্টক কর্তন চালু থাকে, আগে লোকাল পণ্যের ও ভ্যারিয়েন্টের মোট স্টক পর্যাপ্ততা (aggregated) যাচাই করা
       if (shouldDeductStock) {
+        const aggProdQty = {};
+        const aggVarQty = {};
         for (const it of itemsList) {
           const pid = String(it.productId || '').trim();
           const prod = products.find((p) => String(p.ProductID || '').trim() === pid);
@@ -3142,12 +3144,39 @@ export default function App() {
             showToast(msg, 'error');
             return { success: false, message: msg };
           }
-          const avail = Number(prod.StockQuantity) || 0;
           const req = Number(it.quantity) || 0;
-          if (req <= 0 || avail < req) {
-            const msg = `'${prod.ProductName}'-এর পর্যাপ্ত স্টক নেই! বর্তমান মজুদ: ${avail}, প্রয়োজন: ${req}`;
+          if (req <= 0) {
+            const msg = `'${prod.ProductName}'-এর সঠিক পরিমাণ দিন।`;
+            showToast(msg, 'warning');
+            return { success: false, message: msg };
+          }
+          aggProdQty[pid] = (aggProdQty[pid] || 0) + req;
+          const avail = Number(prod.StockQuantity) || 0;
+          if (avail < aggProdQty[pid]) {
+            const msg = `'${prod.ProductName}'-এর পর্যাপ্ত স্টক নেই! বর্তমান মজুদ: ${avail}, মোট প্রয়োজন: ${aggProdQty[pid]}`;
             showToast(msg, 'error');
             return { success: false, message: msg };
+          }
+
+          const vId = String(it.variantId || '').trim();
+          if (vId) {
+            let vars = Array.isArray(prod.Variants) && prod.Variants.length > 0 ? prod.Variants : [];
+            if (vars.length === 0 && typeof prod.VariantsJSON === 'string' && prod.VariantsJSON.trim()) {
+              try { vars = JSON.parse(prod.VariantsJSON); } catch { vars = []; }
+            }
+            const matchedVar = Array.isArray(vars)
+              ? vars.find((v) => String(v.VariantID || v.variantId || '').trim() === vId)
+              : null;
+            if (matchedVar) {
+              const vKey = `${pid}::${vId}`;
+              aggVarQty[vKey] = (aggVarQty[vKey] || 0) + req;
+              const vAvail = Number(matchedVar.StockQuantity) || 0;
+              if (vAvail < aggVarQty[vKey]) {
+                const msg = `'${prod.ProductName} (${it.variantName || vId})'-এর পর্যাপ্ত স্টক নেই! বর্তমান মজুদ: ${vAvail}, মোট প্রয়োজন: ${aggVarQty[vKey]}`;
+                showToast(msg, 'error');
+                return { success: false, message: msg };
+              }
+            }
           }
         }
       }
@@ -3172,22 +3201,42 @@ export default function App() {
       setCustomers(getLocalCustomers());
       setCustomerLedger(getLocalCustomerLedger());
 
-      // ২. যদি স্টক কর্তন চালু থাকে -> লোকাল ইনভেন্টরি, StockMovements এবং SalesHistory আপডেট
+      // ২. যদি স্টক কর্তন চালু থাকে -> লোকাল ইনভেন্টরি (ভ্যারিয়েন্টসহ), StockMovements এবং SalesHistory আপডেট
       if (shouldDeductStock) {
         const nowIso = new Date().toISOString();
         let updatedProducts = [...products];
         itemsList.forEach((soldItem) => {
           const itemQty = Number(soldItem.quantity) || 0;
           const targetPid = String(soldItem.productId || '').trim();
+          const targetVid = String(soldItem.variantId || '').trim();
           const foundProd = updatedProducts.find((p) => String(p.ProductID || '').trim() === targetPid);
           const prevStock = foundProd ? (Number(foundProd.StockQuantity) || 0) : itemQty;
           const newStock = Math.max(0, Math.round((prevStock - itemQty) * 10000) / 10000);
 
           updatedProducts = updatedProducts.map((p) => {
             if (String(p.ProductID || '').trim() === targetPid) {
+              let updatedVars = Array.isArray(p.Variants) ? p.Variants : null;
+              if (!updatedVars && typeof p.VariantsJSON === 'string' && p.VariantsJSON.trim()) {
+                try { updatedVars = JSON.parse(p.VariantsJSON); } catch { updatedVars = null; }
+              }
+              if (targetVid && Array.isArray(updatedVars)) {
+                updatedVars = updatedVars.map((v) => {
+                  if (String(v.VariantID || v.variantId || '').trim() === targetVid) {
+                    const vStk = Number(v.StockQuantity) || 0;
+                    return {
+                      ...v,
+                      StockQuantity: Math.max(0, Math.round((vStk - itemQty) * 10000) / 10000),
+                    };
+                  }
+                  return v;
+                });
+              }
               return {
                 ...p,
                 StockQuantity: newStock,
+                Variants: updatedVars || p.Variants,
+                variants: updatedVars || p.variants || p.Variants,
+                VariantsJSON: updatedVars ? JSON.stringify(updatedVars) : (p.VariantsJSON || ''),
                 UpdatedAt: nowIso,
               };
             }
@@ -3199,7 +3248,7 @@ export default function App() {
             type: 'SALE',
             reasonBangla: `বাকির খাতা বিক্রয় (মেমো #${resolvedInvoiceNo})`,
             productId: targetPid,
-            productName: soldItem.productName || foundProd?.ProductName || 'পণ্য',
+            productName: `${soldItem.productName || foundProd?.ProductName || 'পণ্য'}${soldItem.variantName ? ` (${soldItem.variantName})` : ''}`,
             barcode: foundProd?.Barcode || '',
             unit: soldItem.unit || foundProd?.Unit || 'Pcs',
             quantity: itemQty,
@@ -3213,6 +3262,7 @@ export default function App() {
         saveLocalProducts(updatedProducts);
         setStockMovements(getLocalStockMovements());
 
+        const duePayMethod = dueData.paymentMethod && dueData.paymentMethod !== 'Due' ? dueData.paymentMethod : 'Cash';
         const completedSaleRecord = {
           saleId: `SALE-${Date.now()}`,
           invoiceNo: resolvedInvoiceNo,
@@ -3228,7 +3278,8 @@ export default function App() {
           grandTotal: totalBill,
           paidAmount: paidAmt,
           dueAmount: Number(dueData.amount || 0),
-          paymentMethod: paidAmt > 0 ? (Number(dueData.amount || 0) > 0 ? 'Split' : (dueData.paymentMethod || 'Cash')) : 'Due',
+          splitPayments: paidAmt > 0 ? { [duePayMethod]: paidAmt } : null,
+          paymentMethod: paidAmt > 0 ? (Number(dueData.amount || 0) > 0 ? 'Split' : duePayMethod) : 'Due',
           cashierEmail: activeUser?.Email || actorName,
         };
         saveSaleLocally(completedSaleRecord);

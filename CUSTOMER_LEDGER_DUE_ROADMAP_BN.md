@@ -1,6 +1,6 @@
 # বাকির খাতা ও কাস্টমার লেজার (`@বাকির খাতা ও লেজার`) — পূর্ণাঙ্গ স্ট্যাটাস ও ডায়নামিক ডেভেলপমেন্ট রোডম্যাপ
 
-> **সংস্করণ:** ২.১ (ডায়নামিক দুই-মুখী সিঙ্ক, ইনভেন্টরি পণ্য-গজ-গিরা বাকি, আংশিক জমা ও স্মার্ট স্টক সমন্বয় — **সম্পূর্ণ বাস্তবায়িত** ✓)  
+> **সংস্করণ:** ২.২ (ভ্যারিয়েন্ট পণ্য-গজ-গিরা বাকি, অ্যাগ্রেগেটেড স্টক/ভ্যারিয়েন্ট সিঙ্ক, আংশিক ক্যাশ-রেজিস্টার সিঙ্ক, CSV আইটেমস ও ক্লাউড স্কিমা — **সম্পূর্ণ বাস্তবায়িত** ✓)  
 > **আপডেট তারিখ:** ২৯ নভেম্বর, ২০২৬  
 > **প্রজেক্ট:** পাবনা বস্ত্রালয় / Enterprise POS & Inventory System (`React 18 + Vite 6 + Google Apps Script`)  
 > **ডাটা সুরক্ষা নীতি:** 🛡️ **১০০% ব্যাকওয়ার্ড কম্প্যাটিবল — বিদ্যমান `pos_customers`, `pos_customer_ledger`, `Customers` শিট এবং `CustomerLedger` শিটের পুরোনো কোনো ডেটা পরিবর্তন বা ক্ষতি করা হয়নি।**  
@@ -12,7 +12,8 @@
 
 | স্তর | ফাইল পাথ | প্রধান দায়িত্ব |
 |---|---|---|
-| **UI কম্পোনেন্ট** | `frontend/src/components/CustomerLedgerModal.jsx` | ড্যাশবোর্ড মেট্রিক্স, ৩টি ট্যাব, পেমেন্ট ফর্ম (অর্ডার/মেমো লিংকসহ), নতুন বাকি/পূর্বের জের, সমন্বয়/মওকুফ, লিমিট, স্টেটমেন্ট, মানি রিসিট ও CSV এক্সপোর্ট |
+| **UI কম্পোনেন্ট** | `frontend/src/components/CustomerLedgerModal.jsx` | ড্যাশবোর্ড মেট্রিক্স, ৩টি ট্যাব, পেমেন্ট ফর্ম (অর্ডার/মেমো লিংকসহ), নতুন বাকি/পূর্বের জের (পণ্য ও গজ-গিরাসহ), সমন্বয়/মওকুফ, লিমিট, স্টেটমেন্ট, মানি রিসিট ও CSV এক্সপোর্ট |
+| **গজ-গিরা ইউটিলিটি** | `frontend/src/utils/fabricUtils.js` | `isFabricProduct`, `isFabricUnit`, `calculateTotalYards`, ও `formatFabricQuantity` হিসাব ও ফরম্যাটিং |
 | **লোকাল স্টোরেজ** | `frontend/src/services/storage.js` | `pos_customers`, `pos_customer_ledger`, `recordCustomerPaymentLocally`, `recordCustomerDueLocally`, `updateCustomerCreditLimitLocally` ও `saveOfflineQueue` |
 | **API ক্লায়েন্ট** | `frontend/src/services/api.js` | `postRecordCustomerPayment`, `postAddCustomerDue`, ও `postUpdateCustomerCreditLimit` |
 | **অর্কেস্ট্রেশন** | `frontend/src/App.jsx` | সেলস, রিটার্ন (`DeductDue`), অর্ডার, ব্যাংক অটো-ডিপোজিট, অডিট লগ এবং `handleSync`-এ অফলাইন কিউ ফ্লাশ |
@@ -60,10 +61,10 @@
 
 ---
 
-## ৪. চূড়ান্ত যাচাইকরণ (২৯ নভেম্বর ২০২৬)
+## ৪. যাচাইকরণ নোট (২৯ নভেম্বর ২০২৬)
 - **ডিজাইন কনস্ট্রেইন্ট স্ক্যান:** ০ ভায়োলেশন ✓
-- **প্রোডাকশন বিল্ড (`vite build`):** ✓ `built in 8.01s`, ২,১৩৬ মডিউল, ০ এরর।
-- **গুরুত্বপূর্ণ ডিপ্লয় নোট:** যেহেতু `backend/Code.gs` আপডেট করা হয়েছে, ক্লাউডে Google Sheets সিঙ্ক (`handleCreateSale` ডিউ ও `addCustomerDue`) কার্যকর করতে Google Apps Script এডিটরে নতুন `Code.gs` পেস্ট করে **Deploy → Manage Deployments → New Version** পাবলিশ করতে হবে।
+- **সর্বশেষ প্রোডাকশন বিল্ড (`v2.2` `vite build`):** ✓ `built in 7.48s`, ২,১৩৬ মডিউল, ০ এরর।
+- **গুরুত্বপূর্ণ ডিপ্লয় নোট:** যেহেতু `backend/Code.gs` আপডেট করা হয়েছে, ক্লাউডে Google Sheets সিঙ্ক (`handleCreateSale` ডিউ ও `addCustomerDue` `ItemsJSON`/স্টক/সেলস) কার্যকর করতে Google Apps Script এডিটরে নতুন `Code.gs` পেস্ট করে **Deploy → Manage Deployments → New Version** পাবলিশ করতে হবে।
 
 ---
 
@@ -110,3 +111,43 @@
   - `vite build`: ✓ `built in 7.62s`, ২,১৩৬ মডিউল, ০ এরর।
   - ডিজাইন কনস্ট্রেইন্ট স্ক্যান (`CustomerLedgerModal.jsx`): ০ ভায়োলেশন ✓ (`shadow-`, `bg-gradient`, `rounded-xl/2xl/3xl` শূন্য)।
   - **ডিপ্লয় নোট:** `backend/Code.gs` আপডেট হওয়ায় Google Apps Script এডিটরে নতুন `Code.gs` পেস্ট করে **Deploy → Manage Deployments → New Version** পাবলিশ করলে ক্লাউডে `ItemsJSON` ও স্টক-সেলস সিঙ্ক কার্যকর হবে।
+
+---
+
+## ৬. অডিটকৃত ইস্যু সমাধান ও আপগ্রেড (v2.2: `Implemented ✓`)
+
+> **বাস্তবায়ন তারিখ:** ২৯ নভেম্বর, ২০২৬  
+> **উদ্দেশ্য:** অডিটে চিহ্নিত গ্যাপসমূহ এবং **ভ্যারিয়েন্ট পণ্য (রং/সাইজ/ডিজাইন) নির্বাচন, প্রদর্শন ও ভ্যারিয়েন্ট স্টক সিঙ্ক** সম্পূর্ণভাবে সমাধান করা।
+
+### ৬.১ সমাধানকৃত ইস্যু ও গ্যাপ তালিকা (Resolved ✓)
+
+1. **✅ ভ্যারিয়েন্ট পণ্য সিলেক্ট, প্রদর্শন ও স্টক সিঙ্ক (`CustomerLedgerModal.jsx`, `App.jsx`, `storage.js`, `Code.gs`):**
+   - `ইনভেন্টরি পণ্য` মোডে ভ্যারিয়েন্টযুক্ত (`Variants` / `VariantsJSON`) পণ্য সিলেক্ট করলে অটো প্রথম অ্যাক্টিভ ইন-স্টক ভ্যারিয়েন্ট সিলেক্ট হয় এবং রো-এর ভেতরেই **ভ্যারিয়েন্ট ড্রপডাউন** (রং/সাইজ, নিজস্ব `SellingPrice` ও গজ-গিরা/পিস `StockQuantity`-সহ) দেখায়।
+   - `ItemsJSON`, `লেনদেন হিস্ট্রি`, `খতিয়ান স্টেটমেন্ট`, `CSV এক্সপোর্ট`, `StockMovements` ও `Sales` সামারিতে পণ্যের সাথে `(ভ্যারিয়েন্ট নাম)` সংরক্ষিত ও প্রদর্শিত হয়।
+   - `ইনভেন্টরি থেকে স্টক কমান` চালু থাকলে লোকাল `products.Variants`/`VariantsJSON` এবং Google Sheet `Products.VariantsJSON`-এ ওই নির্দিষ্ট ভ্যারিয়েন্টের স্টক কমে।
+
+2. **✅ আংশিক `Cash` জমা ↔ `CashRegisterModal` ও `AnalyticsDashboard` সিঙ্ক:**
+   - `App.jsx`-এ `completedSaleRecord`-এ `splitPayments: { [duePayMethod]: paidAmt }` যুক্ত হয়েছে, যাতে `deductStock = true` অবস্থায় আংশিক Cash সরাসরি `cashSales`-এ যুক্ত হয়।
+   - `CashRegisterModal.jsx`-এ `deductStock = false` অবস্থায় `'Due + Cash'` এন্ট্রির `PaidAmount` ডাবল-কাউন্ট এড়িয়ে `cashIn` (`কাস্টমার বকেয়া আদায়`) ও `expectedCash`-এ যোগ করা হয়েছে।
+   - `AnalyticsDashboard.jsx`-এ `dateFilteredLedgerPayments`-এ নন-সেল আংশিক নগদ জমা যুক্ত হয়েছে।
+
+3. **✅ একই পণ্য/ভ্যারিয়েন্ট একাধিক রো-তে থাকলে অ্যাগ্রেগেটেড স্টক ভ্যালিডেশন ও কর্তন:**
+   - `CustomerLedgerModal.jsx`, `App.jsx` ও `Code.gs`-এ একই `ProductID` বা `VariantID`-এর মোট চাহিদা যোগ (`sum`) করে স্টক যাচাই এবং কিউমুলেটিভভাবে ধাপে ধাপে স্টক কর্তন কার্যকর করা হয়েছে।
+
+4. **✅ ক্লাউড সিঙ্কে `TotalBill` ও `PaidAmount` সংরক্ষণ (`Code.gs`):**
+   - `ensureCustomerLedgerSheet`-এ ডানপাশে ঐচ্ছিক `TotalBill` ও `PaidAmount` কলাম যুক্ত করা হয়েছে (পুরোনো ডেটা ও কলাম অক্ষুণ্ণ রেখে)। (`Sales` শিটের বিদ্যমান ১৬-কলাম স্কিমা অপরিবর্তিত রাখা হয়েছে)।
+
+5. **✅ `AnalyticsDashboard`-এর `liquidAssets.cashInHand` সামারি কার্ড (`AnalyticsDashboard.jsx`):**
+   - `"হাতে নগদ"` (`cashInHand`) হিসাব এখন `OpeningBalance + CashSales + sessionDueCashIn (কাস্টমার বকেয়া ক্যাশ আদায়) − sessionCashExpenses (নগদ খরচ)` অনুযায়ী সমন্বিত।
+
+6. **✅ প্রোডাক্ট সার্চ পিকার ক্লোজ ও CSV এক্সপোর্টে `Items` কলাম (`CustomerLedgerModal.jsx`):**
+   - বাইরে ক্লিক (`mousedown` outside) বা `Escape` বা `X` চাপলে সার্চ ড্রপডাউন বন্ধ হয়।
+   - `handleExportLedgerCSV`-তে `Items` কলাম যুক্ত করা হয়েছে (পণ্যের নাম, ভ্যারিয়েন্ট, পরিমাণ ও একক দরসহ)।
+
+### ৬.২ v2.2 বাস্তবায়ন চেকলিস্ট (সম্পন্ন তালিকা ✓)
+
+- [x] **`CustomerLedgerModal.jsx`:** `parseProductVariants` ও `formatVariantDisplay` হেল্পার, রো-লেভেল ভ্যারিয়েন্ট ড্রপডাউন, ভ্যারিয়েন্ট দর/স্টক অটো-পপুলেশন, অ্যাগ্রেগেটেড স্টক চেক, `variantId`/`variantName` সেভ, `লেনদেন হিস্ট্রি`/`স্টেটমেন্ট`/`CSV`-তে ভ্যারিয়েন্ট প্রদর্শন, এবং click-outside/`Escape` ড্রপডাউন ক্লোজ।
+- [x] **`App.jsx` & `storage.js`:** `sanitizedItems`-এ `variantId`/`variantName`, অ্যাগ্রেগেটেড পণ্য ও ভ্যারিয়েন্ট স্টক চেক, কিউমুলেটিভ `Variants`/`VariantsJSON` স্টক কর্তন, `StockMovements`-এ ভ্যারিয়েন্ট নাম, এবং `completedSaleRecord`-এ `splitPayments` যুক্ত।
+- [x] **`CashRegisterModal.jsx` & `AnalyticsDashboard.jsx`:** `'Due + Cash'` আংশিক নগদ জমা (ডাবল-কাউন্ট ছাড়া) সিঙ্ক এবং `liquidAssets.cashInHand`-এ সেশনের বকেয়া আদায় ও ক্যাশ খরচ সমন্বয়।
+- [x] **`backend/Code.gs`:** `ensureCustomerLedgerSheet`-এ `TotalBill` ও `PaidAmount` কলাম, এবং `handleAddCustomerDue`-এ অ্যাগ্রেগেটেড স্টক চেক + কিউমুলেটিভ `Products` & `VariantsJSON` স্টক কর্তন + `StockLogs`/`Sales`/`CustomerLedger` ভ্যারিয়েন্ট সিঙ্ক।
+- [x] **QA ও বিল্ড যাচাই (`v2.2`):** `vite build` ✓ `built in 7.48s` (২,১৩৬ মডিউল, ০ এরর), ডিজাইন কনস্ট্রেইন্ট স্ক্যান ✓ (০ ভায়োলেশন)।

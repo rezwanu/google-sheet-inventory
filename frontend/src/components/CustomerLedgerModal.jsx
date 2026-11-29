@@ -48,9 +48,43 @@ const parseLedgerItems = (raw) => {
   }
 };
 
+const parseProductVariants = (product) => {
+  if (!product) return [];
+  let raw = [];
+  if (Array.isArray(product.Variants) && product.Variants.length > 0) {
+    raw = product.Variants;
+  } else if (Array.isArray(product.variants) && product.variants.length > 0) {
+    raw = product.variants;
+  } else if (typeof product.VariantsJSON === 'string' && product.VariantsJSON.trim()) {
+    try { raw = JSON.parse(product.VariantsJSON); } catch { raw = []; }
+  } else if (typeof product.variantsJSON === 'string' && product.variantsJSON.trim()) {
+    try { raw = JSON.parse(product.variantsJSON); } catch { raw = []; }
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((v) => v && String(v.Status || 'Active').toLowerCase() !== 'inactive');
+};
+
+const formatVariantDisplay = (v) => {
+  if (!v) return '';
+  if (v.VariantName && String(v.VariantName).trim()) return String(v.VariantName).trim();
+  if (v.Attributes && typeof v.Attributes === 'object') {
+    const entries = Object.entries(v.Attributes).filter(([, val]) => val !== undefined && val !== null && String(val).trim() !== '');
+    if (entries.length > 0) {
+      return entries.map(([key, val]) => {
+        const k = key.toLowerCase();
+        const label = k === 'color' ? 'রং' : k === 'size' ? 'সাইজ' : k === 'weight' ? 'ওজন' : key;
+        return `${label}: ${val}`;
+      }).join(' | ');
+    }
+  }
+  return String(v.Color || v.Size || v.VariantID || v.variantId || '');
+};
+
 const createEmptyDueItemRow = () => ({
   rowId: `DUE-ROW-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
   productId: '',
+  variantId: '',
+  variantName: '',
   searchTerm: '',
   goj: '1',
   gira: '0',
@@ -119,27 +153,90 @@ export default function CustomerLedgerModal({
 
   const safeProducts = useMemo(() => (Array.isArray(products) ? products : []), [products]);
 
+  // বাইরে ক্লিক করলে প্রোডাক্ট সার্চ ড্রপডাউন স্বয়ংক্রিয়ভাবে বন্ধ হওয়া
+  useEffect(() => {
+    if (!openProductPickerRowId) return;
+    const handleDocMouseDown = (e) => {
+      const wrapper = e.target?.closest?.('[data-picker-row]');
+      if (!wrapper || wrapper.getAttribute('data-picker-row') !== openProductPickerRowId) {
+        setOpenProductPickerRowId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleDocMouseDown);
+    return () => document.removeEventListener('mousedown', handleDocMouseDown);
+  }, [openProductPickerRowId]);
+
   const itemizedPreviewRows = useMemo(() => {
-    return dueItems.map((row) => {
+    const baseRows = dueItems.map((row) => {
       const product = safeProducts.find((p) => String(p.ProductID) === String(row.productId)) || null;
+      const variants = parseProductVariants(product);
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants
+        ? (variants.find((v) => String(v.VariantID || v.variantId || '').trim() === String(row.variantId || '').trim()) || null)
+        : null;
       const isFabric = product ? (isFabricProduct(product) || isFabricUnit(product.Unit)) : false;
       const quantity = product
         ? (isFabric ? calculateTotalYards(row.goj, row.gira) : Math.max(0, Number(row.qty) || 0))
         : 0;
+      const defaultPrice = selectedVariant && selectedVariant.SellingPrice !== undefined && Number(selectedVariant.SellingPrice) > 0
+        ? Number(selectedVariant.SellingPrice)
+        : (product ? Number(product.SellingPrice) || 0 : 0);
       const unitPrice = row.unitPrice !== ''
         ? Math.max(0, Number(row.unitPrice) || 0)
-        : (product ? Math.max(0, Number(product.SellingPrice) || 0) : 0);
+        : Math.max(0, defaultPrice);
       const lineTotal = Math.round(quantity * unitPrice * 100) / 100;
-      const availableStock = product ? Math.max(0, Number(product.StockQuantity) || 0) : 0;
-      const isStockInsufficient = Boolean(deductStock && product && quantity > availableStock);
+      const availableStock = selectedVariant
+        ? Math.max(0, Number(selectedVariant.StockQuantity) || 0)
+        : (product ? Math.max(0, Number(product.StockQuantity) || 0) : 0);
       return {
         row,
         product,
+        variants,
+        hasVariants,
+        selectedVariant,
         isFabric,
         quantity,
         unitPrice,
         lineTotal,
         availableStock,
+      };
+    });
+
+    // একই পণ্য বা ভ্যারিয়েন্ট একাধিক রো-তে থাকলে মোট চাহিদা (aggregate) হিসাব
+    const productDemandMap = {};
+    const variantDemandMap = {};
+    baseRows.forEach((r) => {
+      if (!r.product || r.quantity <= 0) return;
+      const pid = String(r.product.ProductID);
+      productDemandMap[pid] = (productDemandMap[pid] || 0) + r.quantity;
+      if (r.selectedVariant) {
+        const vid = String(r.selectedVariant.VariantID || r.selectedVariant.variantId || '').trim();
+        const vKey = `${pid}::${vid}`;
+        variantDemandMap[vKey] = (variantDemandMap[vKey] || 0) + r.quantity;
+      }
+    });
+
+    return baseRows.map((r) => {
+      let totalDemand = r.quantity;
+      if (r.product) {
+        const pid = String(r.product.ProductID);
+        if (r.selectedVariant) {
+          const vid = String(r.selectedVariant.VariantID || r.selectedVariant.variantId || '').trim();
+          totalDemand = variantDemandMap[`${pid}::${vid}`] || r.quantity;
+        } else {
+          totalDemand = productDemandMap[pid] || r.quantity;
+        }
+      }
+      const productTotalStock = r.product ? Math.max(0, Number(r.product.StockQuantity) || 0) : 0;
+      const prodDemand = r.product ? (productDemandMap[String(r.product.ProductID)] || r.quantity) : 0;
+      const isStockInsufficient = Boolean(
+        deductStock &&
+        r.product &&
+        (totalDemand > r.availableStock || prodDemand > productTotalStock)
+      );
+      return {
+        ...r,
+        totalDemand,
         isStockInsufficient,
       };
     });
@@ -403,9 +500,20 @@ export default function CustomerLedgerModal({
       'TrxID',
       'Collector',
       'Notes',
+      'Items',
     ];
-    const csvRows = rows.map((tx) =>
-      [
+    const csvRows = rows.map((tx) => {
+      const itemsList = parseLedgerItems(tx.ItemsJSON);
+      const itemsText = itemsList
+        .map((it) => {
+          const vLabel = it.variantName ? ` (${it.variantName})` : '';
+          const qtyLabel = it.isFabric
+            ? formatFabricQuantity(it.quantity, it.unit || 'গজ', false)
+            : `${it.quantity} ${it.unit || 'Pcs'}`;
+          return `${it.productName}${vLabel} - ${qtyLabel} x ${Number(it.sellingPrice || 0)}`;
+        })
+        .join(' | ');
+      return [
         `"${tx.LedgerID || ''}"`,
         `"${new Date(tx.Timestamp).toLocaleString('en-GB')}"`,
         `"${String(tx.CustomerName || '').replace(/"/g, '""')}"`,
@@ -419,8 +527,9 @@ export default function CustomerLedgerModal({
         `"${tx.TrxID || ''}"`,
         `"${tx.CollectedBy || ''}"`,
         `"${String(tx.Notes || '').replace(/"/g, '""')}"`,
-      ].join(',')
-    );
+        `"${itemsText.replace(/"/g, '""')}"`,
+      ].join(',');
+    });
     const content = '\uFEFF' + [headers.join(','), ...csvRows].join('\r\n');
     const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -517,6 +626,10 @@ export default function CustomerLedgerModal({
       }
 
       for (const r of selectedRows) {
+        if (r.hasVariants && !r.selectedVariant) {
+          if (showToast) showToast(`'${r.product.ProductName}'-এর একটি ভ্যারিয়েন্ট নির্বাচন করুন।`, 'warning');
+          return;
+        }
         if (r.quantity <= 0) {
           if (showToast) showToast(`'${r.product.ProductName}'-এর সঠিক পরিমাণ দিন।`, 'warning');
           return;
@@ -529,7 +642,10 @@ export default function CustomerLedgerModal({
           const stockTxt = r.isFabric
             ? formatFabricQuantity(r.availableStock, r.product.Unit || 'গজ')
             : `${r.availableStock} ${r.product.Unit || 'Pcs'}`;
-          if (showToast) showToast(`'${r.product.ProductName}'-এর পর্যাপ্ত স্টক নেই! বর্তমান মজুদ: ${stockTxt}`, 'error');
+          const nameTxt = r.selectedVariant
+            ? `${r.product.ProductName} (${formatVariantDisplay(r.selectedVariant)})`
+            : r.product.ProductName;
+          if (showToast) showToast(`'${nameTxt}'-এর পর্যাপ্ত স্টক নেই! বর্তমান মজুদ: ${stockTxt}`, 'error');
           return;
         }
       }
@@ -547,6 +663,8 @@ export default function CustomerLedgerModal({
       const sanitizedItems = selectedRows.map((r) => ({
         productId: r.product.ProductID,
         productName: r.product.ProductName,
+        variantId: r.selectedVariant ? String(r.selectedVariant.VariantID || r.selectedVariant.variantId || '').trim() : '',
+        variantName: r.selectedVariant ? formatVariantDisplay(r.selectedVariant) : '',
         unit: r.product.Unit || 'Pcs',
         isFabric: r.isFabric,
         goj: r.isFabric ? Math.max(0, parseInt(r.row.goj, 10) || 0) : 0,
@@ -1034,7 +1152,10 @@ ${storeName}`;
                                       key={`${tx.LedgerID}-item-${idx}`}
                                       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-[#F5F5F5] border border-neutral-200/80 text-[10px] font-mono tabular-nums text-[#111111]"
                                     >
-                                      <span className="font-sans font-medium">{it.productName}</span>
+                                      <span className="font-sans font-medium">
+                                        {it.productName}
+                                        {it.variantName ? ` (${it.variantName})` : ''}
+                                      </span>
                                       <span className="text-[#525252]">
                                         {it.isFabric
                                           ? formatFabricQuantity(it.quantity, it.unit || 'গজ', false)
@@ -1585,7 +1706,19 @@ ${storeName}`;
 
                   <div className="space-y-2.5">
                     {itemizedPreviewRows.map((preview, idx) => {
-                      const { row, product, isFabric, quantity, unitPrice, lineTotal, availableStock, isStockInsufficient } = preview;
+                      const {
+                        row,
+                        product,
+                        variants,
+                        hasVariants,
+                        selectedVariant,
+                        isFabric,
+                        quantity,
+                        unitPrice,
+                        lineTotal,
+                        availableStock,
+                        isStockInsufficient,
+                      } = preview;
                       const term = (row.searchTerm || '').trim().toLowerCase();
                       const filteredProds = safeProducts
                         .filter((p) => {
@@ -1607,7 +1740,7 @@ ${storeName}`;
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div className="flex-1 relative">
+                            <div className="flex-1 relative" data-picker-row={row.rowId}>
                               <label className="block text-[11px] font-medium text-[#525252] mb-1">
                                 পণ্য #{idx + 1} নির্বাচন করুন *
                               </label>
@@ -1624,33 +1757,45 @@ ${storeName}`;
                                       );
                                     }
                                   }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                      e.stopPropagation();
+                                      setOpenProductPickerRowId(null);
+                                    }
+                                  }}
                                   onChange={(e) => {
                                     const val = e.target.value;
                                     setOpenProductPickerRowId(row.rowId);
                                     setDueItems((prev) =>
                                       prev.map((r) =>
-                                        r.rowId === row.rowId ? { ...r, searchTerm: val, productId: '' } : r
+                                        r.rowId === row.rowId
+                                          ? { ...r, searchTerm: val, productId: '', variantId: '', variantName: '' }
+                                          : r
                                       )
                                     );
                                   }}
                                   placeholder="নাম, বারকোড বা ক্যাটাগরি লিখে পণ্য খুঁজুন..."
                                   className="w-full min-h-[38px] pl-8 pr-8 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111] focus:bg-white focus:border-[#0F172A]"
                                 />
-                                {(product || row.searchTerm) && (
+                                {(product || row.searchTerm || isPickerOpen) && (
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setOpenProductPickerRowId(row.rowId);
+                                      if (!product && !row.searchTerm && isPickerOpen) {
+                                        setOpenProductPickerRowId(null);
+                                        return;
+                                      }
+                                      setOpenProductPickerRowId(null);
                                       setDueItems((prev) =>
                                         prev.map((r) =>
                                           r.rowId === row.rowId
-                                            ? { ...r, productId: '', searchTerm: '', unitPrice: '' }
+                                            ? { ...r, productId: '', variantId: '', variantName: '', searchTerm: '', unitPrice: '' }
                                             : r
                                         )
                                       );
                                     }}
                                     className="absolute right-2 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#111111] cursor-pointer"
-                                    title="মুছে ফেলুন"
+                                    title="মুছে ফেলুন / বন্ধ করুন"
                                   >
                                     <X className="w-3.5 h-3.5" />
                                   </button>
@@ -1666,6 +1811,7 @@ ${storeName}`;
                                   ) : (
                                     filteredProds.map((p) => {
                                       const pFabric = isFabricProduct(p) || isFabricUnit(p.Unit);
+                                      const pVars = parseProductVariants(p);
                                       const stkText = pFabric
                                         ? formatFabricQuantity(p.StockQuantity || 0, p.Unit || 'গজ', false)
                                         : `${Number(p.StockQuantity || 0)} ${p.Unit || 'Pcs'}`;
@@ -1674,14 +1820,22 @@ ${storeName}`;
                                           key={p.ProductID}
                                           type="button"
                                           onClick={() => {
+                                            const defaultVar = pVars.length > 0
+                                              ? (pVars.find((v) => Number(v.StockQuantity || 0) > 0) || pVars[0])
+                                              : null;
+                                            const initPrice = defaultVar && defaultVar.SellingPrice !== undefined && Number(defaultVar.SellingPrice) > 0
+                                              ? Number(defaultVar.SellingPrice)
+                                              : (Number(p.SellingPrice) || 0);
                                             setDueItems((prev) =>
                                               prev.map((r) =>
                                                 r.rowId === row.rowId
                                                   ? {
                                                       ...r,
                                                       productId: p.ProductID,
+                                                      variantId: defaultVar ? String(defaultVar.VariantID || defaultVar.variantId || '').trim() : '',
+                                                      variantName: defaultVar ? formatVariantDisplay(defaultVar) : '',
                                                       searchTerm: p.ProductName,
-                                                      unitPrice: String(Number(p.SellingPrice) || 0),
+                                                      unitPrice: String(initPrice),
                                                       goj: pFabric ? '1' : r.goj,
                                                       gira: pFabric ? '0' : r.gira,
                                                       qty: pFabric ? r.qty : '1',
@@ -1697,6 +1851,7 @@ ${storeName}`;
                                             <div className="font-medium text-[#111111] truncate">{p.ProductName}</div>
                                             <div className="text-[10px] text-[#737373] font-mono">
                                               {p.Category || 'General'} · মজুত: {stkText}
+                                              {pVars.length > 0 ? ` · ${pVars.length}টি ভ্যারিয়েন্ট` : ''}
                                             </div>
                                           </div>
                                           <div className="text-right shrink-0 font-mono tabular-nums font-semibold text-[#111111]">
@@ -1727,10 +1882,58 @@ ${storeName}`;
 
                           {product && (
                             <div className="space-y-2 pt-1 border-t border-neutral-200/80">
+                              {hasVariants && (
+                                <div>
+                                  <label className="block text-[10px] font-medium text-[#525252] mb-1">
+                                    ভ্যারিয়েন্ট (রং / সাইজ / ধরন) *
+                                  </label>
+                                  <select
+                                    value={row.variantId}
+                                    onChange={(e) => {
+                                      const vId = e.target.value;
+                                      const matchedV = variants.find((v) => String(v.VariantID || v.variantId || '').trim() === vId);
+                                      const vLabel = matchedV ? formatVariantDisplay(matchedV) : '';
+                                      const vPrice = matchedV && matchedV.SellingPrice !== undefined && Number(matchedV.SellingPrice) > 0
+                                        ? Number(matchedV.SellingPrice)
+                                        : (Number(product.SellingPrice) || 0);
+                                      setDueItems((prev) =>
+                                        prev.map((r) =>
+                                          r.rowId === row.rowId
+                                            ? { ...r, variantId: vId, variantName: vLabel, unitPrice: String(vPrice) }
+                                            : r
+                                        )
+                                      );
+                                    }}
+                                    className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111]"
+                                  >
+                                    <option value="">-- ভ্যারিয়েন্ট বাছাই করুন --</option>
+                                    {variants.map((v) => {
+                                      const vid = String(v.VariantID || v.variantId || '').trim();
+                                      const vLabel = formatVariantDisplay(v);
+                                      const vStk = Number(v.StockQuantity) || 0;
+                                      const vPrice = v.SellingPrice !== undefined && Number(v.SellingPrice) > 0
+                                        ? Number(v.SellingPrice)
+                                        : (Number(product.SellingPrice) || 0);
+                                      const vStkText = isFabric
+                                        ? formatFabricQuantity(vStk, product.Unit || 'গজ', false)
+                                        : `${vStk} ${product.Unit || 'Pcs'}`;
+                                      return (
+                                        <option key={vid} value={vid}>
+                                          {vLabel} — {currencySymbol}{vPrice} (মজুত: {vStkText})
+                                        </option>
+                                      );
+                                    })}
+                                  </select>
+                                </div>
+                              )}
+
                               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#525252]">
                                 <span className="inline-flex items-center gap-1 font-medium text-[#111111]">
                                   {isFabric ? <Scissors className="w-3 h-3" /> : <Package className="w-3 h-3" />}
-                                  <span>{isFabric ? 'গজ ও গিরা পরিমাপ' : `ইউনিট: ${product.Unit || 'Pcs'}`}</span>
+                                  <span>
+                                    {isFabric ? 'গজ ও গিরা পরিমাপ' : `ইউনিট: ${product.Unit || 'Pcs'}`}
+                                    {selectedVariant ? ` · ${formatVariantDisplay(selectedVariant)}` : ''}
+                                  </span>
                                 </span>
                                 <span className={`font-mono tabular-nums ${isStockInsufficient ? 'text-[#B91C1C] font-semibold' : 'text-[#525252]'}`}>
                                   মজুত: {isFabric ? formatFabricQuantity(availableStock, product.Unit || 'গজ') : `${availableStock} ${product.Unit || 'Pcs'}`}
@@ -2161,7 +2364,10 @@ ${storeName}`;
                                       key={`${tx.LedgerID}-stmt-${idx}`}
                                       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-[#F5F5F5] border border-neutral-200/80 text-[10px] font-mono tabular-nums text-[#111111]"
                                     >
-                                      <span className="font-sans font-medium">{it.productName}</span>
+                                      <span className="font-sans font-medium">
+                                        {it.productName}
+                                        {it.variantName ? ` (${it.variantName})` : ''}
+                                      </span>
                                       <span className="text-[#525252]">
                                         {it.isFabric
                                           ? formatFabricQuantity(it.quantity, it.unit || 'গজ', false)

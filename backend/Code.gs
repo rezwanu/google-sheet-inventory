@@ -527,7 +527,8 @@ function ensureCustomerLedgerSheet(spreadsheet) {
     ledgerSheet.appendRow([
       'LedgerID', 'Timestamp', 'CustomerID', 'CustomerName', 'CustomerPhone',
       'OrderID', 'InvoiceNo', 'EntryType', 'Debit', 'Credit', 'Balance',
-      'PaymentMethod', 'TrxID', 'CollectedBy', 'Notes', 'ItemsJSON'
+      'PaymentMethod', 'TrxID', 'CollectedBy', 'Notes', 'ItemsJSON',
+      'TotalBill', 'PaidAmount'
     ]);
   } else {
     const lastCol = ledgerSheet.getLastColumn();
@@ -536,7 +537,8 @@ function ensureCustomerLedgerSheet(spreadsheet) {
       const requiredLedgerCols = [
         'LedgerID', 'Timestamp', 'CustomerID', 'CustomerName', 'CustomerPhone',
         'OrderID', 'InvoiceNo', 'EntryType', 'Debit', 'Credit', 'Balance',
-        'PaymentMethod', 'TrxID', 'CollectedBy', 'Notes', 'ItemsJSON'
+        'PaymentMethod', 'TrxID', 'CollectedBy', 'Notes', 'ItemsJSON',
+        'TotalBill', 'PaidAmount'
       ];
       requiredLedgerCols.forEach(col => {
         if (findCol(headers, col) === -1) {
@@ -4536,6 +4538,9 @@ function handleAddCustomerDue(spreadsheet, payload) {
     stockLogsSheet = spreadsheet.getSheetByName(SHEETS.STOCK_LOGS);
     const products = getSheetRowsAsObjects(SHEETS.PRODUCTS);
 
+    const aggProductQty = {};
+    const aggVariantQty = {};
+
     for (let i = 0; i < rawItems.length; i++) {
       const it = rawItems[i];
       const pid = String(it.productId || it.ProductID || '').trim();
@@ -4543,14 +4548,48 @@ function handleAddCustomerDue(spreadsheet, payload) {
       if (!prod) {
         return { success: false, message: `পণ্য '${it.productName || pid}' ইনভেন্টরি ডাটাবেসে পাওয়া যায়নি।` };
       }
-      const currentStock = Number(prod.StockQuantity) || 0;
+      const resolvedPid = String(prod.ProductID || pid).trim();
       const reqQty = Number(it.quantity) || 0;
       if (reqQty <= 0) {
         return { success: false, message: `'${prod.ProductName}'-এর সঠিক পরিমাণ প্রদান করুন।` };
       }
-      if (currentStock < reqQty) {
-        return { success: false, message: `'${prod.ProductName}'-এর পর্যাপ্ত স্টক নেই! বর্তমান স্টক: ${currentStock}, প্রয়োজন: ${reqQty}` };
+
+      const vId = String(it.variantId || it.VariantID || '').trim();
+      const vName = String(it.variantName || it.VariantName || '').trim();
+
+      aggProductQty[resolvedPid] = (aggProductQty[resolvedPid] || 0) + reqQty;
+      const currentStock = Number(prod.StockQuantity) || 0;
+      if (currentStock < aggProductQty[resolvedPid]) {
+        return { success: false, message: `'${prod.ProductName}'-এর পর্যাপ্ত স্টক নেই! বর্তমান স্টক: ${currentStock}, মোট প্রয়োজন: ${aggProductQty[resolvedPid]}` };
       }
+
+      if (vId) {
+        let parsedVariants = [];
+        try {
+          if (typeof prod.VariantsJSON === 'string' && prod.VariantsJSON.trim()) {
+            parsedVariants = JSON.parse(prod.VariantsJSON);
+          } else if (Array.isArray(prod.Variants)) {
+            parsedVariants = prod.Variants;
+          }
+        } catch (vErr) {
+          parsedVariants = [];
+        }
+        const matchedVar = Array.isArray(parsedVariants)
+          ? parsedVariants.find(v => String(v.VariantID || v.variantId || '').trim() === vId)
+          : null;
+        if (matchedVar) {
+          const vKey = `${resolvedPid}::${vId}`;
+          aggVariantQty[vKey] = (aggVariantQty[vKey] || 0) + reqQty;
+          const vStock = Number(matchedVar.StockQuantity) || 0;
+          if (vStock < aggVariantQty[vKey]) {
+            return {
+              success: false,
+              message: `'${prod.ProductName} (${vName || vId})'-এর পর্যাপ্ত স্টক নেই! বর্তমান স্টক: ${vStock}, মোট প্রয়োজন: ${aggVariantQty[vKey]}`
+            };
+          }
+        }
+      }
+
       const uPrice = it.sellingPrice !== undefined ? Number(it.sellingPrice) : (Number(prod.SellingPrice) || 0);
       const cPrice = Number(prod.CostPrice) || 0;
       validatedStockItems.push({
@@ -4565,8 +4604,8 @@ function handleAddCustomerDue(spreadsheet, payload) {
         sellingPrice: uPrice,
         costPrice: cPrice,
         total: Math.round(reqQty * uPrice * 100) / 100,
-        variantId: it.variantId || '',
-        variantName: it.variantName || '',
+        variantId: vId,
+        variantName: vName,
       });
     }
 
@@ -4663,6 +4702,8 @@ function handleAddCustomerDue(spreadsheet, payload) {
   const sanitizedItems = rawItems.map(it => ({
     productId: String(it.productId || it.ProductID || '').trim(),
     productName: String(it.productName || it.ProductName || 'পণ্য').trim(),
+    variantId: String(it.variantId || it.VariantID || '').trim(),
+    variantName: String(it.variantName || it.VariantName || '').trim(),
     unit: String(it.unit || it.Unit || 'Pcs').trim(),
     isFabric: Boolean(it.isFabric),
     goj: Number(it.goj) || 0,
@@ -4682,11 +4723,19 @@ function handleAddCustomerDue(spreadsheet, payload) {
     if (updatedColIdx === -1) {
       updatedColIdx = prodHeaders.findIndex(h => /update/i.test(String(h || '').trim()));
     }
+    const variantsColIdx = findCol(prodHeaders, 'VariantsJSON', 'Variants');
+
+    const runningProductStock = {};
+    const runningVariantsByRow = {};
 
     validatedStockItems.forEach(vItem => {
-      const prevStock = Number(vItem.productObj.StockQuantity) || 0;
-      const newStock = Math.max(0, Math.round((prevStock - vItem.quantity) * 10000) / 10000);
       const rowIndex = vItem.productObj._rowIndex;
+      const pidKey = String(vItem.productId || '').trim();
+      const prevStock = runningProductStock[pidKey] !== undefined
+        ? runningProductStock[pidKey]
+        : (Number(vItem.productObj.StockQuantity) || 0);
+      const newStock = Math.max(0, Math.round((prevStock - vItem.quantity) * 10000) / 10000);
+      runningProductStock[pidKey] = newStock;
 
       if (stockColIdx !== -1) {
         productsSheet.getRange(rowIndex, stockColIdx + 1).setValue(newStock);
@@ -4695,12 +4744,35 @@ function handleAddCustomerDue(spreadsheet, payload) {
         productsSheet.getRange(rowIndex, updatedColIdx + 1).setValue(now);
       }
 
+      if (variantsColIdx !== -1 && vItem.variantId) {
+        try {
+          if (runningVariantsByRow[rowIndex] === undefined) {
+            const rawVars = productsSheet.getRange(rowIndex, variantsColIdx + 1).getValue();
+            runningVariantsByRow[rowIndex] = rawVars
+              ? (typeof rawVars === 'string' ? JSON.parse(rawVars) : rawVars)
+              : [];
+          }
+          const parsedVars = runningVariantsByRow[rowIndex];
+          if (Array.isArray(parsedVars)) {
+            const vIdx = parsedVars.findIndex(v => String(v.VariantID || v.variantId || '').trim() === String(vItem.variantId).trim());
+            if (vIdx !== -1) {
+              const prevVStock = Number(parsedVars[vIdx].StockQuantity) || 0;
+              parsedVars[vIdx].StockQuantity = Math.max(0, Math.round((prevVStock - vItem.quantity) * 10000) / 10000);
+              productsSheet.getRange(rowIndex, variantsColIdx + 1).setValue(JSON.stringify(parsedVars));
+            }
+          }
+        } catch (vUpdateErr) {
+          Logger.log('Due sale variant stock update soft error: ' + vUpdateErr.toString());
+        }
+      }
+
       if (stockLogsSheet) {
+        const displayName = vItem.variantName ? `${vItem.productName} (${vItem.variantName})` : vItem.productName;
         stockLogsSheet.appendRow([
           generateUniqueId('STKLOG'),
           now,
           vItem.productId,
-          vItem.productName,
+          displayName,
           'STOCK_OUT_SALE',
           prevStock,
           -vItem.quantity,
@@ -4709,14 +4781,16 @@ function handleAddCustomerDue(spreadsheet, payload) {
           'Customer Due Sale',
           collectedBy,
           invoiceNo,
-          `বাকির খাতা বিক্রয়: ${invoiceNo}`
+          `বাকির খাতা বিক্রয়: ${invoiceNo}${vItem.variantName ? ` [${vItem.variantName}]` : ''}`
         ]);
       }
     });
 
     if (salesSheet) {
       const saleId = generateUniqueId('SALE');
-      const itemsSummaryText = validatedStockItems.map(i => `${i.productName} (x${i.quantity} ${i.unit})`).join(', ');
+      const itemsSummaryText = validatedStockItems
+        .map(i => `${i.productName}${i.variantName ? ` (${i.variantName})` : ''} (x${i.quantity} ${i.unit})`)
+        .join(', ');
       const salePaymentLabel = paidAmount > 0 ? (amount > 0 ? 'Split' : paymentMethod) : 'Due';
       salesSheet.appendRow([
         saleId,
@@ -4772,6 +4846,8 @@ function handleAddCustomerDue(spreadsheet, payload) {
   setLedgerCol(['CollectedBy'], collectedBy);
   setLedgerCol(['Notes'], notes || defaultNotes);
   setLedgerCol(['ItemsJSON'], itemsJsonStr);
+  setLedgerCol(['TotalBill'], totalBill);
+  setLedgerCol(['PaidAmount'], paidAmount);
   ledgerSheet.appendRow(ledgerRow);
 
   SpreadsheetApp.flush();

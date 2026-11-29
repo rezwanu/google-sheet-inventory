@@ -159,7 +159,7 @@ export default function CashRegisterModal({
       }
     });
 
-    // ২. কাস্টমার বকেয়া কালেকশন (নগদ ক্যাশে আসা)
+    // ২. কাস্টমার বকেয়া কালেকশন + স্টক-বহির্ভূত নতুন বাকি এন্ট্রির আংশিক নগদ জমা (নগদ ক্যাশে আসা)
     let cashIn = cashTailoring;
     let dueCollectionCount = 0;
     (Array.isArray(customerLedger) ? customerLedger : []).forEach(entry => {
@@ -175,6 +175,17 @@ export default function CashRegisterModal({
         const amt = Number(entry.Credit !== undefined ? entry.Credit : (entry.Amount || entry.Debit || 0)) || 0;
         if (amt > 0) {
           cashIn += amt;
+          dueCollectionCount++;
+        }
+      } else if ((eType === 'openingdue' || eType === 'sale') && eMethod === 'due + cash') {
+        const paidAmt = Number(entry.PaidAmount || entry.paidAmount || 0) || 0;
+        const invRef = String(entry.InvoiceNo || entry.OrderID || '').trim();
+        const alreadyCountedInSales = invRef && (Array.isArray(salesHistory) ? salesHistory : []).some(
+          s => String(s.invoiceNo || s.InvoiceNumber || '').trim() === invRef &&
+               (Number(s.splitPayments?.Cash || s.splitPayments?.cash || 0) > 0 || String(s.paymentMethod || s.PaymentMethod || '').toLowerCase() === 'cash')
+        );
+        if (paidAmt > 0 && !alreadyCountedInSales) {
+          cashIn += paidAmt;
           dueCollectionCount++;
         }
       }

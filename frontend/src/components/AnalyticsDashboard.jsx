@@ -82,11 +82,59 @@ export default function AnalyticsDashboard({
 
   // সমন্বিত তরল মূলধন (Unified Liquid Assets)
   const liquidAssets = useMemo(() => {
-    const cashInHand = activeRegister ? (Number(activeRegister.OpeningBalance || 0) + (Number(activeRegister.CashSales || 0) || 0)) : 0;
+    let cashInHand = 0;
+    if (activeRegister) {
+      const opening = Number(activeRegister.OpeningBalance || 0);
+      const sessionStart = new Date(activeRegister.OpeningDate || activeRegister.Timestamp || 0).getTime();
+
+      let sessionCashSales = 0;
+      (Array.isArray(salesHistory) ? salesHistory : []).forEach((s) => {
+        const t = new Date(s.Timestamp || s.timestamp || s.Date || s.CreatedAt || 0).getTime();
+        if (isNaN(t) || t < sessionStart) return;
+        const split = s.splitPayments || s.SplitPayments;
+        const method = String(s.paymentMethod || s.PaymentMethod || '').toLowerCase();
+        if (split && (split.Cash !== undefined || split.cash !== undefined)) {
+          sessionCashSales += Number(split.Cash !== undefined ? split.Cash : split.cash) || 0;
+        } else if (method === 'cash') {
+          sessionCashSales += Number(s.paidAmount !== undefined ? s.paidAmount : (s.grandTotal ?? s.TotalAmount ?? 0)) || 0;
+        }
+      });
+
+      let sessionDueCashIn = 0;
+      (Array.isArray(customerLedger) ? customerLedger : []).forEach((entry) => {
+        const t = new Date(entry.Timestamp || entry.timestamp || entry.Date || entry.CreatedAt || 0).getTime();
+        if (isNaN(t) || t < sessionStart) return;
+        const eType = String(entry.EntryType || '').toLowerCase();
+        const eMethod = String(entry.PaymentMethod || '').toLowerCase();
+        if ((eType === 'payment' || eType === 'collection') && eMethod === 'cash') {
+          sessionDueCashIn += Number(entry.Credit || entry.Amount || 0) || 0;
+        } else if ((eType === 'openingdue' || eType === 'sale') && eMethod === 'due + cash') {
+          const invRef = String(entry.InvoiceNo || entry.OrderID || '').trim();
+          const alreadyInSales = invRef && (Array.isArray(salesHistory) ? salesHistory : []).some(
+            (s) => String(s.invoiceNo || s.InvoiceNumber || '').trim() === invRef &&
+                   (Number(s.splitPayments?.Cash || s.splitPayments?.cash || 0) > 0 || String(s.paymentMethod || '').toLowerCase() === 'cash')
+          );
+          if (!alreadyInSales) {
+            sessionDueCashIn += Number(entry.PaidAmount || 0) || 0;
+          }
+        }
+      });
+
+      let sessionCashExp = 0;
+      (Array.isArray(expenses) ? expenses : []).forEach((exp) => {
+        const t = new Date(exp.Timestamp || exp.Date || 0).getTime();
+        if (!isNaN(t) && t >= sessionStart && String(exp.PaymentMethod || '').toLowerCase() === 'cash') {
+          sessionCashExp += Number(exp.Amount || 0) || 0;
+        }
+      });
+
+      const effectiveCashSales = Math.max(sessionCashSales, Number(activeRegister.CashSales || 0));
+      cashInHand = Math.max(0, opening + effectiveCashSales + sessionDueCashIn - sessionCashExp);
+    }
     const totalBank = (Array.isArray(bankAccounts) ? bankAccounts : []).reduce((sum, b) => sum + (Number(b.CurrentBalance) || 0), 0);
     const totalLiquid = cashInHand + totalBank;
     return { cashInHand, totalBank, totalLiquid };
-  }, [activeRegister, bankAccounts]);
+  }, [activeRegister, bankAccounts, salesHistory, customerLedger, expenses]);
 
   // RBAC রোল ও পারমিশন চেক (Tier 7)
   const isAdmin = activeUser?.Role === 'Admin' || activeUser?.Role === 'SuperAdmin';
@@ -322,7 +370,14 @@ export default function AnalyticsDashboard({
 
     return customerLedger.filter((entry) => {
       const credit = Number(entry.Credit || entry.credit || entry.Amount || 0);
-      if (credit <= 0 && entry.EntryType !== 'Payment') return false;
+      const isDirectPayment = credit > 0 || entry.EntryType === 'Payment';
+      const paidAmt = Number(entry.PaidAmount || entry.paidAmount || 0);
+      const invRef = String(entry.InvoiceNo || entry.OrderID || '').trim();
+      const inSales = invRef && (Array.isArray(salesHistory) ? salesHistory : []).some(
+        (s) => String(s.invoiceNo || s.InvoiceNumber || '').trim() === invRef
+      );
+      const isNonSalePartialDue = !isDirectPayment && paidAmt > 0 && !inSales && (entry.EntryType === 'OpeningDue' || entry.EntryType === 'Sale');
+      if (!isDirectPayment && !isNonSalePartialDue) return false;
 
       const timeVal = entry.Timestamp || entry.Date || entry.CreatedAt;
       if (!timeVal) return true;
@@ -583,8 +638,13 @@ export default function AnalyticsDashboard({
     // ১. খাতা-কলমে হিসাবকৃত মোট লাভ (Booked Profit / Accrual Gross Profit)
     const bookedProfit = netSales - totalCOGS;
 
-    // ২. বাকির খাতা থেকে এই সময়কালে আদায়কৃত মোট ক্যাশ
-    const periodCollectedDues = (dateFilteredLedgerPayments || []).reduce((sum, e) => sum + (Number(e.Credit || e.credit || e.Amount || 0)), 0);
+    // ২. বাকির খাতা থেকে এই সময়কালে আদায়কৃত মোট ক্যাশ (Payment + স্টক-বহির্ভূত আংশিক নগদ জমা)
+    const periodCollectedDues = (dateFilteredLedgerPayments || []).reduce((sum, e) => {
+      const val = e.EntryType === 'Payment'
+        ? Number(e.Credit || e.credit || e.Amount || 0)
+        : Number(e.PaidAmount || e.paidAmount || e.Credit || 0);
+      return sum + (isNaN(val) ? 0 : val);
+    }, 0);
 
     // ৩. এই সময়কালে মোট নগদ ক্যাশ সংগ্রহ (বিক্রয়কালে নগদ + বাকির খাতার আদায়)
     const totalCashInflow = totalSalesPaidCash + periodCollectedDues;

@@ -2469,6 +2469,8 @@ export function recordCustomerDueLocally(dueData) {
   const sanitizedItems = rawItems.map((it) => ({
     productId: String(it.productId || it.ProductID || '').trim(),
     productName: String(it.productName || it.ProductName || 'পণ্য').trim(),
+    variantId: String(it.variantId || it.VariantID || '').trim(),
+    variantName: String(it.variantName || it.VariantName || '').trim(),
     unit: String(it.unit || it.Unit || 'Pcs').trim(),
     isFabric: Boolean(it.isFabric),
     goj: Number(it.goj) || 0,
