@@ -2144,7 +2144,72 @@ export default function App() {
     return updated;
   };
 
-  const handleCollectTailoringDue = (orderId, amount, method = 'Cash') => {
+  // ডিজিটাল পেমেন্ট বা বকেয়া আদায় নির্বাচিত/ম্যাচিং ব্যাংক অ্যাকাউন্টে জমা ও গুগল শিট সিঙ্ক করার শেয়ার্ড হেল্পার
+  const creditBankAccountForPayment = ({
+    paymentMethod = 'Cash',
+    amount = 0,
+    bankAccountId = '',
+    referenceNo = '',
+    source = '',
+    notes = '',
+    performedBy = 'Admin',
+    sourceType = 'due_collection',
+  }) => {
+    const amt = Number(amount || 0);
+    const pMethod = String(paymentMethod || 'Cash').trim().toLowerCase();
+    if (amt <= 0 || pMethod === 'cash' || pMethod === 'due') return null;
+
+    const currentAccounts = getLocalBankAccounts();
+    if (!Array.isArray(currentAccounts) || currentAccounts.length === 0) return null;
+    const activeList = currentAccounts.filter((a) => a && a.Status !== 'Inactive');
+    const candidateList = activeList.length > 0 ? activeList : currentAccounts;
+
+    let matchedAcc = null;
+    if (bankAccountId) {
+      matchedAcc = currentAccounts.find(
+        (a) => String(a.AccountID || '').trim() === String(bankAccountId).trim()
+      ) || null;
+    }
+    if (!matchedAcc) {
+      const isMfs = pMethod.includes('bkash') || pMethod.includes('nagad') || pMethod.includes('rocket');
+      matchedAcc =
+        candidateList.find((a) =>
+          isMfs
+            ? (a.AccountType === 'MFS Merchant' || String(a.BankName || '').toLowerCase().includes(pMethod))
+            : (a.AccountType === 'Current' || a.AccountType === 'Savings')
+        ) || candidateList[0];
+    }
+    if (!matchedAcc) return null;
+
+    const txRes = recordBankTransactionLocally({
+      accountId: matchedAcc.AccountID,
+      type: 'DEPOSIT',
+      amount: amt,
+      referenceNo,
+      source,
+      notes,
+      date: new Date().toISOString().slice(0, 10),
+      performedBy,
+      sourceType,
+    });
+    setBankAccounts(getLocalBankAccounts());
+    setBankTransactions(getLocalBankTransactions());
+
+    if (settings.apiUrl && txRes?.transaction) {
+      postSaveBankTransaction(settings.apiUrl, txRes.transaction)
+        .then((apiRes) => {
+          if (!apiRes || (!apiRes.success && apiRes.offline)) {
+            addToOfflineQueue({ _queueType: 'SAVE_BANK_TX', payload: txRes.transaction });
+          }
+        })
+        .catch(() => {
+          addToOfflineQueue({ _queueType: 'SAVE_BANK_TX', payload: txRes.transaction });
+        });
+    }
+    return txRes;
+  };
+
+  const handleCollectTailoringDue = (orderId, amount, method = 'Cash', bankAccountId = '') => {
     const orders = getLocalTailoringOrders();
     const target = orders.find((o) => o.OrderID === orderId);
     if (!target) return;
@@ -2157,6 +2222,22 @@ export default function App() {
     });
 
     setTailoringOrders(getLocalTailoringOrders());
+
+    try {
+      creditBankAccountForPayment({
+        paymentMethod: method,
+        amount,
+        bankAccountId,
+        referenceNo: target.TokenNo || orderId,
+        source: `টেইলারিং বকেয়া আদায় (${method})`,
+        notes: `গ্রাহক: ${target.CustomerName || 'Customer'} | অর্ডার: #${target.TokenNo || orderId}`,
+        performedBy: activeUser?.FullName || 'Admin',
+        sourceType: 'due_collection',
+      });
+    } catch (bankErr) {
+      console.warn('Tailoring due auto bank deposit warning:', bankErr);
+    }
+
     showToast(`অর্ডার #${target.TokenNo} এর বকেয়া ৳${amount} সফলভাবে আদায় হয়েছে!`, 'success');
 
     if (updated && settings.apiUrl) {
@@ -3365,34 +3446,18 @@ export default function App() {
       if (paymentData.orderId) setOrders(getLocalOrders());
       if (paymentData.invoiceNo || paymentData.orderId) setSalesHistory(getLocalSalesHistory());
 
-      // ডিজিটাল মাধ্যম (bKash / Nagad / Bank) হলে অটোমেটিক ব্যাংক/MFS অ্যাকাউন্টে DEPOSIT
+      // ডিজিটাল মাধ্যম (bKash / Nagad / Bank) হলে নির্বাচিত/ম্যাচিং ব্যাংক/MFS অ্যাকাউন্টে DEPOSIT ও গুগল শিট সিঙ্ক
       try {
-        const pMethod = String(paymentData.paymentMethod || 'Cash').toLowerCase();
-        const amt = Number(paymentData.amount || 0);
-        if (amt > 0 && pMethod !== 'cash' && Array.isArray(bankAccounts) && bankAccounts.length > 0) {
-          const isMfs = pMethod.includes('bkash') || pMethod.includes('nagad') || pMethod.includes('rocket');
-          const matchedAcc =
-            bankAccounts.find((a) =>
-              isMfs
-                ? (a.AccountType === 'MFS Merchant' || String(a.BankName || '').toLowerCase().includes(pMethod))
-                : (a.AccountType === 'Current' || a.AccountType === 'Savings')
-            ) || bankAccounts[0];
-          if (matchedAcc) {
-            recordBankTransactionLocally({
-              accountId: matchedAcc.AccountID,
-              type: 'DEPOSIT',
-              amount: amt,
-              referenceNo: result.data?.LedgerID || paymentData.trxId || '',
-              source: `বকেয়া আদায় (${paymentData.paymentMethod || 'Digital'})`,
-              notes: `গ্রাহক: ${paymentData.customerName || 'Customer'}${paymentData.orderId ? ` | বিল: ${paymentData.orderId}` : ''}`,
-              date: new Date().toISOString().slice(0, 10),
-              performedBy: collectorName,
-              sourceType: 'due_collection',
-            });
-            setBankAccounts(getLocalBankAccounts());
-            setBankTransactions(getLocalBankTransactions());
-          }
-        }
+        creditBankAccountForPayment({
+          paymentMethod: paymentData.paymentMethod || 'Cash',
+          amount: paymentData.amount || 0,
+          bankAccountId: paymentData.bankAccountId || '',
+          referenceNo: result.data?.LedgerID || paymentData.trxId || '',
+          source: `বকেয়া আদায় (${paymentData.paymentMethod || 'Digital'})`,
+          notes: `গ্রাহক: ${paymentData.customerName || 'Customer'}${paymentData.orderId ? ` | বিল: ${paymentData.orderId}` : ''}`,
+          performedBy: collectorName,
+          sourceType: 'due_collection',
+        });
       } catch (bankErr) {
         console.warn('Customer payment auto bank deposit warning:', bankErr);
       }
@@ -3594,33 +3659,18 @@ export default function App() {
         setSalesHistory((prev) => [completedSaleRecord, ...(Array.isArray(prev) ? prev : [])]);
       }
 
-      // ৩. আংশিক নগদ জমা ডিজিটাল মাধ্যমে হলে অটোমেটিক ব্যাংক/MFS অ্যাকাউন্টে DEPOSIT
+      // ৩. আংশিক নগদ জমা ডিজিটাল মাধ্যমে হলে নির্বাচিত/ম্যাচিং ব্যাংক/MFS অ্যাকাউন্টে DEPOSIT ও গুগল শিট সিঙ্ক
       try {
-        const pMethod = String(dueData.paymentMethod || 'Cash').toLowerCase();
-        if (paidAmt > 0 && pMethod !== 'cash' && pMethod !== 'due' && Array.isArray(bankAccounts) && bankAccounts.length > 0) {
-          const isMfs = pMethod.includes('bkash') || pMethod.includes('nagad') || pMethod.includes('rocket');
-          const matchedAcc =
-            bankAccounts.find((a) =>
-              isMfs
-                ? (a.AccountType === 'MFS Merchant' || String(a.BankName || '').toLowerCase().includes(pMethod))
-                : (a.AccountType === 'Current' || a.AccountType === 'Savings')
-            ) || bankAccounts[0];
-          if (matchedAcc) {
-            recordBankTransactionLocally({
-              accountId: matchedAcc.AccountID,
-              type: 'DEPOSIT',
-              amount: paidAmt,
-              referenceNo: resolvedInvoiceNo || result.data?.LedgerID || dueData.trxId || '',
-              source: `বাকির খাতায় আংশিক জমা (${dueData.paymentMethod || 'Digital'})`,
-              notes: `গ্রাহক: ${result.data.CustomerName}${resolvedInvoiceNo ? ` | মেমো: ${resolvedInvoiceNo}` : ''}`,
-              date: new Date().toISOString().slice(0, 10),
-              performedBy: actorName,
-              sourceType: 'due_collection',
-            });
-            setBankAccounts(getLocalBankAccounts());
-            setBankTransactions(getLocalBankTransactions());
-          }
-        }
+        creditBankAccountForPayment({
+          paymentMethod: dueData.paymentMethod || 'Cash',
+          amount: paidAmt,
+          bankAccountId: dueData.bankAccountId || '',
+          referenceNo: resolvedInvoiceNo || result.data?.LedgerID || dueData.trxId || '',
+          source: `বাকির খাতায় আংশিক জমা (${dueData.paymentMethod || 'Digital'})`,
+          notes: `গ্রাহক: ${result.data.CustomerName}${resolvedInvoiceNo ? ` | মেমো: ${resolvedInvoiceNo}` : ''}`,
+          performedBy: actorName,
+          sourceType: 'due_collection',
+        });
       } catch (bankErr) {
         console.warn('Due entry partial payment auto bank deposit warning:', bankErr);
       }
@@ -4698,6 +4748,7 @@ export default function App() {
     try {
       const updated = updateBankAccountLocally(accountId, updateData);
       setBankAccounts(getLocalBankAccounts());
+      setBankTransactions(getLocalBankTransactions());
       setAuditLogs(getLocalAuditLogs());
       if (settings.apiUrl && updated) {
         postUpdateBankAccount(settings.apiUrl, accountId, updateData).then(apiRes => {
@@ -6894,6 +6945,7 @@ export default function App() {
               products={products}
               orders={orders}
               salesHistory={salesHistory}
+              bankAccounts={bankAccounts}
               settings={settings}
               activeUser={activeUser}
               onRecordPayment={handleRecordCustomerPayment}
@@ -7275,6 +7327,7 @@ export default function App() {
               tailorMasters={tailorMasters}
               products={products}
               customers={customers}
+              bankAccounts={bankAccounts}
               currencySymbol={settings.CurrencySymbol || '৳'}
               activeUser={activeUser}
               storeSettings={settings}
@@ -7565,6 +7618,7 @@ export default function App() {
             products={products}
             orders={orders}
             salesHistory={salesHistory}
+            bankAccounts={bankAccounts}
             settings={settings}
             activeUser={activeUser}
             onRecordPayment={handleRecordCustomerPayment}
@@ -7929,6 +7983,7 @@ export default function App() {
             tailorMasters={tailorMasters}
             products={products}
             customers={customers}
+            bankAccounts={bankAccounts}
             currencySymbol={settings.CurrencySymbol || '৳'}
             activeUser={activeUser}
             storeSettings={settings}

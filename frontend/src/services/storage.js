@@ -3814,18 +3814,71 @@ export function updateBankAccountLocally(accountId, updateData) {
   const idx = accounts.findIndex(a => a.AccountID === accountId);
   if (idx === -1) return null;
 
+  const existing = accounts[idx];
+  const nowStr = new Date().toISOString();
+  const hasOpeningUpdate = updateData.OpeningBalance !== undefined || updateData.openingBalance !== undefined;
+  const oldOpening = Math.max(0, Number(existing.OpeningBalance) || 0);
+  const newOpening = hasOpeningUpdate
+    ? Math.max(0, Number(updateData.OpeningBalance !== undefined ? updateData.OpeningBalance : updateData.openingBalance) || 0)
+    : oldOpening;
+  const openingDiff = newOpening - oldOpening;
+  const currentBefore = Number(existing.CurrentBalance) || 0;
+  const nextCurrent = updateData.CurrentBalance !== undefined
+    ? Number(updateData.CurrentBalance)
+    : Math.max(0, currentBefore + (hasOpeningUpdate ? openingDiff : 0));
+
   accounts[idx] = {
-    ...accounts[idx],
+    ...existing,
     ...updateData,
     AccountID: accountId,
     Branch: updateData.Branch !== undefined
       ? updateData.Branch
-      : (updateData.BranchName !== undefined ? updateData.BranchName : accounts[idx].Branch),
-    CurrentBalance: updateData.CurrentBalance !== undefined ? Number(updateData.CurrentBalance) : accounts[idx].CurrentBalance,
-    UpdatedAt: new Date().toISOString()
+      : (updateData.BranchName !== undefined ? updateData.BranchName : existing.Branch),
+    OpeningBalance: newOpening,
+    CurrentBalance: nextCurrent,
+    UpdatedAt: nowStr
   };
 
   saveLocalBankAccounts(accounts);
+
+  if (hasOpeningUpdate && openingDiff !== 0) {
+    const transactions = getLocalBankTransactions();
+    const opIdx = transactions.findIndex(
+      t => String(t.AccountID || '').trim() === String(accountId).trim() && String(t.ReferenceNo || '').trim() === 'OPENING-BAL'
+    );
+    if (newOpening > 0) {
+      if (opIdx !== -1) {
+        transactions[opIdx] = {
+          ...transactions[opIdx],
+          BankName: accounts[idx].BankName,
+          AccountNumber: accounts[idx].AccountNumber,
+          Amount: newOpening,
+          BalanceAfter: newOpening
+        };
+      } else {
+        transactions.unshift({
+          TransactionID: `BTX-${Date.now().toString().slice(-6)}`,
+          Date: existing.CreatedAt || nowStr,
+          AccountID: accountId,
+          BankName: accounts[idx].BankName,
+          AccountNumber: accounts[idx].AccountNumber,
+          Type: 'DEPOSIT',
+          Amount: newOpening,
+          BalanceAfter: newOpening,
+          ReferenceNo: 'OPENING-BAL',
+          Source: 'Opening Balance',
+          PerformedBy: 'Admin',
+          Notes: 'প্রারম্ভিক জমা ব্যালেন্স',
+          CreatedAt: existing.CreatedAt || nowStr
+        });
+      }
+      saveLocalBankTransactions(transactions);
+    } else if (opIdx !== -1) {
+      transactions.splice(opIdx, 1);
+      saveLocalBankTransactions(transactions);
+    }
+  }
+
   logAuditEventLocally({
     actionType: 'UPDATE_BANK_ACCOUNT',
     module: 'BankManagement',

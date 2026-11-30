@@ -8986,12 +8986,27 @@ function handleAddBankAccount(spreadsheet, payload) {
 
 function handleUpdateBankAccount(spreadsheet, payload) {
   const bankSheet = ensureBankAccountsSheet(spreadsheet);
+  const txnSheet = ensureBankTransactionsSheet(spreadsheet);
   const accountId = String(payload.AccountID || payload.accountId || '').trim();
   if (!accountId) return { success: false, message: 'AccountID আবশ্যক।' };
 
   const accounts = getSheetRowsAsObjects(SHEETS.BANK_ACCOUNTS);
   const existing = accounts.find(a => String(a.AccountID || '').trim() === accountId);
   if (!existing) return { success: false, message: 'ব্যাংক অ্যাকাউন্ট পাওয়া যায়নি।' };
+
+  const nowStr = new Date().toISOString();
+  const hasNewOpening = payload.OpeningBalance !== undefined || payload.openingBalance !== undefined;
+  const oldOpening = Math.max(0, Number(existing.OpeningBalance) || 0);
+  const newOpening = hasNewOpening
+    ? Math.max(0, Number(payload.OpeningBalance !== undefined ? payload.OpeningBalance : payload.openingBalance) || 0)
+    : oldOpening;
+  const openingDiff = newOpening - oldOpening;
+  const currentBefore = Number(existing.CurrentBalance) || 0;
+  const nextCurrent = payload.CurrentBalance !== undefined
+    ? Number(payload.CurrentBalance)
+    : (payload.currentBalance !== undefined
+        ? Number(payload.currentBalance)
+        : Math.max(0, currentBefore + (hasNewOpening ? openingDiff : 0)));
 
   const updated = {
     AccountID: accountId,
@@ -9000,14 +9015,44 @@ function handleUpdateBankAccount(spreadsheet, payload) {
     AccountNumber: payload.AccountNumber !== undefined ? payload.AccountNumber : (payload.accountNumber !== undefined ? payload.accountNumber : existing.AccountNumber),
     BranchName: payload.BranchName !== undefined ? payload.BranchName : (payload.Branch !== undefined ? payload.Branch : (payload.branch !== undefined ? payload.branch : existing.BranchName)),
     AccountType: payload.AccountType !== undefined ? payload.AccountType : (payload.accountType !== undefined ? payload.accountType : existing.AccountType),
-    OpeningBalance: Number(existing.OpeningBalance) || 0,
-    CurrentBalance: payload.CurrentBalance !== undefined ? Number(payload.CurrentBalance) : (payload.currentBalance !== undefined ? Number(payload.currentBalance) : Number(existing.CurrentBalance) || 0),
+    OpeningBalance: newOpening,
+    CurrentBalance: nextCurrent,
     Status: payload.Status !== undefined ? payload.Status : (payload.status !== undefined ? payload.status : existing.Status),
-    CreatedAt: existing.CreatedAt || new Date().toISOString(),
-    UpdatedAt: new Date().toISOString()
+    CreatedAt: existing.CreatedAt || nowStr,
+    UpdatedAt: nowStr
   };
 
   upsertSheetRowById(bankSheet, ['AccountID', 'ID'], accountId, updated);
+
+  if (hasNewOpening && openingDiff !== 0) {
+    const existingTxs = getSheetRowsAsObjects(SHEETS.BANK_TRANSACTIONS);
+    const openingTx = existingTxs.find(
+      t => String(t.AccountID || '').trim() === accountId && String(t.ReferenceNo || '').trim() === 'OPENING-BAL'
+    );
+    if (newOpening > 0) {
+      const txId = openingTx ? String(openingTx.TransactionID).trim() : generateUniqueId('BTX');
+      upsertSheetRowById(txnSheet, ['TransactionID', 'ID'], txId, {
+        TransactionID: txId,
+        Date: (openingTx && openingTx.Date) || existing.CreatedAt || nowStr,
+        AccountID: accountId,
+        BankName: updated.BankName,
+        AccountNumber: updated.AccountNumber,
+        Type: 'DEPOSIT',
+        Amount: newOpening,
+        ReferenceNo: 'OPENING-BAL',
+        Source: 'Opening Balance',
+        SourceType: 'opening',
+        Notes: 'প্রারম্ভিক জমা ব্যালেন্স',
+        BalanceAfter: newOpening,
+        PerformedBy: String(payload.PerformedBy || payload.performedBy || (openingTx && openingTx.PerformedBy) || 'Admin'),
+        Timestamp: nowStr,
+        CreatedAt: (openingTx && openingTx.CreatedAt) || existing.CreatedAt || nowStr
+      });
+    } else if (openingTx) {
+      deleteSheetRowById(txnSheet, ['TransactionID', 'ID'], openingTx.TransactionID);
+    }
+  }
+
   SpreadsheetApp.flush();
   return { success: true, message: 'ব্যাংক অ্যাকাউন্ট আপডেট হয়েছে!', data: updated };
 }

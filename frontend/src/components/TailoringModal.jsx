@@ -168,6 +168,7 @@ export default function TailoringModal({
   tailorMasters = [],
   products = [],
   customers = [],
+  bankAccounts = [],
   currencySymbol = '৳',
   activeUser = null,
   storeSettings = {},
@@ -219,6 +220,33 @@ export default function TailoringModal({
   const [dueCollectOrder, setDueCollectOrder] = useState(null);
   const [collectAmount, setCollectAmount] = useState(0);
   const [collectMethod, setCollectMethod] = useState('Cash');
+  const [collectBankAccountId, setCollectBankAccountId] = useState('');
+
+  const activeBankAccounts = useMemo(() => {
+    const raw = Array.isArray(bankAccounts) ? bankAccounts : [];
+    const active = raw.filter((a) => a && a.Status !== 'Inactive');
+    return active.length > 0 ? active : raw;
+  }, [bankAccounts]);
+
+  const pickDefaultBankAccountId = (method, list) => {
+    if (!Array.isArray(list) || list.length === 0) return '';
+    const m = String(method || '').toLowerCase();
+    const isMfs = m.includes('bkash') || m.includes('nagad') || m.includes('rocket');
+    const matched = list.find((a) =>
+      isMfs
+        ? (a.AccountType === 'MFS Merchant' || String(a.BankName || '').toLowerCase().includes(m))
+        : (a.AccountType === 'Current' || a.AccountType === 'Savings')
+    ) || list[0];
+    return matched?.AccountID || '';
+  };
+
+  useEffect(() => {
+    if (collectMethod === 'Cash') return;
+    const stillValid = activeBankAccounts.some((a) => a.AccountID === collectBankAccountId);
+    if (!collectBankAccountId || !stillValid) {
+      setCollectBankAccountId(pickDefaultBankAccountId(collectMethod, activeBankAccounts));
+    }
+  }, [collectMethod, activeBankAccounts, collectBankAccountId]);
 
   // পোশাক প্রিসেট পরিবর্তন হলে মাপ ও চার্জ অটো-আপডেট করা
   useEffect(() => {
@@ -380,7 +408,12 @@ export default function TailoringModal({
     }
 
     if (onCollectDue) {
-      onCollectDue(dueCollectOrder.OrderID, amt, collectMethod);
+      onCollectDue(
+        dueCollectOrder.OrderID,
+        amt,
+        collectMethod,
+        collectMethod !== 'Cash' ? collectBankAccountId : ''
+      );
       playCashChime();
     }
     setDueCollectOrder(null);
@@ -1609,15 +1642,41 @@ ${order.DesignDetails ? `📌 *ডিজাইন:* ${order.DesignDetails}\n` : 
                   <label className="block text-[#111111] font-semibold mb-1">পেমেন্ট মেথড</label>
                   <select
                     value={collectMethod}
-                    onChange={(e) => setCollectMethod(e.target.value)}
+                    onChange={(e) => {
+                      const pm = e.target.value;
+                      setCollectMethod(pm);
+                      if (pm !== 'Cash') {
+                        setCollectBankAccountId(pickDefaultBankAccountId(pm, activeBankAccounts));
+                      }
+                    }}
                     className="min-h-[44px] sm:min-h-[36px] w-full px-3 py-2 bg-[#FAFAFA] border border-neutral-200/80 rounded-md font-semibold text-[#111111]"
                   >
                     <option value="Cash">ক্যাশ (Cash)</option>
                     <option value="bKash">বিকাশ (bKash)</option>
                     <option value="Nagad">নগদ (Nagad)</option>
                     <option value="Card">কার্ড (Card)</option>
+                    <option value="Bank">ব্যাংক (Bank)</option>
                   </select>
                 </div>
+
+                {collectMethod !== 'Cash' && activeBankAccounts.length > 0 && (
+                  <div>
+                    <label className="block text-[#111111] font-semibold mb-1">কোন ব্যাংক / MFS অ্যাকাউন্টে জমা হবে? *</label>
+                    <select
+                      value={collectBankAccountId}
+                      onChange={(e) => setCollectBankAccountId(e.target.value)}
+                      className="min-h-[44px] sm:min-h-[36px] w-full px-3 py-2 bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111]"
+                      required
+                    >
+                      {activeBankAccounts.map((acc) => (
+                        <option key={acc.AccountID} value={acc.AccountID}>
+                          {acc.BankName} {acc.AccountNumber ? `(${acc.AccountNumber})` : ''} — {currencySymbol}
+                          {Math.round(Number(acc.CurrentBalance || 0)).toLocaleString('bn-BD')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="flex items-center space-x-2 pt-2">
                   <button

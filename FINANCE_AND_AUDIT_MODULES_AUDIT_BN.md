@@ -1,6 +1,6 @@
 # ৫. হিসাব, অডিট ও ব্যাক-অফিস: পূর্ণাঙ্গ অডিট ও বাস্তবায়ন রিপোর্ট
 
-> **সংস্করণ:** ৫.০ (ব্যাংক হিসাব ও ডিপোজিট Edit/Delete, গুগল শিট সিঙ্ক ও ব্যাক-অফিস অডিট সম্পূর্ণ বাস্তবায়িত)  
+> **সংস্করণ:** ৫.১ (বকেয়া আদায়ে ব্যাংক নির্বাচন ও Opening Balance পরবর্তী এডিট সম্পূর্ণ বাস্তবায়িত)  
 > **তারিখ:** ৩০ নভেম্বর, ২০২৬  
 > **প্রজেক্ট:** হোয়াইট-লেবেল ইআরপি / পিওএস (White-Label POS & Inventory)  
 > **অবস্থা:** ✅ **সকল ফিচার সফলভাবে ডেভেলপমেন্ট সম্পন্ন ও প্রোডাকশন বিল্ড পরীক্ষিত (Vite v6.4.4 - Passed)**  
@@ -23,7 +23,7 @@
 | **১** | **দৈনিক ক্যাশ ড্রয়ার (EOD)** | `frontend/src/components/CashRegisterModal.jsx` | `pos_active_register`,<br>`pos_cash_registers` | `CashRegister` (`SHEETS.CASH_REGISTER`) | ✅ **সিঙ্ক সম্পন্ন:** দোকান থেকে ব্যাংকে ক্যাশ জমা (Cash Out) এবং ব্যাংক থেকে ক্যাশ উত্তোলন (Cash In) ড্রয়ার সেশনের সাথে অটোমেটিক সমন্বয়। |
 | **২** | **কাটা কাপড় ক্যালকুলেটর** | `frontend/src/components/QuickCalculatorModal.jsx` | ইন-মেমোরি স্টেট + `pos_fabric_calculator_items` | প্রযোজ্য নয় | ✅ **কার্ট লিংক সম্পন্ন:** ক্যালকুলেটর থেকে একক বা মাল্টিপল কাটা কাপড়ের মাপ ও দর সরাসরি ১-ক্লিকে পিওএস বিক্রয় কার্টে পুশ করার বাটন যুক্ত। |
 | **৩** | **লাভ-ক্ষতি ও P&L রিপোর্ট** | `frontend/src/components/AnalyticsDashboard.jsx` | `pos_monthly_pnl`,<br>`pos_sales_history`,<br>`pos_expenses` | `MonthlyPnL` (`SHEETS.MONTHLY_PNL`) | ✅ **লিকুইডিটি কার্ড সম্পন্ন:** শীর্ষে রিয়েল-টাইম "মোট তরল মূলধন ও তারল্য স্থিতি" কার্ড (কাউন্টার ক্যাশ + সমস্ত ব্যাংকের ব্যালেন্স) যুক্ত। |
-| **৪** | **ব্যাংক হিসাব ও ডিপোজিট** | `frontend/src/components/BankManagementModal.jsx` | `pos_bank_accounts`,<br>`pos_bank_transactions` | `BankAccounts`,<br>`BankTransactions` | ✅ **ক্লাউড, ড্রয়ার ও CRUD সিঙ্ক সম্পন্ন (v5.0):** গুগল শিট ও লোকাল স্টোরেজে ব্যাংক অ্যাকাউন্ট তৈরি/এডিট/ডিলিট, `Inactive` আর্কাইভ এবং পাসবুক লেনদেন ডিলিট+ব্যালেন্স রিভার্সাল সক্রিয়। |
+| **৪** | **ব্যাংক হিসাব ও ডিপোজিট** | `frontend/src/components/BankManagementModal.jsx` | `pos_bank_accounts`,<br>`pos_bank_transactions` | `BankAccounts`,<br>`BankTransactions` | ✅ **ক্লাউড, ড্রয়ার, CRUD ও Due রাউটিং সম্পন্ন (v5.1):** ব্যাংক অ্যাকাউন্ট তৈরি/এডিট/ডিলিট (`OpeningBalance` সহ), লেনদেন ডিলিট+ব্যালেন্স রিভার্সাল এবং বকেয়া আদায়ে নির্দিষ্ট ব্যাংক নির্বাচন+ক্লাউড সিঙ্ক সক্রিয়। |
 | **৫** | **দোকানের খরচের খাতা** | `frontend/src/components/ExpensesModal.jsx`,<br>`frontend/src/components/PosQuickExpenseModal.jsx` | `pos_expenses`,<br>`pos_recurring_bills`,<br>`pos_expense_budgets` | `Expenses` (`SHEETS.EXPENSES`) | ✅ **সম্পূর্ণ আধুনিকায়িত ও সক্রিয়:** ১-ট্যাপ এক্সপ্রেস বাটন, POS মিনি ক্যাশ-আউট (Alt+E / F5), স্মার্ট টেক্সট পার্সার, স্টাফ খোরাকি ও নিট স্যালারি লেজার, মাসিক ফিক্সড বিল চেকলিস্ট, ক্যামেরা স্ন্যাপ এবং WhatsApp সারাংশ সম্পন্ন। |
 | **৬** | **সিকিউরিটি অডিট ট্রেইল** | `frontend/src/components/AuditLogsModal.jsx` | `pos_audit_logs` | `AuditLogs` (`SHEETS.AUDIT_LOGS`) | ✅ **সক্রিয়:** ব্যাংক ডিপোজিট, উইথড্র, খরচ, ড্রয়ার ক্লোজিং প্রতিটি কাজের স্বয়ংক্রিয় ইউজার অডিট ট্রেইল তৈরি। |
 | **৭** | **ইউজার ও স্টাফ একাউন্ট** | `frontend/src/components/UsersModal.jsx` | `pos_users`,<br>`pos_staff_attendance` | `Users` (`SHEETS.USERS`),<br>`Attendance` (`SHEETS.ATTENDANCE`) | ✅ **ইন্টিগ্রেটেড:** খরচের খাতায় বেতনের সময় স্টাফ নির্বাচন, দৈনিক খোরাকি সমন্বয় ও দৈনিক হাজিরার সাথে সরাসরি সংযোগ। |
@@ -270,3 +270,26 @@ dist/assets/index-CItoouwH.js   3,120.72 kB │ gzip: 663.78 kB
 ### ২. ভেরিফিকেশন ফলাফল (v5.0)
 * **ব্যাকএন্ড সিনট্যাক্স চেক (`backend/Code.gs`):** `Code.gs syntax OK` (Exit code `0`)।
 * **ফ্রন্টএন্ড প্রোডাকশন বিল্ড (`npm.cmd run build`):** `✓ 2136 modules transformed`, `✓ built in 8.15s` (কোনো ত্রুটি ছাড়াই সফল)।
+
+---
+
+## 🚀 সংস্করণ ৫.১ (Version 5.1 — ৩০ নভেম্বর, ২০২৬) — বকেয়া আদায়ে ব্যাংক নির্বাচন ও Opening Balance পরবর্তী এডিট বাস্তবায়ন
+
+> **অবস্থা:** ✅ **বাস্তবায়িত ও প্রোডাকশন বিল্ড পরীক্ষিত (Zero Errors)**  
+> **উদ্দেশ্য:** একাধিক ব্যাংক/MFS অ্যাকাউন্ট থাকলে বকেয়া আদায়ের টাকা নির্দিষ্ট অ্যাকাউন্টে রাউট করে গুগল শিটে সিঙ্ক করা এবং ব্যাংক অ্যাকাউন্ট তৈরির পরও প্রারম্ভিক ব্যালেন্স (`OpeningBalance`) নিরাপদে এডিট/সেট করার সুবিধা দেওয়া।
+
+### ১. বাস্তবায়িত উন্নয়নসমূহ
+
+1. **বকেয়া আদায় ফর্মে নির্দিষ্ট ব্যাংক নির্বাচন (`CustomerLedgerModal.jsx` & `TailoringModal.jsx`):**
+   * `CustomerLedgerModal.jsx`-এ বকেয়া পরিশোধ (`Collect Payment`) এবং ম্যানুয়াল বাকি এন্ট্রির আংশিক নগদ জমা—উভয় ফর্মে `Cash` ছাড়া অন্য মাধ্যম (`bKash`, `Nagad`, `Bank`) বেছে নিলে **"কোন ব্যাংক / MFS অ্যাকাউন্টে জমা হবে?" (`bankAccountId`)** ড্রপডাউন প্রদর্শিত হয়।
+   * `TailoringModal.jsx`-এর বকেয়া আদায় মডালেও `Cash` ছাড়া অন্য পেমেন্ট মেথডের ক্ষেত্রে ব্যাংক/MFS অ্যাকাউন্ট নির্বাচন (`collectBankAccountId`) যুক্ত করা হয়েছে।
+2. **অ্যাপ স্টেট, শেয়ার্ড রাউটিং ও ক্লাউড ব্যাংক সিঙ্ক (`frontend/src/App.jsx`):**
+   * শেয়ার্ড `creditBankAccountForPayment()` হেল্পারের মাধ্যমে `handleRecordCustomerPayment`, `handleRecordManualDue` ও `handleCollectTailoringDue`-এ নির্বাচিত `bankAccountId` (না থাকলে মাধ্যম অনুযায়ী স্মার্ট ফলব্যাক) ব্যবহার করে `recordBankTransactionLocally` এবং `postSaveBankTransaction` (+ `SAVE_BANK_TX` অফলাইন-কিউ) দ্বারা গুগল শিটে ব্যাংক ডিপোজিট সিঙ্ক করা হয়েছে।
+   * `CustomerLedgerModal` এবং `TailoringModal`-এর এমবেডেড ও মডাল উভয় ইনস্ট্যান্সে `bankAccounts` প্রপ পাস করা হয়েছে।
+3. **নিরাপদ `OpeningBalance` পরবর্তী এডিট সাপোর্ট (`BankManagementModal.jsx`, `storage.js`, `backend/Code.gs`):**
+   * `BankManagementModal.jsx`-এর Edit মোডে `প্রারম্ভিক ব্যালেন্স (Opening Balance ৳)` ইনপুট আনলক করা হয়েছে এবং পরিবর্তন করলে সম্ভাব্য নতুন `CurrentBalance`-এর লাইভ প্রিভিউ দেখানো হয়।
+   * `storage.js` (`updateBankAccountLocally`) এবং `backend/Code.gs` (`handleUpdateBankAccount`)-এ `openingDiff = newOpening - oldOpening` হিসাব করে `CurrentBalance = max(0, oldCurrent + openingDiff)` সমন্বয় করা হয়েছে ও সংশ্লিষ্ট `OPENING-BAL` পাসবুক লেনদেন তৈরি/আপডেট/মুছে সিঙ্ক রাখা হয়েছে।
+
+### ২. ভেরিফিকেশন ফলাফল (v5.1)
+* **ব্যাকএন্ড সিনট্যাক্স চেক (`backend/Code.gs`):** `Code.gs syntax OK` (Exit code `0`)।
+* **ফ্রন্টএন্ড প্রোডাকশন বিল্ড (`npm.cmd run build`):** `✓ 2136 modules transformed`, `✓ built in 7.96s` (কোনো ত্রুটি ছাড়াই সফল)।

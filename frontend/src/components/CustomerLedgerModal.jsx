@@ -101,6 +101,7 @@ export default function CustomerLedgerModal({
   products = [],
   orders = [],
   salesHistory = [],
+  bankAccounts = [],
   settings = {},
   activeUser = null,
   onRecordPayment,
@@ -127,6 +128,7 @@ export default function CustomerLedgerModal({
   // পেমেন্ট কালেকশন ফর্ম স্টেট
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState('');
   const [trxId, setTrxId] = useState('');
   const [notes, setNotes] = useState('');
   const [selectedRefMemo, setSelectedRefMemo] = useState('');
@@ -146,12 +148,46 @@ export default function CustomerLedgerModal({
   const [openProductPickerRowId, setOpenProductPickerRowId] = useState(null);
   const [duePaidInput, setDuePaidInput] = useState('');
   const [duePaidMethod, setDuePaidMethod] = useState('Cash');
+  const [duePaidBankAccountId, setDuePaidBankAccountId] = useState('');
   const [duePaidTrxId, setDuePaidTrxId] = useState('');
   const [dueInvoiceRef, setDueInvoiceRef] = useState('');
   const [dueNotesInput, setDueNotesInput] = useState('');
   const [isSubmittingDue, setIsSubmittingDue] = useState(false);
 
   const safeProducts = useMemo(() => (Array.isArray(products) ? products : []), [products]);
+  const activeBankAccounts = useMemo(() => {
+    const raw = Array.isArray(bankAccounts) ? bankAccounts : [];
+    const active = raw.filter((a) => a && a.Status !== 'Inactive');
+    return active.length > 0 ? active : raw;
+  }, [bankAccounts]);
+
+  const pickDefaultBankAccountId = (method, list) => {
+    if (!Array.isArray(list) || list.length === 0) return '';
+    const m = String(method || '').toLowerCase();
+    const isMfs = m.includes('bkash') || m.includes('nagad') || m.includes('rocket');
+    const matched = list.find((a) =>
+      isMfs
+        ? (a.AccountType === 'MFS Merchant' || String(a.BankName || '').toLowerCase().includes(m))
+        : (a.AccountType === 'Current' || a.AccountType === 'Savings')
+    ) || list[0];
+    return matched?.AccountID || '';
+  };
+
+  useEffect(() => {
+    if (paymentMethod === 'Cash') return;
+    const stillValid = activeBankAccounts.some((a) => a.AccountID === selectedBankAccountId);
+    if (!selectedBankAccountId || !stillValid) {
+      setSelectedBankAccountId(pickDefaultBankAccountId(paymentMethod, activeBankAccounts));
+    }
+  }, [paymentMethod, activeBankAccounts, selectedBankAccountId]);
+
+  useEffect(() => {
+    if (duePaidMethod === 'Cash') return;
+    const stillValid = activeBankAccounts.some((a) => a.AccountID === duePaidBankAccountId);
+    if (!duePaidBankAccountId || !stillValid) {
+      setDuePaidBankAccountId(pickDefaultBankAccountId(duePaidMethod, activeBankAccounts));
+    }
+  }, [duePaidMethod, activeBankAccounts, duePaidBankAccountId]);
 
   // বাইরে ক্লিক করলে প্রোডাক্ট সার্চ ড্রপডাউন স্বয়ংক্রিয়ভাবে বন্ধ হওয়া
   useEffect(() => {
@@ -565,6 +601,7 @@ export default function CustomerLedgerModal({
           invoiceNo: matchedRef?.invoiceNo || '',
           amount: amt,
           paymentMethod: paymentMethod,
+          bankAccountId: paymentMethod !== 'Cash' ? selectedBankAccountId : '',
           trxId: trxId.trim(),
           notes:
             notes.trim() ||
@@ -680,6 +717,7 @@ export default function CustomerLedgerModal({
         totalBill: itemizedTotalBill,
         paidAmount: parsedDuePaidAmount,
         paymentMethod: parsedDuePaidAmount > 0 ? duePaidMethod : 'Due',
+        bankAccountId: parsedDuePaidAmount > 0 && duePaidMethod !== 'Cash' ? duePaidBankAccountId : '',
         trxId: parsedDuePaidAmount > 0 ? duePaidTrxId.trim() : '',
         deductStock: Boolean(deductStock),
         items: sanitizedItems,
@@ -1462,7 +1500,12 @@ ${storeName}`;
                     <button
                       key={pm}
                       type="button"
-                      onClick={() => setPaymentMethod(pm)}
+                      onClick={() => {
+                        setPaymentMethod(pm);
+                        if (pm !== 'Cash') {
+                          setSelectedBankAccountId(pickDefaultBankAccountId(pm, activeBankAccounts));
+                        }
+                      }}
                       className={`min-h-[44px] sm:min-h-[36px] py-2 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
                         paymentMethod === pm
                           ? 'border-[#0F172A] bg-[#0F172A] text-white'
@@ -1474,6 +1517,27 @@ ${storeName}`;
                   ))}
                 </div>
               </div>
+
+              {paymentMethod !== 'Cash' && activeBankAccounts.length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-[#525252] mb-1">
+                    কোন ব্যাংক / MFS অ্যাকাউন্টে জমা হবে? *
+                  </label>
+                  <select
+                    value={selectedBankAccountId}
+                    onChange={(e) => setSelectedBankAccountId(e.target.value)}
+                    className="w-full min-h-[44px] sm:min-h-[36px] px-3 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111] focus:bg-white focus:outline-none focus:border-[#0F172A]"
+                    required
+                  >
+                    {activeBankAccounts.map((acc) => (
+                      <option key={acc.AccountID} value={acc.AccountID}>
+                        {acc.BankName} {acc.AccountNumber ? `(${acc.AccountNumber})` : ''} — {currencySymbol}
+                        {Math.round(Number(acc.CurrentBalance || 0)).toLocaleString('bn-BD')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {paymentMethod !== 'Cash' && (
                 <div>
@@ -2059,7 +2123,13 @@ ${storeName}`;
                         <label className="block text-[11px] font-medium text-[#525252] mb-1">জমার মাধ্যম</label>
                         <select
                           value={duePaidMethod}
-                          onChange={(e) => setDuePaidMethod(e.target.value)}
+                          onChange={(e) => {
+                            const pm = e.target.value;
+                            setDuePaidMethod(pm);
+                            if (pm !== 'Cash') {
+                              setDuePaidBankAccountId(pickDefaultBankAccountId(pm, activeBankAccounts));
+                            }
+                          }}
                           disabled={parsedDuePaidAmount <= 0}
                           className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md disabled:opacity-50"
                         >
@@ -2081,6 +2151,27 @@ ${storeName}`;
                         />
                       </div>
                     </div>
+
+                    {parsedDuePaidAmount > 0 && duePaidMethod !== 'Cash' && activeBankAccounts.length > 0 && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-[#525252] mb-1">
+                          কোন ব্যাংক / MFS অ্যাকাউন্টে জমা হবে? *
+                        </label>
+                        <select
+                          value={duePaidBankAccountId}
+                          onChange={(e) => setDuePaidBankAccountId(e.target.value)}
+                          className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111]"
+                          required
+                        >
+                          {activeBankAccounts.map((acc) => (
+                            <option key={acc.AccountID} value={acc.AccountID}>
+                              {acc.BankName} {acc.AccountNumber ? `(${acc.AccountNumber})` : ''} — {currencySymbol}
+                              {Math.round(Number(acc.CurrentBalance || 0)).toLocaleString('bn-BD')}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
 
                     <label className="flex items-start gap-2.5 p-2.5 rounded-md bg-[#FAFAFA] border border-neutral-200/80 cursor-pointer">
                       <input

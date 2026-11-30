@@ -319,6 +319,7 @@ export default function BankManagementModal({
             Branch: newBranch.trim() || '',
             BranchName: newBranch.trim() || '',
             AccountType: newAccountType,
+            OpeningBalance: Math.max(0, Number(newOpeningBalance) || 0),
             Status: newAccountStatus,
           });
         }
@@ -1217,7 +1218,7 @@ export default function BankManagementModal({
                   </div>
                 </div>
 
-                {editingAccount ? (
+                {editingAccount && (
                   <div className="grid grid-cols-2 gap-2.5 items-end">
                     <div>
                       <label className="block text-xs font-medium text-[#111111] mb-1">অ্যাকাউন্ট স্ট্যাটাস</label>
@@ -1237,20 +1238,34 @@ export default function BankManagementModal({
                       </strong>
                     </div>
                   </div>
-                ) : (
-                  <div>
-                    <label className="block text-xs font-medium text-[#111111] mb-1">প্রারম্ভিক ব্যালেন্স (Opening Balance ৳)</label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      placeholder="0"
-                      value={newOpeningBalance}
-                      onChange={(e) => setNewOpeningBalance(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white border border-neutral-200/80 rounded-md text-xs font-mono tabular-nums text-[#111111] focus:outline-none focus:border-[#0F172A] min-h-[44px] sm:min-h-[36px]"
-                    />
-                  </div>
                 )}
+
+                <div>
+                  <label className="block text-xs font-medium text-[#111111] mb-1">
+                    প্রারম্ভিক ব্যালেন্স (Opening Balance ৳)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    placeholder="0"
+                    value={newOpeningBalance}
+                    onChange={(e) => setNewOpeningBalance(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-neutral-200/80 rounded-md text-xs font-mono tabular-nums text-[#111111] focus:outline-none focus:border-[#0F172A] min-h-[44px] sm:min-h-[36px]"
+                  />
+                  {editingAccount && (() => {
+                    const oldOp = Math.max(0, Number(editingAccount.OpeningBalance) || 0);
+                    const newOp = Math.max(0, Number(newOpeningBalance) || 0);
+                    const diff = newOp - oldOp;
+                    if (diff === 0) return null;
+                    const projected = Math.max(0, Number(editingAccount.CurrentBalance || 0) + diff);
+                    return (
+                      <p className="mt-1 text-[11px] text-[#15803D] font-mono tabular-nums">
+                        আপডেটের পর সম্ভাব্য বর্তমান ব্যালেন্স হবে: {currencySymbol}{Math.round(projected).toLocaleString('bn-BD')}
+                      </p>
+                    );
+                  })()}
+                </div>
 
                 <div className="pt-2 flex items-center justify-end space-x-2">
                   <button
