@@ -4729,15 +4729,19 @@ export default function App() {
       setBankTransactions(getLocalBankTransactions());
       setAuditLogs(getLocalAuditLogs());
       if (settings.apiUrl && newAcc) {
-        postAddBankAccount(settings.apiUrl, newAcc).then(apiRes => {
-          if (!apiRes || (!apiRes.success && apiRes.offline)) {
-            addToOfflineQueue({ _queueType: 'SAVE_BANK_ACCOUNT', payload: newAcc });
+        try {
+          const apiRes = await postAddBankAccount(settings.apiUrl, newAcc);
+          if (apiRes && apiRes.success) {
+            return { ...newAcc, _cloudSyncStatus: 'synced' };
           }
-        }).catch(() => {
           addToOfflineQueue({ _queueType: 'SAVE_BANK_ACCOUNT', payload: newAcc });
-        });
+          return { ...newAcc, _cloudSyncStatus: apiRes?.offline ? 'queued' : 'failed', _cloudError: apiRes?.message || '' };
+        } catch (err) {
+          addToOfflineQueue({ _queueType: 'SAVE_BANK_ACCOUNT', payload: newAcc });
+          return { ...newAcc, _cloudSyncStatus: 'queued', _cloudError: err.message };
+        }
       }
-      return newAcc;
+      return { ...newAcc, _cloudSyncStatus: 'local_only' };
     } catch (err) {
       console.error('Failed to add bank account:', err);
       throw err;
@@ -4747,19 +4751,60 @@ export default function App() {
   const handleUpdateBankAccount = async (accountId, updateData) => {
     try {
       const updated = updateBankAccountLocally(accountId, updateData);
+      if (!updated) {
+        throw new Error('ব্যাংক অ্যাকাউন্ট পাওয়া যায়নি।');
+      }
       setBankAccounts(getLocalBankAccounts());
       setBankTransactions(getLocalBankTransactions());
       setAuditLogs(getLocalAuditLogs());
-      if (settings.apiUrl && updated) {
-        postUpdateBankAccount(settings.apiUrl, accountId, updateData).then(apiRes => {
-          if (!apiRes || (!apiRes.success && apiRes.offline)) {
-            addToOfflineQueue({ _queueType: 'UPDATE_BANK_ACCOUNT', payload: { accountId, updateData } });
+
+      if (settings.apiUrl) {
+        const cloudPayload = {
+          ...updateData,
+          AccountID: accountId,
+          BankName: updated.BankName,
+          AccountName: updated.AccountName || '',
+          AccountNumber: updated.AccountNumber || '',
+          Branch: updated.Branch || '',
+          BranchName: updated.Branch || updated.BranchName || '',
+          AccountType: updated.AccountType || 'Current',
+          OpeningBalance: Number(updated.OpeningBalance) || 0,
+          CurrentBalance: Number(updated.CurrentBalance) || 0,
+          Status: updated.Status || 'Active',
+        };
+        try {
+          let apiRes = await postUpdateBankAccount(settings.apiUrl, accountId, cloudPayload);
+          if (apiRes && !apiRes.success && !apiRes.offline) {
+            // যদি শিটে আগে থেকেই রো না থাকে, তাহলে Add/Upsert দিয়ে তৈরি করার চেষ্টা
+            apiRes = await postAddBankAccount(settings.apiUrl, { ...updated, skipOpeningTx: false });
           }
-        }).catch(() => {
-          addToOfflineQueue({ _queueType: 'UPDATE_BANK_ACCOUNT', payload: { accountId, updateData } });
-        });
+
+          if (apiRes && apiRes.success) {
+            const remoteOpening = apiRes?.data?.OpeningBalance;
+            const sentOpening = updateData.OpeningBalance;
+            if (
+              sentOpening !== undefined &&
+              remoteOpening !== undefined &&
+              Number(remoteOpening) !== Number(sentOpening)
+            ) {
+              // পুরনো Apps Script ডিপ্লয়মেন্ট Running হলে CurrentBalance আপডেট হলেও OpeningBalance কলাম পুরনো থেকে যেতে পারে
+              return { ...updated, _cloudSyncStatus: 'outdated_backend' };
+            }
+            return { ...updated, _cloudSyncStatus: 'synced' };
+          }
+
+          addToOfflineQueue({ _queueType: 'UPDATE_BANK_ACCOUNT', payload: { accountId, updateData: cloudPayload } });
+          return {
+            ...updated,
+            _cloudSyncStatus: apiRes?.offline ? 'queued' : 'failed',
+            _cloudError: apiRes?.message || '',
+          };
+        } catch (apiErr) {
+          addToOfflineQueue({ _queueType: 'UPDATE_BANK_ACCOUNT', payload: { accountId, updateData: cloudPayload } });
+          return { ...updated, _cloudSyncStatus: 'queued', _cloudError: apiErr.message };
+        }
       }
-      return updated;
+      return { ...updated, _cloudSyncStatus: 'local_only' };
     } catch (err) {
       console.error('Failed to update bank account:', err);
       throw err;

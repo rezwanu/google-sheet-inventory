@@ -311,8 +311,9 @@ export default function BankManagementModal({
     try {
       setIsSubmittingAccount(true);
       if (editingAccount) {
+        let saveRes = null;
         if (onUpdateBankAccount) {
-          await onUpdateBankAccount(editingAccount.AccountID, {
+          saveRes = await onUpdateBankAccount(editingAccount.AccountID, {
             BankName: newBankName.trim(),
             AccountName: newAccountName.trim() || storeSettings?.StoreName || '',
             AccountNumber: newAccountNumber.trim() || '',
@@ -323,10 +324,25 @@ export default function BankManagementModal({
             Status: newAccountStatus,
           });
         }
-        showToast('ব্যাংক অ্যাকাউন্টের তথ্য সফলভাবে আপডেট হয়েছে!', 'success');
+        if (saveRes?._cloudSyncStatus === 'outdated_backend') {
+          showToast(
+            'বর্তমান ব্যালেন্স গুগল শিটে সেভ হয়েছে, তবে OpeningBalance কলাম সিঙ্ক করতে Apps Script-এ নতুন Code.gs ডিপ্লয় করুন!',
+            'error'
+          );
+        } else if (saveRes?._cloudSyncStatus === 'failed') {
+          showToast(
+            `লোকাল আপডেট হয়েছে কিন্তু গুগল শিট সিঙ্ক ব্যর্থ: ${saveRes._cloudError || 'পুনরায় চেষ্টা করুন'}`,
+            'error'
+          );
+        } else if (saveRes?._cloudSyncStatus === 'queued') {
+          showToast('অফলাইন: লোকাল আপডেট হয়েছে, অনলাইন হলে গুগল শিটে সিঙ্ক হবে।', 'success');
+        } else {
+          showToast('ব্যাংক অ্যাকাউন্টের তথ্য লোকাল ও গুগল শিট উভয় স্থানেই আপডেট হয়েছে!', 'success');
+        }
       } else {
+        let addRes = null;
         if (onAddBankAccount) {
-          await onAddBankAccount({
+          addRes = await onAddBankAccount({
             bankName: newBankName.trim(),
             accountName: newAccountName.trim() || storeSettings?.StoreName || '',
             accountNumber: newAccountNumber.trim() || '',
@@ -336,7 +352,16 @@ export default function BankManagementModal({
             status: 'Active'
           });
         }
-        showToast('নতুন ব্যাংক অ্যাকাউন্ট সফলভাবে যুক্ত হয়েছে!', 'success');
+        if (addRes?._cloudSyncStatus === 'failed') {
+          showToast(
+            `লোকাল তৈরি হয়েছে কিন্তু গুগল শিট সিঙ্ক ব্যর্থ: ${addRes._cloudError || 'কানেকশন যাচাই করুন'}`,
+            'error'
+          );
+        } else if (addRes?._cloudSyncStatus === 'queued') {
+          showToast('অফলাইন: ব্যাংক অ্যাকাউন্ট লোকালি তৈরি হয়েছে, পরে সিঙ্ক হবে।', 'success');
+        } else {
+          showToast('নতুন ব্যাংক অ্যাকাউন্ট সফলভাবে যুক্ত হয়েছে!', 'success');
+        }
       }
 
       setShowAddAccountModal(false);

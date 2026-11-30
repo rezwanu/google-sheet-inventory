@@ -1,6 +1,6 @@
 # ৫. হিসাব, অডিট ও ব্যাক-অফিস: পূর্ণাঙ্গ অডিট ও বাস্তবায়ন রিপোর্ট
 
-> **সংস্করণ:** ৫.১ (বকেয়া আদায়ে ব্যাংক নির্বাচন ও Opening Balance পরবর্তী এডিট সম্পূর্ণ বাস্তবায়িত)  
+> **সংস্করণ:** ৫.২ (ব্যাংক `OpeningBalance` গুগল শিট ডাটাবেস সিঙ্ক বাগ ফিক্স ও হেডার নর্মালাইজেশন সম্পন্ন)  
 > **তারিখ:** ৩০ নভেম্বর, ২০২৬  
 > **প্রজেক্ট:** হোয়াইট-লেবেল ইআরপি / পিওএস (White-Label POS & Inventory)  
 > **অবস্থা:** ✅ **সকল ফিচার সফলভাবে ডেভেলপমেন্ট সম্পন্ন ও প্রোডাকশন বিল্ড পরীক্ষিত (Vite v6.4.4 - Passed)**  
@@ -293,3 +293,24 @@ dist/assets/index-CItoouwH.js   3,120.72 kB │ gzip: 663.78 kB
 ### ২. ভেরিফিকেশন ফলাফল (v5.1)
 * **ব্যাকএন্ড সিনট্যাক্স চেক (`backend/Code.gs`):** `Code.gs syntax OK` (Exit code `0`)।
 * **ফ্রন্টএন্ড প্রোডাকশন বিল্ড (`npm.cmd run build`):** `✓ 2136 modules transformed`, `✓ built in 7.96s` (কোনো ত্রুটি ছাড়াই সফল)।
+
+---
+
+## 🛠️ সংস্করণ ৫.২ ফিক্স (Version 5.2 — ৩০ নভেম্বর, ২০২৬) — ব্যাংক `OpeningBalance` গুগল শিট সিঙ্ক সমস্যা সমাধান
+
+> **সমস্যা:** ব্যাংক অ্যাকাউন্ট Edit করে `প্রারম্ভিক ব্যালেন্স (Opening Balance ৳)` দিলে ফ্রন্টএন্ডে (লোকাল স্টোরেজে) আপডেট হলেও গুগল শিট ডাটাবেসে আপডেট হচ্ছিল না।
+
+### ১. শনাক্তকৃত মূল কারণ ও বাস্তবায়িত সমাধান
+1. **`App.jsx` (`handleAddBankAccount` ও `handleUpdateBankAccount`) সিঙ্ক ও পেলোড ফিক্স:**
+   * পূর্বে `postUpdateBankAccount` কলটি `await` ছাড়াই চলত এবং `updateData`-তে আপডেটেড `CurrentBalance` পাঠানো হতো না; ফলে পুরনো Apps Script বা শিটে অনুপস্থিত সারির ক্ষেত্রে কোনো ত্রুটি/সতর্কতা ছাড়াই সিঙ্ক ব্যর্থ হতো বা অফলাইন-কিউতে যেত না।
+   * **সমাধান:** এখন `handleUpdateBankAccount` এডিট করা `OpeningBalance`-এর পাশাপাশি হিসাবকৃত `CurrentBalance`-সহ পূর্ণ পেলোড পাঠিয়ে `await` করে, অ্যাকাউন্ট শিটে না থাকলে `postAddBankAccount` দিয়ে অটো-আপসার্ট চেষ্টা করে, এবং `apiRes.data.OpeningBalance` অমিল পেলে `outdated_backend` (অর্থাৎ Apps Script-এ নতুন `Code.gs` ডিপ্লয় প্রয়োজন) স্পষ্ট সতর্কতা দেখায়।
+2. **`BankManagementModal.jsx` সঠিক সিঙ্ক স্ট্যাটাস ফিডব্যাক:**
+   * `handleSaveAccount`-এ `_cloudSyncStatus` (`synced`, `queued`, `outdated_backend`, `failed`) যাচাই করে নিখুঁত টোস্ট নোটিফিকেশন দেখানো হয়েছে।
+3. **ব্যাকএন্ড `backend/Code.gs` হেডার নর্মালাইজেশন ও অটো-আপসার্ট ফিক্স:**
+   * `getSheetRowsAsObjects()`-এ `SHEETS.BANK_ACCOUNTS` এবং `SHEETS.BANK_TRANSACTIONS` শিটের জন্য হেডার নর্মালাইজেশন (`Account ID` / `Opening Balance` / `Current Balance` / `Branch Name` ইত্যাদি) যুক্ত করা হয়েছে।
+   * `upsertSheetRowById()`-এ স্পেস/কেস-অসংগতি থাকলেও সঠিক কলামে মান লেখার জন্য নর্মালাইজড কি-ম্যাচিং ফলব্যাক যোগ করা হয়েছে।
+   * `handleUpdateBankAccount()`-এ শিটে `AccountID` না পাওয়া গেলে সরাসরি `handleAddBankAccount()` দিয়ে সারি ও `OPENING-BAL` লেনদেন তৈরি করার সুবিধা এবং `OPENING-BAL` ট্রানজেকশন না থাকলে নতুন করে সংযোজনের কন্ডিশন উন্নত করা হয়েছে।
+
+### ২. ভেরিফিকেশন ফলাফল (v5.2)
+* **ব্যাকএন্ড সিনট্যাক্স চেক (`backend/Code.gs`):** `Code.gs syntax OK` (Exit code `0`)।
+* **ফ্রন্টএন্ড প্রোডাকশন বিল্ড (`npm.cmd run build`):** `✓ 2136 modules transformed`, `✓ built in 7.60s` (কোনো ত্রুটি ছাড়াই সফল)।

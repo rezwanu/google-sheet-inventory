@@ -327,6 +327,46 @@ function getSheetRowsAsObjects(sheetName) {
       }
     }
 
+    // BankAccounts ও BankTransactions শিটের জন্য ফিল্ড নর্মালাইজেশন
+    if (sheetName === SHEETS.BANK_ACCOUNTS) {
+      if (!rowObj.AccountID) {
+        rowObj.AccountID = rowObj['Account ID'] || rowObj['Account_ID'] || rowObj.ID || rowObj.id || '';
+      }
+      if (rowObj.BankName === undefined) {
+        rowObj.BankName = rowObj['Bank Name'] || rowObj.bankName || '';
+      }
+      if (rowObj.AccountName === undefined) {
+        rowObj.AccountName = rowObj['Account Name'] || rowObj.accountName || '';
+      }
+      if (rowObj.AccountNumber === undefined) {
+        rowObj.AccountNumber = rowObj['Account Number'] || rowObj.accountNumber || '';
+      }
+      if (rowObj.BranchName === undefined) {
+        rowObj.BranchName = rowObj['Branch Name'] || rowObj.Branch || rowObj.branch || '';
+      }
+      if (rowObj.AccountType === undefined) {
+        rowObj.AccountType = rowObj['Account Type'] || rowObj.accountType || 'Current';
+      }
+      if (rowObj.OpeningBalance === undefined) {
+        rowObj.OpeningBalance = rowObj['Opening Balance'] !== undefined ? rowObj['Opening Balance'] : (rowObj.openingBalance !== undefined ? rowObj.openingBalance : 0);
+      }
+      if (rowObj.CurrentBalance === undefined) {
+        rowObj.CurrentBalance = rowObj['Current Balance'] !== undefined ? rowObj['Current Balance'] : (rowObj.currentBalance !== undefined ? rowObj.currentBalance : 0);
+      }
+    }
+
+    if (sheetName === SHEETS.BANK_TRANSACTIONS) {
+      if (!rowObj.TransactionID) {
+        rowObj.TransactionID = rowObj['Transaction ID'] || rowObj['Transaction_ID'] || rowObj.ID || rowObj.id || '';
+      }
+      if (!rowObj.AccountID) {
+        rowObj.AccountID = rowObj['Account ID'] || rowObj['Account_ID'] || '';
+      }
+      if (rowObj.ReferenceNo === undefined) {
+        rowObj.ReferenceNo = rowObj['Reference No'] || rowObj.referenceNo || '';
+      }
+    }
+
     // দ্রুত আপডেটের জন্য গুগল শিটের সারি নম্বর সংরক্ষণ (১-ইনডেক্সড)
     rowObj._rowIndex = i + 1;
     rows.push(rowObj);
@@ -8882,11 +8922,24 @@ function upsertSheetRowById(sheet, idColNames, idValue, recordData) {
     }
   }
 
+  const normalizedRecordMap = {};
+  for (const k in recordData) {
+    if (Object.prototype.hasOwnProperty.call(recordData, k)) {
+      const nk = String(k || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (nk && normalizedRecordMap[nk] === undefined) {
+        normalizedRecordMap[nk] = recordData[k];
+      }
+    }
+  }
+
   const rowValues = [];
   for (let c = 0; c < headers.length; c++) {
-    const h = headers[c];
-    if (recordData.hasOwnProperty(h)) {
+    const h = String(headers[c] || '').trim();
+    const nh = h.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (Object.prototype.hasOwnProperty.call(recordData, h)) {
       rowValues.push(recordData[h]);
+    } else if (nh && Object.prototype.hasOwnProperty.call(normalizedRecordMap, nh)) {
+      rowValues.push(normalizedRecordMap[nh]);
     } else if (targetRow > 0) {
       rowValues.push(sheet.getRange(targetRow, c + 1).getValue());
     } else {
@@ -8992,7 +9045,12 @@ function handleUpdateBankAccount(spreadsheet, payload) {
 
   const accounts = getSheetRowsAsObjects(SHEETS.BANK_ACCOUNTS);
   const existing = accounts.find(a => String(a.AccountID || '').trim() === accountId);
-  if (!existing) return { success: false, message: 'ব্যাংক অ্যাকাউন্ট পাওয়া যায়নি।' };
+  if (!existing) {
+    return handleAddBankAccount(spreadsheet, {
+      ...payload,
+      AccountID: accountId
+    });
+  }
 
   const nowStr = new Date().toISOString();
   const hasNewOpening = payload.OpeningBalance !== undefined || payload.openingBalance !== undefined;
@@ -9024,11 +9082,11 @@ function handleUpdateBankAccount(spreadsheet, payload) {
 
   upsertSheetRowById(bankSheet, ['AccountID', 'ID'], accountId, updated);
 
-  if (hasNewOpening && openingDiff !== 0) {
-    const existingTxs = getSheetRowsAsObjects(SHEETS.BANK_TRANSACTIONS);
-    const openingTx = existingTxs.find(
-      t => String(t.AccountID || '').trim() === accountId && String(t.ReferenceNo || '').trim() === 'OPENING-BAL'
-    );
+  const existingTxs = getSheetRowsAsObjects(SHEETS.BANK_TRANSACTIONS);
+  const openingTx = existingTxs.find(
+    t => String(t.AccountID || '').trim() === accountId && String(t.ReferenceNo || '').trim() === 'OPENING-BAL'
+  );
+  if (hasNewOpening && (openingDiff !== 0 || (newOpening > 0 && !openingTx))) {
     if (newOpening > 0) {
       const txId = openingTx ? String(openingTx.TransactionID).trim() : generateUniqueId('BTX');
       upsertSheetRowById(txnSheet, ['TransactionID', 'ID'], txId, {
