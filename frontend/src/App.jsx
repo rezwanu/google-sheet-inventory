@@ -157,9 +157,11 @@ import {
   saveLocalBankAccounts,
   addBankAccountLocally,
   updateBankAccountLocally,
+  deleteBankAccountLocally,
   getLocalBankTransactions,
   saveLocalBankTransactions,
   recordBankTransactionLocally,
+  deleteBankTransactionLocally,
   isUntouchedDummyBankAccount,
   saveLocalMonthlyPnL,
   saveLocalCampaigns,
@@ -268,7 +270,9 @@ import {
   postClockOutStaff,
   postAddBankAccount,
   postUpdateBankAccount,
+  postDeleteBankAccount,
   postSaveBankTransaction,
+  postDeleteBankTransaction,
   postDeleteOrder,
   postSaveTailoringOrder,
   postDeleteTailoringOrder,
@@ -1167,8 +1171,29 @@ export default function App() {
               case 'SAVE_BANK_ACCOUNT':
                 res = await postAddBankAccount(effectiveApiUrl, item.payload);
                 break;
+              case 'UPDATE_BANK_ACCOUNT':
+                res = await postUpdateBankAccount(
+                  effectiveApiUrl,
+                  item.payload?.accountId,
+                  item.payload?.updateData || {}
+                );
+                break;
+              case 'DELETE_BANK_ACCOUNT':
+                res = await postDeleteBankAccount(
+                  effectiveApiUrl,
+                  item.payload?.accountId,
+                  item.payload?.options || {}
+                );
+                break;
               case 'SAVE_BANK_TX':
                 res = await postSaveBankTransaction(effectiveApiUrl, item.payload);
+                break;
+              case 'DELETE_BANK_TX':
+                res = await postDeleteBankTransaction(
+                  effectiveApiUrl,
+                  item.payload?.transactionId,
+                  item.payload?.options || {}
+                );
                 break;
               case 'SAVE_TAILORING_ORDER':
                 res = await postSaveTailoringOrder(effectiveApiUrl, item.payload);
@@ -4673,12 +4698,69 @@ export default function App() {
     try {
       const updated = updateBankAccountLocally(accountId, updateData);
       setBankAccounts(getLocalBankAccounts());
+      setAuditLogs(getLocalAuditLogs());
       if (settings.apiUrl && updated) {
-        postUpdateBankAccount(settings.apiUrl, accountId, updateData).catch(() => {});
+        postUpdateBankAccount(settings.apiUrl, accountId, updateData).then(apiRes => {
+          if (!apiRes || (!apiRes.success && apiRes.offline)) {
+            addToOfflineQueue({ _queueType: 'UPDATE_BANK_ACCOUNT', payload: { accountId, updateData } });
+          }
+        }).catch(() => {
+          addToOfflineQueue({ _queueType: 'UPDATE_BANK_ACCOUNT', payload: { accountId, updateData } });
+        });
       }
       return updated;
     } catch (err) {
       console.error('Failed to update bank account:', err);
+      throw err;
+    }
+  };
+
+  const handleDeleteBankAccount = async (accountId, options = {}) => {
+    try {
+      const res = deleteBankAccountLocally(accountId, options);
+      if (!res) {
+        throw new Error('ব্যাংক অ্যাকাউন্ট পাওয়া যায়নি।');
+      }
+      setBankAccounts(res.bankAccounts);
+      setBankTransactions(res.bankTransactions);
+      setAuditLogs(getLocalAuditLogs());
+      if (settings.apiUrl) {
+        postDeleteBankAccount(settings.apiUrl, accountId, options).then(apiRes => {
+          if (!apiRes || (!apiRes.success && apiRes.offline)) {
+            addToOfflineQueue({ _queueType: 'DELETE_BANK_ACCOUNT', payload: { accountId, options } });
+          }
+        }).catch(() => {
+          addToOfflineQueue({ _queueType: 'DELETE_BANK_ACCOUNT', payload: { accountId, options } });
+        });
+      }
+      return res;
+    } catch (err) {
+      console.error('Failed to delete bank account:', err);
+      throw err;
+    }
+  };
+
+  const handleDeleteBankTransaction = async (transactionId, options = { reverseBalance: true }) => {
+    try {
+      const res = deleteBankTransactionLocally(transactionId, options);
+      if (!res) {
+        throw new Error('ব্যাংক লেনদেন পাওয়া যায়নি।');
+      }
+      setBankAccounts(res.bankAccounts);
+      setBankTransactions(res.bankTransactions);
+      setAuditLogs(getLocalAuditLogs());
+      if (settings.apiUrl) {
+        postDeleteBankTransaction(settings.apiUrl, transactionId, options).then(apiRes => {
+          if (!apiRes || (!apiRes.success && apiRes.offline)) {
+            addToOfflineQueue({ _queueType: 'DELETE_BANK_TX', payload: { transactionId, options } });
+          }
+        }).catch(() => {
+          addToOfflineQueue({ _queueType: 'DELETE_BANK_TX', payload: { transactionId, options } });
+        });
+      }
+      return res;
+    } catch (err) {
+      console.error('Failed to delete bank transaction:', err);
       throw err;
     }
   };
@@ -7007,6 +7089,8 @@ export default function App() {
               onSaveBankTransaction={handleSaveBankTransaction}
               onAddBankAccount={handleAddBankAccount}
               onUpdateBankAccount={handleUpdateBankAccount}
+              onDeleteBankAccount={handleDeleteBankAccount}
+              onDeleteBankTransaction={handleDeleteBankTransaction}
             />
           )}
 
@@ -7697,6 +7781,8 @@ export default function App() {
             onSaveBankTransaction={handleSaveBankTransaction}
             onAddBankAccount={handleAddBankAccount}
             onUpdateBankAccount={handleUpdateBankAccount}
+            onDeleteBankAccount={handleDeleteBankAccount}
+            onDeleteBankTransaction={handleDeleteBankTransaction}
           />
         )}
 

@@ -24,7 +24,10 @@ import {
   Layers,
   HelpCircle,
   SlidersHorizontal,
-  Info
+  Info,
+  Edit3,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
 import { exportBankTransactionsExcelCSV } from '../services/storage';
 
@@ -40,7 +43,9 @@ export default function BankManagementModal({
   storeSettings = {},
   onSaveBankTransaction,
   onAddBankAccount,
-  onUpdateBankAccount
+  onUpdateBankAccount,
+  onDeleteBankAccount,
+  onDeleteBankTransaction
 }) {
   // ১. সকল স্টেট ও রেফারেন্স ডিক্লারেশন
   const [activeTab, setActiveTab] = useState('accounts'); // 'accounts' | 'transactions' | 'deposit'
@@ -65,24 +70,36 @@ export default function BankManagementModal({
   const [txNotes, setTxNotes] = useState('');
   const [isSubmittingTx, setIsSubmittingTx] = useState(false);
 
-  // নতুন ব্যাংক অ্যাকাউন্ট তৈরি সাব-মডাল স্টেট
+  // নতুন বা এডিট ব্যাংক অ্যাকাউন্ট সাব-মডাল স্টেট
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
+  const [editingAccount, setEditingAccount] = useState(null);
   const [newBankName, setNewBankName] = useState('');
   const [newAccountName, setNewAccountName] = useState('');
   const [newAccountNumber, setNewAccountNumber] = useState('');
   const [newBranch, setNewBranch] = useState('');
   const [newAccountType, setNewAccountType] = useState('Current');
   const [newOpeningBalance, setNewOpeningBalance] = useState('');
+  const [newAccountStatus, setNewAccountStatus] = useState('Active');
   const [isSubmittingAccount, setIsSubmittingAccount] = useState(false);
+
+  // ডিলিট কনফার্মেশন স্টেট
+  const [deleteAccountConfirm, setDeleteAccountConfirm] = useState(null); // { account, nonOpeningTxCount }
+  const [deleteTxConfirm, setDeleteTxConfirm] = useState(null);
+  const [isDeletingAction, setIsDeletingAction] = useState(false);
 
   // স্টেটমেন্ট প্রিন্ট প্রিভিউ
   const [isPrintPreview, setIsPrintPreview] = useState(false);
 
   const searchInputRef = useRef(null);
 
-  // ডিফল্ট নির্বাচিত ব্যাংক অ্যাকাউন্ট সেটআপ
+  // ডিফল্ট নির্বাচিত ব্যাংক অ্যাকাউন্ট সেটআপ ও ডিলিটের পর রিসেট
   useEffect(() => {
-    if (!selectedAccountId && bankAccounts && bankAccounts.length > 0) {
+    if (!bankAccounts || bankAccounts.length === 0) {
+      if (selectedAccountId) setSelectedAccountId('');
+      return;
+    }
+    const stillExists = bankAccounts.some(a => a.AccountID === selectedAccountId);
+    if (!selectedAccountId || !stillExists) {
       setSelectedAccountId(bankAccounts[0].AccountID);
     }
   }, [bankAccounts, selectedAccountId]);
@@ -101,9 +118,16 @@ export default function BankManagementModal({
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        if (showAddAccountModal) {
+        if (deleteAccountConfirm && !isDeletingAction) {
+          e.preventDefault();
+          setDeleteAccountConfirm(null);
+        } else if (deleteTxConfirm && !isDeletingAction) {
+          e.preventDefault();
+          setDeleteTxConfirm(null);
+        } else if (showAddAccountModal) {
           e.preventDefault();
           setShowAddAccountModal(false);
+          setEditingAccount(null);
         } else if (isPrintPreview) {
           e.preventDefault();
           setIsPrintPreview(false);
@@ -123,7 +147,7 @@ export default function BankManagementModal({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, embedded, showAddAccountModal, isPrintPreview, onClose]);
+  }, [isOpen, embedded, showAddAccountModal, deleteAccountConfirm, deleteTxConfirm, isDeletingAction, isPrintPreview, onClose]);
 
   // ২. হেল্পার ফাংশন
   const showToast = (message, type = 'success') => {
@@ -252,8 +276,32 @@ export default function BankManagementModal({
     }
   };
 
-  // নতুন ব্যাংক অ্যাকাউন্ট তৈরি হ্যান্ডলার
-  const handleCreateAccount = async (e) => {
+  const openAddAccountModal = () => {
+    setEditingAccount(null);
+    setNewBankName('');
+    setNewAccountName('');
+    setNewAccountNumber('');
+    setNewBranch('');
+    setNewAccountType('Current');
+    setNewOpeningBalance('');
+    setNewAccountStatus('Active');
+    setShowAddAccountModal(true);
+  };
+
+  const openEditAccountModal = (acc) => {
+    setEditingAccount(acc);
+    setNewBankName(acc.BankName || '');
+    setNewAccountName(acc.AccountName || '');
+    setNewAccountNumber(acc.AccountNumber || '');
+    setNewBranch(acc.Branch || acc.BranchName || '');
+    setNewAccountType(acc.AccountType || 'Current');
+    setNewOpeningBalance(String(acc.OpeningBalance || 0));
+    setNewAccountStatus(acc.Status || 'Active');
+    setShowAddAccountModal(true);
+  };
+
+  // নতুন ব্যাংক অ্যাকাউন্ট তৈরি / আপডেট হ্যান্ডলার
+  const handleSaveAccount = async (e) => {
     e.preventDefault();
     if (!newBankName.trim()) {
       showToast('ব্যাংকের নাম প্রদান করা আবশ্যক', 'error');
@@ -262,30 +310,108 @@ export default function BankManagementModal({
 
     try {
       setIsSubmittingAccount(true);
-      if (onAddBankAccount) {
-        await onAddBankAccount({
-          bankName: newBankName.trim(),
-          accountName: newAccountName.trim() || storeSettings?.StoreName || '',
-          accountNumber: newAccountNumber.trim() || '',
-          branch: newBranch.trim() || '',
-          accountType: newAccountType,
-          openingBalance: Number(newOpeningBalance) || 0,
-          status: 'Active'
-        });
+      if (editingAccount) {
+        if (onUpdateBankAccount) {
+          await onUpdateBankAccount(editingAccount.AccountID, {
+            BankName: newBankName.trim(),
+            AccountName: newAccountName.trim() || storeSettings?.StoreName || '',
+            AccountNumber: newAccountNumber.trim() || '',
+            Branch: newBranch.trim() || '',
+            BranchName: newBranch.trim() || '',
+            AccountType: newAccountType,
+            Status: newAccountStatus,
+          });
+        }
+        showToast('ব্যাংক অ্যাকাউন্টের তথ্য সফলভাবে আপডেট হয়েছে!', 'success');
+      } else {
+        if (onAddBankAccount) {
+          await onAddBankAccount({
+            bankName: newBankName.trim(),
+            accountName: newAccountName.trim() || storeSettings?.StoreName || '',
+            accountNumber: newAccountNumber.trim() || '',
+            branch: newBranch.trim() || '',
+            accountType: newAccountType,
+            openingBalance: Number(newOpeningBalance) || 0,
+            status: 'Active'
+          });
+        }
+        showToast('নতুন ব্যাংক অ্যাকাউন্ট সফলভাবে যুক্ত হয়েছে!', 'success');
       }
 
-      showToast('নতুন ব্যাংক অ্যাকাউন্ট সফলভাবে যুক্ত হয়েছে!', 'success');
       setShowAddAccountModal(false);
+      setEditingAccount(null);
       setNewBankName('');
       setNewAccountName('');
       setNewAccountNumber('');
       setNewBranch('');
       setNewOpeningBalance('');
+      setNewAccountStatus('Active');
     } catch (err) {
-      console.error('Create account failed:', err);
-      showToast(err.message || 'ব্যাংক অ্যাকাউন্ট তৈরি ব্যর্থ হয়েছে', 'error');
+      console.error('Save account failed:', err);
+      showToast(err.message || 'ব্যাংক অ্যাকাউন্ট সংরক্ষণ ব্যর্থ হয়েছে', 'error');
     } finally {
       setIsSubmittingAccount(false);
+    }
+  };
+
+  const requestDeleteAccount = (acc) => {
+    const nonOpeningTxCount = bankTransactions.filter(
+      (t) =>
+        String(t.AccountID || '').trim() === String(acc.AccountID || '').trim() &&
+        String(t.ReferenceNo || '').trim() !== 'OPENING-BAL'
+    ).length;
+    setDeleteAccountConfirm({ account: acc, nonOpeningTxCount });
+  };
+
+  const handleConfirmDeleteAccount = async ({ deleteTransactions = true } = {}) => {
+    if (!deleteAccountConfirm?.account || isDeletingAction) return;
+    try {
+      setIsDeletingAction(true);
+      const targetId = deleteAccountConfirm.account.AccountID;
+      if (onDeleteBankAccount) {
+        await onDeleteBankAccount(targetId, { deleteTransactions });
+      }
+      if (accountFilter === targetId) setAccountFilter('ALL');
+      setDeleteAccountConfirm(null);
+      showToast('ব্যাংক অ্যাকাউন্ট সফলভাবে মুছে ফেলা হয়েছে!', 'success');
+    } catch (err) {
+      console.error('Delete bank account failed:', err);
+      showToast(err.message || 'ব্যাংক অ্যাকাউন্ট ডিলিট ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setIsDeletingAction(false);
+    }
+  };
+
+  const handleDeactivateAccountInstead = async () => {
+    if (!deleteAccountConfirm?.account || isDeletingAction) return;
+    try {
+      setIsDeletingAction(true);
+      if (onUpdateBankAccount) {
+        await onUpdateBankAccount(deleteAccountConfirm.account.AccountID, { Status: 'Inactive' });
+      }
+      setDeleteAccountConfirm(null);
+      showToast('ব্যাংক অ্যাকাউন্টটি নিষ্ক্রিয় (Inactive) করা হয়েছে।', 'success');
+    } catch (err) {
+      showToast(err.message || 'অ্যাকাউন্ট স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setIsDeletingAction(false);
+    }
+  };
+
+  const handleConfirmDeleteTransaction = async () => {
+    if (!deleteTxConfirm || isDeletingAction) return;
+    try {
+      setIsDeletingAction(true);
+      if (onDeleteBankTransaction) {
+        await onDeleteBankTransaction(deleteTxConfirm.TransactionID, { reverseBalance: true });
+      }
+      setDeleteTxConfirm(null);
+      showToast('ব্যাংক লেনদেন মুছে ফেলা হয়েছে এবং ব্যালেন্স সমন্বয় হয়েছে!', 'success');
+    } catch (err) {
+      console.error('Delete bank transaction failed:', err);
+      showToast(err.message || 'লেনদেন ডিলিট ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setIsDeletingAction(false);
     }
   };
 
@@ -381,12 +507,22 @@ export default function BankManagementModal({
 
         {/* টোস্ট নোটিফিকেশন */}
         {toast && (
-          <div className="px-6 py-2 bg-emerald-50 border-b border-emerald-200/80 text-[#15803D] text-xs font-medium flex items-center justify-between">
+          <div
+            className={`px-6 py-2 border-b text-xs font-medium flex items-center justify-between ${
+              toast.type === 'error'
+                ? 'bg-red-50 border-red-200/80 text-[#B91C1C]'
+                : 'bg-emerald-50 border-emerald-200/80 text-[#15803D]'
+            }`}
+          >
             <div className="flex items-center space-x-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {toast.type === 'error' ? (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              )}
               <span>{toast.message}</span>
             </div>
-            <button onClick={() => setToast(null)} className="text-[#15803D] hover:underline cursor-pointer p-1">
+            <button onClick={() => setToast(null)} className="hover:underline cursor-pointer p-1">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -410,14 +546,14 @@ export default function BankManagementModal({
                     {currencySymbol}{Math.round(totalBankBalance).toLocaleString('bn-BD')}
                   </div>
                   <p className="text-xs text-[#525252]">
-                    মোট <span className="font-mono tabular-nums">{bankAccounts.length}</span>টি সক্রিয় হিসাবের সমন্বিত ব্যালেন্স
+                    মোট <span className="font-mono tabular-nums">{activeAccountsCount}</span>টি সক্রিয় ({bankAccounts.length}টি মোট) হিসাবের সমন্বিত ব্যালেন্স
                   </p>
                 </div>
 
                 <div className="flex items-center space-x-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setShowAddAccountModal(true)}
+                    onClick={openAddAccountModal}
                     className="px-3.5 py-1.5 text-xs font-medium rounded-md text-white bg-[#0F172A] hover:bg-slate-800 transition-colors duration-150 cursor-pointer flex items-center space-x-1.5 min-h-[44px] sm:min-h-[36px]"
                   >
                     <PlusCircle className="w-3.5 h-3.5" />
@@ -435,58 +571,116 @@ export default function BankManagementModal({
               </div>
 
               {/* ব্যাংক অ্যাকাউন্ট কার্ডস গ্রিড */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {bankAccounts.map((acc) => {
-                  const bal = Number(acc.CurrentBalance || 0);
-                  const isMfs = acc.AccountType === 'MFS Merchant';
+              {bankAccounts.length === 0 ? (
+                <div className="p-8 bg-white rounded-lg border border-neutral-200/80 text-center space-y-3">
+                  <Landmark className="w-8 h-8 text-[#737373] mx-auto" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#111111]">কোনো ব্যাংক অ্যাকাউন্ট যুক্ত নেই</h3>
+                    <p className="text-xs text-[#525252] mt-0.5">
+                      প্রথম ব্যাংক বা MFS (বিকাশ/নগদ) অ্যাকাউন্ট যোগ করে হিসাব শুরু করুন।
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openAddAccountModal}
+                    className="px-4 py-2 text-xs font-medium rounded-md text-white bg-[#0F172A] hover:bg-slate-800 transition-colors cursor-pointer inline-flex items-center space-x-1.5"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    <span>+ নতুন ব্যাংক অ্যাকাউন্ট যোগ করুন</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {bankAccounts.map((acc) => {
+                    const bal = Number(acc.CurrentBalance || 0);
+                    const isMfs = acc.AccountType === 'MFS Merchant';
+                    const isInactive = acc.Status === 'Inactive';
+                    const branchLabel = acc.Branch || acc.BranchName || 'Main Branch';
 
-                  return (
-                    <div
-                      key={acc.AccountID}
-                      className="p-4 bg-white rounded-lg border border-neutral-200/80 hover:border-neutral-300 transition-colors duration-150 flex flex-col justify-between space-y-3"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <div>
-                            <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
-                              {acc.BankName}
-                            </h3>
-                            <span className="text-xs text-[#525252] block font-mono tabular-nums">
-                              A/C: {acc.AccountNumber}
-                            </span>
+                    return (
+                      <div
+                        key={acc.AccountID}
+                        className={`p-4 bg-white rounded-lg border border-neutral-200/80 hover:border-neutral-300 transition-colors duration-150 flex flex-col justify-between space-y-3 ${
+                          isInactive ? 'opacity-70' : ''
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-semibold tracking-tight text-[#111111] truncate">
+                                {acc.BankName}
+                              </h3>
+                              {acc.AccountName && (
+                                <span className="text-[11px] text-[#525252] block truncate">
+                                  {acc.AccountName}
+                                </span>
+                              )}
+                              <span className="text-xs text-[#525252] block font-mono tabular-nums truncate">
+                                A/C: {acc.AccountNumber || 'N/A'}
+                              </span>
+                            </div>
+                            <div className="flex flex-col items-end gap-1 shrink-0">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono tabular-nums border ${
+                                isMfs ? 'bg-amber-50 text-[#B45309] border-amber-200/80' : 'bg-[#F5F5F5] text-[#111111] border-neutral-200/80'
+                              }`}>
+                                {acc.AccountType}
+                              </span>
+                              {isInactive && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-neutral-100 text-[#737373] border border-neutral-200/80">
+                                  Inactive
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono tabular-nums border ${
-                            isMfs ? 'bg-amber-50 text-[#B45309] border-amber-200/80' : 'bg-[#F5F5F5] text-[#111111] border-neutral-200/80'
-                          }`}>
-                            {acc.AccountType}
-                          </span>
+
+                          <div className="pt-2 border-t border-neutral-200/80">
+                            <span className="text-[11px] font-medium uppercase tracking-wider text-[#737373] block mb-0.5">বর্তমান জমা ব্যালেন্স</span>
+                            <div className="text-xl font-semibold font-mono tracking-tight tabular-nums text-[#111111]">
+                              {currencySymbol}{Math.round(bal).toLocaleString('bn-BD')}
+                            </div>
+                          </div>
                         </div>
 
-                        <div className="pt-2 border-t border-neutral-200/80">
-                          <span className="text-[11px] font-medium uppercase tracking-wider text-[#737373] block mb-0.5">বর্তমান জমা ব্যালেন্স</span>
-                          <div className="text-xl font-semibold font-mono tracking-tight tabular-nums text-[#111111]">
-                            {currencySymbol}{Math.round(bal).toLocaleString('bn-BD')}
+                        <div className="pt-2 border-t border-neutral-200/80 flex items-center justify-between gap-2 text-xs text-[#737373]">
+                          <span className="truncate">{branchLabel}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {onUpdateBankAccount && (
+                              <button
+                                type="button"
+                                onClick={() => openEditAccountModal(acc)}
+                                className="p-1.5 rounded-md border border-neutral-200/80 text-[#525252] hover:text-[#111111] hover:bg-[#F5F5F5] transition-colors cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
+                                title="ব্যাংক তথ্য সংশোধন করুন"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {onDeleteBankAccount && (
+                              <button
+                                type="button"
+                                onClick={() => requestDeleteAccount(acc)}
+                                className="p-1.5 rounded-md border border-neutral-200/80 text-[#525252] hover:text-[#B91C1C] hover:bg-red-50 hover:border-red-200 transition-colors cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
+                                title="ব্যাংক অ্যাকাউন্ট মুছে ফেলুন"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedAccountId(acc.AccountID);
+                                setActiveTab('deposit');
+                              }}
+                              className="pl-1.5 text-[#0F172A] hover:underline font-medium cursor-pointer min-h-[36px] flex items-center whitespace-nowrap"
+                            >
+                              ডিপোজিট করুন →
+                            </button>
                           </div>
                         </div>
                       </div>
-
-                      <div className="pt-2 border-t border-neutral-200/80 flex items-center justify-between text-xs text-[#737373]">
-                        <span className="truncate">{acc.Branch || 'Main Branch'}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedAccountId(acc.AccountID);
-                            setActiveTab('deposit');
-                          }}
-                          className="text-[#0F172A] hover:underline font-medium cursor-pointer min-h-[44px] sm:min-h-[36px] flex items-center"
-                        >
-                          ডিপোজিট করুন →
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -859,12 +1053,15 @@ export default function BankManagementModal({
                         <th className="py-2.5 px-3 text-right">খরচ / তোলা (-)</th>
                         <th className="py-2.5 px-3 text-right">অবশিষ্ট ব্যালেন্স</th>
                         <th className="py-2.5 px-3">এন্ট্রিকারী</th>
+                        {onDeleteBankTransaction && (
+                          <th className="py-2.5 px-3 text-right">অ্যাকশন</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-200/80">
                       {filteredTransactions.length === 0 ? (
                         <tr>
-                          <td colSpan="8" className="py-8 text-center text-[#737373]">
+                          <td colSpan={onDeleteBankTransaction ? 9 : 8} className="py-8 text-center text-[#737373]">
                             কোনো ব্যাংক লেনদেন রেকর্ড পাওয়া যায়নি।
                           </td>
                         </tr>
@@ -909,6 +1106,18 @@ export default function BankManagementModal({
                               <td className="py-2.5 px-3 text-[#525252]">
                                 {tx.PerformedBy || 'Admin'}
                               </td>
+                              {onDeleteBankTransaction && (
+                                <td className="py-2.5 px-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTxConfirm(tx)}
+                                    className="p-1.5 rounded-md border border-neutral-200/80 text-[#525252] hover:text-[#B91C1C] hover:bg-red-50 hover:border-red-200 transition-colors cursor-pointer"
+                                    title="ভুল লেনদেন মুছে ফেলুন"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              )}
                             </tr>
                           );
                         })
@@ -922,25 +1131,28 @@ export default function BankManagementModal({
         </div>
 
         {/* =================================================================== */}
-        {/* সাব-মডাল: নতুন ব্যাংক অ্যাকাউন্ট সংযোজন */}
+        {/* সাব-মডাল: নতুন ব্যাংক অ্যাকাউন্ট সংযোজন ও সংশোধন */}
         {/* =================================================================== */}
         {showAddAccountModal && (
           <div className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-neutral-900/40">
             <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-md p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-neutral-200/80 pb-2.5">
                 <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
-                  নতুন ব্যাংক অ্যাকাউন্ট যোগ করুন
+                  {editingAccount ? 'ব্যাংক অ্যাকাউন্টের তথ্য সংশোধন করুন' : 'নতুন ব্যাংক অ্যাকাউন্ট যোগ করুন'}
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setShowAddAccountModal(false)}
-                  className="text-[#737373] hover:text-[#111111] p-1.5 rounded-md hover:bg-[#F5F5F5] min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center"
+                  onClick={() => {
+                    setShowAddAccountModal(false);
+                    setEditingAccount(null);
+                  }}
+                  className="text-[#737373] hover:text-[#111111] p-1.5 rounded-md hover:bg-[#F5F5F5] min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleCreateAccount} className="space-y-3 text-xs">
+              <form onSubmit={handleSaveAccount} className="space-y-3 text-xs">
                 <div>
                   <label className="block text-xs font-medium text-[#111111] mb-1">ব্যাংকের নাম *</label>
                   <input
@@ -1005,36 +1217,189 @@ export default function BankManagementModal({
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#111111] mb-1">প্রারম্ভিক ব্যালেন্স (Opening Balance ৳)</label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    placeholder="0"
-                    value={newOpeningBalance}
-                    onChange={(e) => setNewOpeningBalance(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-white border border-neutral-200/80 rounded-md text-xs font-mono tabular-nums text-[#111111] focus:outline-none focus:border-[#0F172A] min-h-[44px] sm:min-h-[36px]"
-                  />
-                </div>
+                {editingAccount ? (
+                  <div className="grid grid-cols-2 gap-2.5 items-end">
+                    <div>
+                      <label className="block text-xs font-medium text-[#111111] mb-1">অ্যাকাউন্ট স্ট্যাটাস</label>
+                      <select
+                        value={newAccountStatus}
+                        onChange={(e) => setNewAccountStatus(e.target.value)}
+                        className="w-full px-3 py-1.5 bg-white border border-neutral-200/80 rounded-md text-xs text-[#111111] focus:outline-none focus:border-[#0F172A] min-h-[44px] sm:min-h-[36px]"
+                      >
+                        <option value="Active">Active (সক্রিয়)</option>
+                        <option value="Inactive">Inactive (নিষ্ক্রিয়)</option>
+                      </select>
+                    </div>
+                    <div className="px-3 py-2 bg-[#F5F5F5] border border-neutral-200/80 rounded-md text-[11px] text-[#525252]">
+                      বর্তমান ব্যালেন্স:{' '}
+                      <strong className="font-mono tabular-nums text-[#111111]">
+                        {currencySymbol}{Math.round(Number(editingAccount.CurrentBalance || 0)).toLocaleString('bn-BD')}
+                      </strong>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-medium text-[#111111] mb-1">প্রারম্ভিক ব্যালেন্স (Opening Balance ৳)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      placeholder="0"
+                      value={newOpeningBalance}
+                      onChange={(e) => setNewOpeningBalance(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-white border border-neutral-200/80 rounded-md text-xs font-mono tabular-nums text-[#111111] focus:outline-none focus:border-[#0F172A] min-h-[44px] sm:min-h-[36px]"
+                    />
+                  </div>
+                )}
 
                 <div className="pt-2 flex items-center justify-end space-x-2">
                   <button
                     type="button"
-                    onClick={() => setShowAddAccountModal(false)}
-                    className="px-3 py-1.5 text-xs font-medium rounded-md text-[#111111] bg-white border border-neutral-200/80 hover:bg-[#F5F5F5] min-h-[44px] sm:min-h-[36px]"
+                    onClick={() => {
+                      setShowAddAccountModal(false);
+                      setEditingAccount(null);
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium rounded-md text-[#111111] bg-white border border-neutral-200/80 hover:bg-[#F5F5F5] min-h-[44px] sm:min-h-[36px] cursor-pointer"
                   >
                     বাতিল
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmittingAccount}
-                    className="px-4 py-1.5 text-xs font-medium rounded-md text-white bg-[#0F172A] hover:bg-slate-800 disabled:opacity-40 min-h-[44px] sm:min-h-[36px]"
+                    className="px-4 py-1.5 text-xs font-medium rounded-md text-white bg-[#0F172A] hover:bg-slate-800 disabled:opacity-40 min-h-[44px] sm:min-h-[36px] cursor-pointer"
                   >
-                    {isSubmittingAccount ? 'সংরক্ষণ হচ্ছে...' : 'সংরক্ষণ করুন'}
+                    {isSubmittingAccount
+                      ? 'সংরক্ষণ হচ্ছে...'
+                      : editingAccount
+                      ? 'আপডেট সংরক্ষণ করুন'
+                      : 'সংরক্ষণ করুন'}
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* সাব-মডাল: ব্যাংক অ্যাকাউন্ট ডিলিট কনফার্মেশন */}
+        {/* =================================================================== */}
+        {deleteAccountConfirm && (
+          <div className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-neutral-900/40">
+            <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-md p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-md bg-red-50 border border-red-200/80 text-[#B91C1C] flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[#111111]">
+                    ব্যাংক অ্যাকাউন্ট মুছে ফেলতে চান?
+                  </h3>
+                  <p className="text-xs text-[#525252] mt-1">
+                    <strong>{deleteAccountConfirm.account.BankName}</strong> (A/C: <span className="font-mono">{deleteAccountConfirm.account.AccountNumber || 'N/A'}</span>) • ব্যালেন্স:{' '}
+                    <span className="font-mono font-semibold">
+                      {currencySymbol}{Math.round(Number(deleteAccountConfirm.account.CurrentBalance || 0)).toLocaleString('bn-BD')}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {deleteAccountConfirm.nonOpeningTxCount > 0 ? (
+                <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-md text-xs text-[#B45309] space-y-1">
+                  <div className="font-semibold">
+                    সতর্কতা: এই অ্যাকাউন্টে {deleteAccountConfirm.nonOpeningTxCount}টি লেনদেন রেকর্ড রয়েছে।
+                  </div>
+                  <p className="text-[11px]">
+                    পুরনো হিসাব ও অডিট ইতিহাস অক্ষুণ্ণ রাখতে চাইলে অ্যাকাউন্টটি শুধু <strong>Inactive</strong> করে রাখতে পারেন, অথবা ভুল এন্ট্রি হলে অ্যাকাউন্ট ও এর সকল লেনদেন স্থায়ীভাবে মুছে ফেলতে পারেন।
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-[#525252]">
+                  এটি লোকাল স্টোরেজ এবং আপনার গুগল শিটের <span className="font-mono">BankAccounts</span> ট্যাব থেকে স্থায়ীভাবে মুছে যাবে।
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isDeletingAction}
+                  onClick={() => setDeleteAccountConfirm(null)}
+                  className="px-3 py-1.5 text-xs font-medium rounded-md text-[#111111] bg-white border border-neutral-200/80 hover:bg-[#F5F5F5] cursor-pointer"
+                >
+                  বাতিল
+                </button>
+                {deleteAccountConfirm.nonOpeningTxCount > 0 && onUpdateBankAccount && (
+                  <button
+                    type="button"
+                    disabled={isDeletingAction}
+                    onClick={handleDeactivateAccountInstead}
+                    className="px-3 py-1.5 text-xs font-medium rounded-md text-[#111111] bg-amber-50 border border-amber-200/80 hover:bg-amber-100 cursor-pointer"
+                  >
+                    শুধু Inactive করুন
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isDeletingAction}
+                  onClick={() => handleConfirmDeleteAccount({ deleteTransactions: true })}
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-md text-white bg-[#B91C1C] hover:bg-red-800 disabled:opacity-40 cursor-pointer"
+                >
+                  {isDeletingAction
+                    ? 'মুছে ফেলা হচ্ছে...'
+                    : deleteAccountConfirm.nonOpeningTxCount > 0
+                    ? 'অ্যাকাউন্ট ও সব লেনদেন মুছুন'
+                    : 'নিশ্চিত ডিলিট করুন'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* সাব-মডাল: ব্যাংক লেনদেন ডিলিট কনফার্মেশন */}
+        {/* =================================================================== */}
+        {deleteTxConfirm && (
+          <div className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-neutral-900/40">
+            <div className="bg-white rounded-lg border border-neutral-200/80 w-full max-w-md p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-md bg-red-50 border border-red-200/80 text-[#B91C1C] flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[#111111]">
+                    ব্যাংক লেনদেন মুছে ফেলতে চান?
+                  </h3>
+                  <p className="text-xs text-[#525252] mt-1">
+                    <strong>{deleteTxConfirm.BankName}</strong> • {deleteTxConfirm.Type === 'DEPOSIT' ? 'ডিপোজিট' : 'উত্তোলন'}{' '}
+                    <span className="font-mono font-semibold">
+                      {currencySymbol}{Number(deleteTxConfirm.Amount || 0).toLocaleString('bn-BD')}
+                    </span>
+                    {deleteTxConfirm.ReferenceNo ? ` (${deleteTxConfirm.ReferenceNo})` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-[#525252]">
+                এই লেনদেনটি লোকাল ও গুগল শিট থেকে মুছে ফেলা হবে এবং সংশ্লিষ্ট ব্যাংক অ্যাকাউন্টের বর্তমান ব্যালেন্স স্বয়ংক্রিয়ভাবে রিভার্স/সমন্বয় করা হবে।
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isDeletingAction}
+                  onClick={() => setDeleteTxConfirm(null)}
+                  className="px-3 py-1.5 text-xs font-medium rounded-md text-[#111111] bg-white border border-neutral-200/80 hover:bg-[#F5F5F5] cursor-pointer"
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingAction}
+                  onClick={handleConfirmDeleteTransaction}
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-md text-white bg-[#B91C1C] hover:bg-red-800 disabled:opacity-40 cursor-pointer"
+                >
+                  {isDeletingAction ? 'সমন্বয় হচ্ছে...' : 'মুছে ফেলুন ও ব্যালেন্স ঠিক করুন'}
+                </button>
+              </div>
             </div>
           </div>
         )}

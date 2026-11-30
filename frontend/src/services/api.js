@@ -2421,8 +2421,14 @@ export const postAddBankAccount = (apiUrl, accountData) =>
 export const postUpdateBankAccount = (apiUrl, accountId, updateData) =>
   postGasAction(apiUrl, 'updateBankAccount', { accountId, ...updateData });
 
+export const postDeleteBankAccount = (apiUrl, accountId, options = {}) =>
+  postGasAction(apiUrl, 'deleteBankAccount', { accountId, ...options });
+
 export const postSaveBankTransaction = (apiUrl, txData) =>
   postGasAction(apiUrl, 'saveBankTransaction', txData);
+
+export const postDeleteBankTransaction = (apiUrl, transactionId, options = {}) =>
+  postGasAction(apiUrl, 'deleteBankTransaction', { transactionId, ...options });
 
 export const postDeleteOrder = (apiUrl, orderId) =>
   postGasAction(apiUrl, 'deleteOrder', { orderId });

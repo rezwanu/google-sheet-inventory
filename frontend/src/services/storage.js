@@ -3818,11 +3818,108 @@ export function updateBankAccountLocally(accountId, updateData) {
     ...accounts[idx],
     ...updateData,
     AccountID: accountId,
-    CurrentBalance: updateData.CurrentBalance !== undefined ? Number(updateData.CurrentBalance) : accounts[idx].CurrentBalance
+    Branch: updateData.Branch !== undefined
+      ? updateData.Branch
+      : (updateData.BranchName !== undefined ? updateData.BranchName : accounts[idx].Branch),
+    CurrentBalance: updateData.CurrentBalance !== undefined ? Number(updateData.CurrentBalance) : accounts[idx].CurrentBalance,
+    UpdatedAt: new Date().toISOString()
   };
 
   saveLocalBankAccounts(accounts);
-  return accounts[idx];
+  logAuditEventLocally({
+    actionType: 'UPDATE_BANK_ACCOUNT',
+    module: 'BankManagement',
+    description: `ব্যাংক অ্যাকাউন্ট আপডেট করা হয়েছে: ${accounts[idx].BankName} (${accounts[idx].AccountNumber})`,
+    details: accounts[idx]
+  });
+  return getLocalBankAccounts().find(a => a.AccountID === accountId) || accounts[idx];
+}
+
+export function deleteBankAccountLocally(accountId, { deleteTransactions = false } = {}) {
+  const cleanId = String(accountId || '').trim();
+  if (!cleanId) return null;
+
+  const accounts = getLocalBankAccounts();
+  const target = accounts.find(a => String(a.AccountID || '').trim() === cleanId);
+  if (!target) return null;
+
+  const remainingAccounts = accounts.filter(a => String(a.AccountID || '').trim() !== cleanId);
+  saveLocalBankAccounts(remainingAccounts);
+
+  const transactions = getLocalBankTransactions();
+  let removedTransactionsCount = 0;
+  const remainingTxs = transactions.filter((t) => {
+    if (String(t.AccountID || '').trim() !== cleanId) return true;
+    const isOpening = String(t.ReferenceNo || '').trim() === 'OPENING-BAL';
+    if (deleteTransactions || isOpening) {
+      removedTransactionsCount++;
+      return false;
+    }
+    return true;
+  });
+  if (removedTransactionsCount > 0) {
+    saveLocalBankTransactions(remainingTxs);
+  }
+
+  logAuditEventLocally({
+    actionType: 'DELETE_BANK_ACCOUNT',
+    module: 'BankManagement',
+    description: `ব্যাংক অ্যাকাউন্ট মুছে ফেলা হয়েছে: ${target.BankName} (${target.AccountNumber || cleanId})`,
+    details: { accountId: cleanId, deleteTransactions, removedTransactionsCount }
+  });
+
+  return {
+    deletedAccount: target,
+    bankAccounts: remainingAccounts,
+    bankTransactions: remainingTxs,
+    removedTransactionsCount
+  };
+}
+
+export function deleteBankTransactionLocally(transactionId, { reverseBalance = true } = {}) {
+  const cleanId = String(transactionId || '').trim();
+  if (!cleanId) return null;
+
+  const transactions = getLocalBankTransactions();
+  const targetTx = transactions.find(t => String(t.TransactionID || '').trim() === cleanId);
+  if (!targetTx) return null;
+
+  const accounts = getLocalBankAccounts();
+  if (reverseBalance) {
+    const accIdx = accounts.findIndex(a => String(a.AccountID || '').trim() === String(targetTx.AccountID || '').trim());
+    if (accIdx !== -1) {
+      const amt = Math.max(0, Number(targetTx.Amount) || 0);
+      const txType = String(targetTx.Type || 'DEPOSIT').trim().toUpperCase();
+      let nextBal = Number(accounts[accIdx].CurrentBalance) || 0;
+      if (txType === 'DEPOSIT') {
+        nextBal = Math.max(0, nextBal - amt);
+      } else if (txType === 'WITHDRAW' || txType === 'EXPENSE' || txType === 'TRANSFER') {
+        nextBal += amt;
+      }
+      accounts[accIdx] = {
+        ...accounts[accIdx],
+        CurrentBalance: nextBal,
+        UpdatedAt: new Date().toISOString()
+      };
+      saveLocalBankAccounts(accounts);
+    }
+  }
+
+  const remainingTxs = transactions.filter(t => String(t.TransactionID || '').trim() !== cleanId);
+  saveLocalBankTransactions(remainingTxs);
+
+  logAuditEventLocally({
+    actionType: 'DELETE_BANK_TRANSACTION',
+    module: 'BankManagement',
+    description: `ব্যাংক লেনদেন মুছে ফেলা হয়েছে: ${targetTx.BankName} — ৳${Number(targetTx.Amount || 0).toLocaleString('bn-BD')} (${targetTx.TransactionID})`,
+    details: { transactionId: cleanId, reverseBalance }
+  });
+
+  return {
+    deletedTransaction: targetTx,
+    bankAccounts: getLocalBankAccounts(),
+    bankTransactions: remainingTxs
+  };
 }
 
 export function getLocalBankTransactions() {

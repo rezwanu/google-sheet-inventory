@@ -4200,8 +4200,16 @@ function doPost(e) {
         result = handleUpdateBankAccount(spreadsheet, payload);
         break;
 
+      case 'deleteBankAccount':
+        result = handleDeleteBankAccount(spreadsheet, payload);
+        break;
+
       case 'saveBankTransaction':
         result = handleSaveBankTransaction(spreadsheet, payload);
+        break;
+
+      case 'deleteBankTransaction':
+        result = handleDeleteBankTransaction(spreadsheet, payload);
         break;
 
       case 'deleteOrder':
@@ -9103,6 +9111,87 @@ function handleSaveBankTransaction(spreadsheet, payload) {
     message: 'ব্যাংক লেনদেন সফলভাবে সংরক্ষিত হয়েছে!',
     data: { transaction: mainTx, transactions: createdTxs }
   };
+}
+
+function handleDeleteBankAccount(spreadsheet, payload) {
+  const bankSheet = ensureBankAccountsSheet(spreadsheet);
+  const txnSheet = ensureBankTransactionsSheet(spreadsheet);
+  const accountId = String(payload.AccountID || payload.accountId || '').trim();
+  const deleteTransactions = Boolean(payload.deleteTransactions);
+  if (!accountId) return { success: false, message: 'AccountID আবশ্যক।' };
+
+  const deleted = deleteSheetRowById(bankSheet, ['AccountID', 'ID'], accountId);
+
+  let removedTxCount = 0;
+  if (txnSheet && txnSheet.getLastRow() > 1) {
+    const headers = txnSheet.getRange(1, 1, 1, txnSheet.getLastColumn()).getValues()[0];
+    const accCol = findCol(headers, 'AccountID');
+    const refCol = findCol(headers, 'ReferenceNo');
+    if (accCol !== -1) {
+      const lastRow = txnSheet.getLastRow();
+      const rows = txnSheet.getRange(2, 1, lastRow - 1, txnSheet.getLastColumn()).getValues();
+      for (let r = rows.length - 1; r >= 0; r--) {
+        const rowAccId = String(rows[r][accCol] || '').trim();
+        const rowRef = refCol !== -1 ? String(rows[r][refCol] || '').trim() : '';
+        if (rowAccId === accountId && (deleteTransactions || rowRef === 'OPENING-BAL')) {
+          txnSheet.deleteRow(r + 2);
+          removedTxCount++;
+        }
+      }
+    }
+  }
+
+  SpreadsheetApp.flush();
+  return deleted
+    ? {
+        success: true,
+        message: `ব্যাংক অ্যাকাউন্ট (${accountId}) গুগল শিট থেকে মুছে ফেলা হয়েছে।`,
+        data: { accountId, removedTxCount }
+      }
+    : {
+        success: false,
+        notFound: true,
+        message: `ব্যাংক অ্যাকাউন্ট (${accountId}) গুগল শিটে পাওয়া যায়নি।`,
+        data: { accountId, removedTxCount }
+      };
+}
+
+function handleDeleteBankTransaction(spreadsheet, payload) {
+  const bankSheet = ensureBankAccountsSheet(spreadsheet);
+  const txnSheet = ensureBankTransactionsSheet(spreadsheet);
+  const txId = String(payload.TransactionID || payload.transactionId || '').trim();
+  const reverseBalance = payload.reverseBalance !== false;
+  if (!txId) return { success: false, message: 'TransactionID আবশ্যক।' };
+
+  const txns = getSheetRowsAsObjects(SHEETS.BANK_TRANSACTIONS);
+  const existingTx = txns.find(t => String(t.TransactionID || '').trim() === txId);
+  const nowStr = new Date().toISOString();
+
+  if (existingTx && reverseBalance) {
+    const accounts = getSheetRowsAsObjects(SHEETS.BANK_ACCOUNTS);
+    const acc = accounts.find(a => String(a.AccountID || '').trim() === String(existingTx.AccountID || '').trim());
+    if (acc) {
+      const amt = Math.max(0, Number(existingTx.Amount) || 0);
+      const txType = String(existingTx.Type || 'DEPOSIT').trim().toUpperCase();
+      let nextBal = Number(acc.CurrentBalance) || 0;
+      if (txType === 'DEPOSIT') {
+        nextBal = Math.max(0, nextBal - amt);
+      } else if (txType === 'WITHDRAW' || txType === 'EXPENSE' || txType === 'TRANSFER') {
+        nextBal += amt;
+      }
+      upsertSheetRowById(bankSheet, ['AccountID', 'ID'], acc.AccountID, {
+        ...acc,
+        CurrentBalance: nextBal,
+        UpdatedAt: nowStr
+      });
+    }
+  }
+
+  const deleted = deleteSheetRowById(txnSheet, ['TransactionID', 'ID'], txId);
+  SpreadsheetApp.flush();
+  return deleted
+    ? { success: true, message: `ব্যাংক লেনদেন (${txId}) মুছে ফেলা হয়েছে এবং ব্যালেন্স সমন্বয় করা হয়েছে।` }
+    : { success: false, notFound: true, message: `ব্যাংক লেনদেন (${txId}) গুগল শিটে পাওয়া যায়নি।` };
 }
 
 /**

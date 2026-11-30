@@ -1,8 +1,8 @@
 # ৫. হিসাব, অডিট ও ব্যাক-অফিস: পূর্ণাঙ্গ অডিট ও বাস্তবায়ন রিপোর্ট
 
-> **সংস্করণ:** ৩.০ (দোকানের খরচের খাতা সহজীকরণ ও আধুনিকায়ন সম্পূর্ণ বাস্তবায়িত)  
-> **তারিখ:** ২৪ নভেম্বর, ২০২৬  
-> **প্রজেক্ট:** পাবনা বস্ত্রালয় ইআরপি / পিওএস (Pabna Bostraloy POS)  
+> **সংস্করণ:** ৫.০ (ব্যাংক হিসাব ও ডিপোজিট Edit/Delete, গুগল শিট সিঙ্ক ও ব্যাক-অফিস অডিট সম্পূর্ণ বাস্তবায়িত)  
+> **তারিখ:** ৩০ নভেম্বর, ২০২৬  
+> **প্রজেক্ট:** হোয়াইট-লেবেল ইআরপি / পিওএস (White-Label POS & Inventory)  
 > **অবস্থা:** ✅ **সকল ফিচার সফলভাবে ডেভেলপমেন্ট সম্পন্ন ও প্রোডাকশন বিল্ড পরীক্ষিত (Vite v6.4.4 - Passed)**  
 > **ডেটা নিরাপত্তা নীতি:** 🛡️ **শতভাগ ব্যাকওয়ার্ড কম্প্যাটিবল — বিদ্যমান কোনো ডেটার ক্ষতি হয়নি (Zero Harm to Old Data)**
 
@@ -10,7 +10,7 @@
 
 ## ১. ভূমিকা ও কার্যবিবরণী (Overview & Status)
 
-পাবনা বস্ত্রালয় পিওএস ও ইআরপি সিস্টেমের **"৫. হিসাব, অডিট ও ব্যাক-অফিস"** (`id: 'finance'`) সেকশনে থাকা ৮টি মডিউলের মধ্যকার সমস্ত সংযোগ স্থাপন সম্পন্ন হয়েছে।
+হোয়াইট-লেবেল পিওএস ও ইআরপি সিস্টেমের **"৫. হিসাব, অডিট ও ব্যাক-অফিস"** (`id: 'finance'`) সেকশনে থাকা ৮টি মডিউলের মধ্যকার সমস্ত সংযোগ স্থাপন সম্পন্ন হয়েছে।
 
 ব্যবহারকারীর কঠোর নির্দেশনা ছিল: **পুরানো কোনো ডেটার যেন ক্ষতি না হয় (No Breakage / Zero Harm to Old Data)।** এই নীতি অক্ষুণ্ণ রেখে বিদ্যমান `pos_expenses` লোকাল স্টোরেজ কী এবং গুগল শিটের `Expenses` ট্যাবের হেডার বিন্যাস হুবহু বজায় রেখে খরচের খাতাকে অতি সহজ, দ্রুত এবং ক্যাশিয়ার-বান্ধব রূপান্তরে সকল উন্নয়ন সফলভাবে সম্পন্ন করা হয়েছে।
 
@@ -23,7 +23,7 @@
 | **১** | **দৈনিক ক্যাশ ড্রয়ার (EOD)** | `frontend/src/components/CashRegisterModal.jsx` | `pos_active_register`,<br>`pos_cash_registers` | `CashRegister` (`SHEETS.CASH_REGISTER`) | ✅ **সিঙ্ক সম্পন্ন:** দোকান থেকে ব্যাংকে ক্যাশ জমা (Cash Out) এবং ব্যাংক থেকে ক্যাশ উত্তোলন (Cash In) ড্রয়ার সেশনের সাথে অটোমেটিক সমন্বয়। |
 | **২** | **কাটা কাপড় ক্যালকুলেটর** | `frontend/src/components/QuickCalculatorModal.jsx` | ইন-মেমোরি স্টেট + `pos_fabric_calculator_items` | প্রযোজ্য নয় | ✅ **কার্ট লিংক সম্পন্ন:** ক্যালকুলেটর থেকে একক বা মাল্টিপল কাটা কাপড়ের মাপ ও দর সরাসরি ১-ক্লিকে পিওএস বিক্রয় কার্টে পুশ করার বাটন যুক্ত। |
 | **৩** | **লাভ-ক্ষতি ও P&L রিপোর্ট** | `frontend/src/components/AnalyticsDashboard.jsx` | `pos_monthly_pnl`,<br>`pos_sales_history`,<br>`pos_expenses` | `MonthlyPnL` (`SHEETS.MONTHLY_PNL`) | ✅ **লিকুইডিটি কার্ড সম্পন্ন:** শীর্ষে রিয়েল-টাইম "মোট তরল মূলধন ও তারল্য স্থিতি" কার্ড (কাউন্টার ক্যাশ + সমস্ত ব্যাংকের ব্যালেন্স) যুক্ত। |
-| **৪** | **ব্যাংক হিসাব ও ডিপোজিট** | `frontend/src/components/BankManagementModal.jsx` | `pos_bank_accounts`,<br>`pos_bank_transactions` | `BankAccounts`,<br>`BankTransactions` (নতুন যুক্ত) | ✅ **ক্লাউড ও ড্রয়ার সিঙ্ক সম্পন্ন:** গুগল শিট ব্যাকএন্ডে নতুন টেবিল ও অটো-ড্রয়ার সমন্বয় সক্রিয়। |
+| **৪** | **ব্যাংক হিসাব ও ডিপোজিট** | `frontend/src/components/BankManagementModal.jsx` | `pos_bank_accounts`,<br>`pos_bank_transactions` | `BankAccounts`,<br>`BankTransactions` | ✅ **ক্লাউড, ড্রয়ার ও CRUD সিঙ্ক সম্পন্ন (v5.0):** গুগল শিট ও লোকাল স্টোরেজে ব্যাংক অ্যাকাউন্ট তৈরি/এডিট/ডিলিট, `Inactive` আর্কাইভ এবং পাসবুক লেনদেন ডিলিট+ব্যালেন্স রিভার্সাল সক্রিয়। |
 | **৫** | **দোকানের খরচের খাতা** | `frontend/src/components/ExpensesModal.jsx`,<br>`frontend/src/components/PosQuickExpenseModal.jsx` | `pos_expenses`,<br>`pos_recurring_bills`,<br>`pos_expense_budgets` | `Expenses` (`SHEETS.EXPENSES`) | ✅ **সম্পূর্ণ আধুনিকায়িত ও সক্রিয়:** ১-ট্যাপ এক্সপ্রেস বাটন, POS মিনি ক্যাশ-আউট (Alt+E / F5), স্মার্ট টেক্সট পার্সার, স্টাফ খোরাকি ও নিট স্যালারি লেজার, মাসিক ফিক্সড বিল চেকলিস্ট, ক্যামেরা স্ন্যাপ এবং WhatsApp সারাংশ সম্পন্ন। |
 | **৬** | **সিকিউরিটি অডিট ট্রেইল** | `frontend/src/components/AuditLogsModal.jsx` | `pos_audit_logs` | `AuditLogs` (`SHEETS.AUDIT_LOGS`) | ✅ **সক্রিয়:** ব্যাংক ডিপোজিট, উইথড্র, খরচ, ড্রয়ার ক্লোজিং প্রতিটি কাজের স্বয়ংক্রিয় ইউজার অডিট ট্রেইল তৈরি। |
 | **৭** | **ইউজার ও স্টাফ একাউন্ট** | `frontend/src/components/UsersModal.jsx` | `pos_users`,<br>`pos_staff_attendance` | `Users` (`SHEETS.USERS`),<br>`Attendance` (`SHEETS.ATTENDANCE`) | ✅ **ইন্টিগ্রেটেড:** খরচের খাতায় বেতনের সময় স্টাফ নির্বাচন, দৈনিক খোরাকি সমন্বয় ও দৈনিক হাজিরার সাথে সরাসরি সংযোগ। |
@@ -239,3 +239,34 @@ dist/assets/index-D15b5MPZ.js   3,111.55 kB │ gzip: 661.99 kB
 dist/assets/index-CItoouwH.js   3,120.72 kB │ gzip: 663.78 kB
 ✓ built in 7.62s (Zero Errors)
 ```
+
+---
+
+## 🚀 সংস্করণ ৫.০ (Version 5.0 — ৩০ নভেম্বর, ২০২৬) — ব্যাংক হিসাব ও ডিপোজিট Edit / Delete ও ক্লাউড সিঙ্ক বাস্তবায়ন
+
+> **অবস্থা:** ✅ **বাস্তবায়িত ও প্রোডাকশন বিল্ড পরীক্ষিত (Zero Errors)**  
+> **উদ্দেশ্য:** `@ব্যাংক হিসাব ও ডিপোজিট` মডিউলে ভুল করে যোগ করা ব্যাংক অ্যাকাউন্ট বা ভুল লেনদেন (Deposit / Withdraw / Transfer) নিরাপদে **Edit, Inactive বা Delete** করে লোকাল স্টোরেজ ও গুগল শিটে একসাথে সিঙ্ক করা।
+
+### ১. বাস্তবায়িত উন্নয়নসমূহ
+
+1. **ব্যাকএন্ড / Google Apps Script (`backend/Code.gs`):**
+   * `switch (action)`-এ `deleteBankAccount` এবং `deleteBankTransaction` অ্যাকশন যুক্ত করা হয়েছে।
+   * `handleDeleteBankAccount(spreadsheet, payload)`: `BankAccounts` শিট থেকে `AccountID` অনুযায়ী সারি মুছে ফেলে এবং `deleteTransactions: true` বা `OPENING-BAL` হলে `BankTransactions` শিট থেকেও সংশ্লিষ্ট রো ডিলিট করে `SpreadsheetApp.flush()` চালায়।
+   * `handleDeleteBankTransaction(spreadsheet, payload)`: লেনদেন মুছে ফেলার আগে সেটির পরিমাণ ও ধরন (`DEPOSIT`/`WITHDRAW`/`TRANSFER`) অনুযায়ী `BankAccounts` শিটে সংশ্লিষ্ট অ্যাকাউন্টের `CurrentBalance` স্বয়ংক্রিয়ভাবে রিভার্স/সমন্বয় করে।
+2. **লোকাল স্টোরেজ ও API সার্ভিস (`frontend/src/services/storage.js`, `frontend/src/services/api.js`):**
+   * `storage.js`: `updateBankAccountLocally()`-এ `Branch`/`BranchName` নর্মালাইজেশন ও অডিট লগ যুক্ত করা হয়েছে; নতুন `deleteBankAccountLocally()` ও `deleteBankTransactionLocally()` (স্বয়ংক্রিয় ব্যালেন্স রিভার্সাল ও অডিট লগসহ) তৈরি করা হয়েছে।
+   * `api.js`: `postDeleteBankAccount()` এবং `postDeleteBankTransaction()` এপিআই ফাংশন যুক্ত করা হয়েছে।
+3. **অ্যাপ স্টেট ও অফলাইন কিউ সিঙ্ক (`frontend/src/App.jsx`):**
+   * `handleDeleteBankAccount()` ও `handleDeleteBankTransaction()` হ্যান্ডলার যুক্ত করা হয়েছে এবং `handleUpdateBankAccount()`-সহ সবগুলোতে `UPDATE_BANK_ACCOUNT`, `DELETE_BANK_ACCOUNT` ও `DELETE_BANK_TX` অফলাইন-কিউ সাপোর্ট যোগ করা হয়েছে।
+   * এমবেডেড ও পপআপ উভয় `<BankManagementModal />`-এ `onDeleteBankAccount` ও `onDeleteBankTransaction` প্রপ পাস করা হয়েছে।
+4. **UI লেয়ার (`frontend/src/components/BankManagementModal.jsx`):**
+   * প্রতিটি ব্যাংক অ্যাকাউন্ট কার্ডে **Edit (`Edit3`)** এবং **Delete (`Trash2`)** বাটন যুক্ত করা হয়েছে; পাশাপাশি কার্ডে `AccountName`, `Branch || BranchName` এবং `Inactive` স্ট্যাটাস ব্যাজ প্রদর্শন যুক্ত করা হয়েছে।
+   * একই Add/Edit মডালে অ্যাকাউন্টের নাম, হিসাবধারীর নাম, নম্বর, শাখা, ধরন এবং স্ট্যাটাস (`Active`/`Inactive`) আপডেট করার সুবিধা দেওয়া হয়েছে।
+   * অ্যাকাউন্টে আগে থেকে লেনদেন থাকলে ডিলিট কনফার্মেশন পপআপে **সতর্কতা** এবং নিরাপদ **"শুধু Inactive করুন"** অথবা **"অ্যাকাউন্ট ও সব লেনদেন মুছুন"** অপশন রাখা হয়েছে; কোনো সাধারণ লেনদেন না থাকলে সরাসরি স্থায়ী ডিলিট করা যায়।
+   * **লেনদেন পাসবুক** টেবিলে `অ্যাকশন` কলাম ও ডিলিট বাটন যুক্ত করা হয়েছে, যা কনফার্মেশনের মাধ্যমে লেনদেন মুছে স্বয়ংক্রিয়ভাবে অ্যাকাউন্ট ব্যালেন্স ঠিক করে দেয়।
+5. **ডকুমেন্ট হোয়াইট-লেবেল অ্যালাইনমেন্ট:**
+   * ফাইলের শীর্ষের পুরনো স্টোর-নির্দিষ্ট নাম আপডেট করে হোয়াইট-লেবেল পরিচিতি নিশ্চিত করা হয়েছে।
+
+### ২. ভেরিফিকেশন ফলাফল (v5.0)
+* **ব্যাকএন্ড সিনট্যাক্স চেক (`backend/Code.gs`):** `Code.gs syntax OK` (Exit code `0`)।
+* **ফ্রন্টএন্ড প্রোডাকশন বিল্ড (`npm.cmd run build`):** `✓ 2136 modules transformed`, `✓ built in 8.15s` (কোনো ত্রুটি ছাড়াই সফল)।
