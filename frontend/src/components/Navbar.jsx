@@ -66,6 +66,7 @@ export default function Navbar({
 }) {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
+  const [searchCategory, setSearchCategory] = useState('All');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const userMenuRef = useRef(null);
   const searchWrapperRef = useRef(null);
@@ -89,6 +90,14 @@ export default function Navbar({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const searchCategories = useMemo(() => {
+    const set = new Set(['All']);
+    (Array.isArray(products) ? products : []).forEach((p) => {
+      if (p?.Category) set.add(p.Category);
+    });
+    return Array.from(set);
+  }, [products]);
+
   // গ্লোবাল সার্চ ম্যাচ (পণ্য ও ইনভয়েস)
   const searchResults = useMemo(() => {
     const q = globalQuery.trim().toLowerCase();
@@ -96,23 +105,32 @@ export default function Navbar({
 
     const matchedProducts = (Array.isArray(products) ? products : [])
       .filter((p) => {
+        if (searchCategory !== 'All' && (p.Category || 'General') !== searchCategory) {
+          return false;
+        }
         const name = String(p.ProductName || '').toLowerCase();
+        const cat = String(p.Category || '').toLowerCase();
+        if (!isAdmin) {
+          return name.includes(q) || cat.includes(q);
+        }
         const sku = String(p.ProductID || '').toLowerCase();
         const barcode = String(p.Barcode || '').toLowerCase();
-        return name.includes(q) || sku.includes(q) || barcode.includes(q);
+        return name.includes(q) || cat.includes(q) || sku.includes(q) || barcode.includes(q);
       })
       .slice(0, 5);
 
-    const matchedSales = (Array.isArray(salesHistory) ? salesHistory : [])
-      .filter((s) => {
-        const inv = String(s.invoiceNo || s.InvoiceNumber || s.id || '').toLowerCase();
-        const cust = String(s.customerName || s.CustomerName || '').toLowerCase();
-        return inv.includes(q) || cust.includes(q);
-      })
-      .slice(0, 3);
+    const matchedSales = isAdmin
+      ? (Array.isArray(salesHistory) ? salesHistory : [])
+          .filter((s) => {
+            const inv = String(s.invoiceNo || s.InvoiceNumber || s.id || '').toLowerCase();
+            const cust = String(s.customerName || s.CustomerName || '').toLowerCase();
+            return inv.includes(q) || cust.includes(q);
+          })
+          .slice(0, 3)
+      : [];
 
     return { products: matchedProducts, sales: matchedSales };
-  }, [globalQuery, products, salesHistory]);
+  }, [globalQuery, searchCategory, products, salesHistory, isAdmin]);
 
   const handleNewSale = () => {
     if (onNavigate) onNavigate('pos');
@@ -168,50 +186,64 @@ export default function Navbar({
           </button>
         </div>
 
-        {/* ২. মাঝের অংশ: গ্লোবাল সার্চ বার (shortcut hint /) */}
+        {/* ২. মাঝের অংশ: গ্লোবাল সার্চ বার ও ক্যাটাগরি ড্রপডাউন (shortcut hint /) */}
         <div ref={searchWrapperRef} className="relative flex-1 max-w-md hidden sm:block">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="global-top-search-input"
-              ref={globalSearchInputRef}
-              type="text"
-              value={globalQuery}
-              onFocus={() => setIsSearchOpen(true)}
-              onChange={(e) => {
-                setGlobalQuery(e.target.value);
-                setIsSearchOpen(true);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  setIsSearchOpen(false);
-                  e.currentTarget.blur();
-                } else if (e.key === 'Enter' && searchResults.products.length > 0) {
-                  const first = searchResults.products[0];
-                  if (onAddToCart) onAddToCart(first);
-                  setGlobalQuery('');
-                  setIsSearchOpen(false);
-                }
-              }}
-              placeholder="পণ্য, SKU, বারকোড বা ইনভয়েস খুঁজুন..."
-              className="w-full h-9 pl-8 pr-10 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111] placeholder-[#737373] focus:outline-none focus:bg-white focus:border-[#0F172A] transition-colors"
-            />
-            {globalQuery ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setGlobalQuery('');
-                  setIsSearchOpen(false);
+          <div className="h-9 flex items-center bg-[#FAFAFA] border border-neutral-200/80 rounded-md focus-within:bg-white focus-within:border-[#0F172A] transition-colors overflow-hidden">
+            <select
+              value={searchCategory}
+              onChange={(e) => setSearchCategory(e.target.value)}
+              aria-label="Global search category"
+              className="hidden md:block max-w-[120px] h-full pl-2.5 pr-1.5 text-[11px] font-medium text-[#111111] bg-transparent border-r border-neutral-200/80 focus:outline-none cursor-pointer truncate shrink-0"
+            >
+              {searchCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat === 'All' ? 'All Categories' : cat}
+                </option>
+              ))}
+            </select>
+            <div className="relative flex-1 h-full flex items-center min-w-0">
+              <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="global-top-search-input"
+                ref={globalSearchInputRef}
+                type="text"
+                value={globalQuery}
+                onFocus={() => setIsSearchOpen(true)}
+                onChange={(e) => {
+                  setGlobalQuery(e.target.value);
+                  setIsSearchOpen(true);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#111111] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            ) : (
-              <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-[#737373] bg-white border border-neutral-200 rounded-xs">
-                /
-              </kbd>
-            )}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setIsSearchOpen(false);
+                    e.currentTarget.blur();
+                  } else if (e.key === 'Enter' && searchResults.products.length > 0) {
+                    const first = searchResults.products[0];
+                    if (onAddToCart) onAddToCart(first);
+                    setGlobalQuery('');
+                    setIsSearchOpen(false);
+                  }
+                }}
+                placeholder={isAdmin ? 'পণ্য, SKU, বারকোড বা ইনভয়েস খুঁজুন...' : 'পণ্য খুঁজুন...'}
+                className="w-full h-full pl-8 pr-9 text-xs bg-transparent text-[#111111] placeholder-[#737373] focus:outline-none"
+              />
+              {globalQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGlobalQuery('');
+                    setIsSearchOpen(false);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#111111] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-[#737373] bg-white border border-neutral-200 rounded-xs">
+                  /
+                </kbd>
+              )}
+            </div>
           </div>
 
           {/* গ্লোবাল সার্চ রেজাল্ট ড্রপডাউন */}
@@ -244,9 +276,15 @@ export default function Navbar({
                             <div className="text-xs font-medium text-[#111111] truncate">
                               {prod.ProductName}
                             </div>
-                            <div className="text-[10.5px] font-mono tabular-nums text-[#737373]">
-                              {prod.ProductID} {prod.Barcode ? `• #${prod.Barcode}` : ''} • স্টক: {prod.StockQuantity || 0}
-                            </div>
+                            {isAdmin ? (
+                              <div className="text-[10.5px] font-mono tabular-nums text-[#737373]">
+                                {prod.ProductID} {prod.Barcode ? `• #${prod.Barcode}` : ''} • স্টক: {prod.StockQuantity || 0}
+                              </div>
+                            ) : (
+                              <div className="text-[10.5px] text-[#737373]">
+                                {prod.Category || 'General'} {prod.Unit ? `• ${prod.Unit}` : ''}
+                              </div>
+                            )}
                           </div>
                           <span className="text-xs font-mono tabular-nums font-semibold text-[#111111] shrink-0">
                             {currencySymbol}{Number(prod.SellingPrice || 0).toLocaleString('en-IN')}

@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useRef } from 'react';
+﻿import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Search,
   Plus,
@@ -24,6 +24,8 @@ import BarcodeScannerModal from './BarcodeScannerModal';
 import { calculateExpiryStatus } from '../services/storage';
 import { isFabricUnit } from '../utils/fabricUtils';
 import { StatusBadge, CatalogGridSkeleton, EmptyState, ConfirmDialog } from './ui';
+
+const CATALOG_PAGE_SIZE = 40;
 
 /**
  * ProductCatalog - High-Speed POS Left Panel (Utilitarian Minimalism)
@@ -67,9 +69,15 @@ export default function ProductCatalog({
   const [viewMode, setViewMode] = useState('grid');
   const [showPromoBanner, setShowPromoBanner] = useState(true);
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(CATALOG_PAGE_SIZE);
   const searchInputRef = useRef(null);
+  const loadMoreRef = useRef(null);
 
   const safeProducts = Array.isArray(products) ? products : [];
+
+  useEffect(() => {
+    setVisibleCount(CATALOG_PAGE_SIZE);
+  }, [searchQuery, selectedCategory, stockFilter, sortBy, viewMode]);
 
   const getItemCartQuantity = (productId) => {
     const item = cartItems.find((ci) => ci.productId === productId);
@@ -107,17 +115,53 @@ export default function ProductCatalog({
     });
   }, [coupons]);
 
+  const getProductSpecificCoupon = (product) => {
+    if (!product || activeCoupons.length === 0) return null;
+    return activeCoupons.find(
+      (c) =>
+        c.ApplicableType === 'SpecificProduct' &&
+        c.ProductID &&
+        (String(c.ProductID).trim() === String(product.ProductID).trim() ||
+          (product.Barcode && String(c.ProductID).trim() === String(product.Barcode).trim()))
+    ) || null;
+  };
+
   const hasProductCoupon = (product) => {
     if (!product || activeCoupons.length === 0) return false;
-    return activeCoupons.some((c) => {
-      if (c.ApplicableType === 'SpecificProduct' && c.ProductID) {
-        return (
-          String(c.ProductID).trim() === String(product.ProductID).trim() ||
-          (product.Barcode && String(c.ProductID).trim() === String(product.Barcode).trim())
-        );
-      }
-      return c.ApplicableType === 'AllProducts' || !c.ApplicableType;
-    });
+    return Boolean(
+      getProductSpecificCoupon(product) ||
+        activeCoupons.some((c) => c.ApplicableType === 'AllProducts' || !c.ApplicableType)
+    );
+  };
+
+  const getProductPricingMeta = (product) => {
+    const sellingPrice = Number(product?.SellingPrice || 0);
+    const rawOriginal = Number(
+      product?.OriginalPrice ||
+        product?.MRP ||
+        product?.RegularPrice ||
+        product?.CompareAtPrice ||
+        0
+    );
+    if (rawOriginal > sellingPrice && sellingPrice > 0) {
+      const pct = Math.round(((rawOriginal - sellingPrice) / rawOriginal) * 100);
+      return {
+        originalPrice: rawOriginal,
+        discountBadgeText: pct > 0 ? `-${pct}% OFF` : 'Sale',
+      };
+    }
+    const specificCoupon = getProductSpecificCoupon(product);
+    if (specificCoupon && Number(specificCoupon.DiscountValue) > 0) {
+      const val = Number(specificCoupon.DiscountValue);
+      return {
+        originalPrice: 0,
+        discountBadgeText:
+          specificCoupon.DiscountType === 'Percentage'
+            ? `-${Math.round(val)}% OFF`
+            : `-${currencySymbol}${val} OFF`,
+      };
+    }
+    return { originalPrice: 0, discountBadgeText: '' };
   };
 
   const stockMetrics = useMemo(() => {
@@ -125,6 +169,7 @@ export default function ProductCatalog({
     let lowStock = 0;
     let outOfStock = 0;
     let withCoupon = 0;
+    let fabricCount = 0;
 
     safeProducts.forEach((p) => {
       const stock = Number(p.StockQuantity || 0);
@@ -138,9 +183,10 @@ export default function ProductCatalog({
         outOfStock++;
       }
       if (hasProductCoupon(p)) withCoupon++;
+      if (isFabricUnit(p.Unit)) fabricCount++;
     });
 
-    return { inStock, lowStock, outOfStock, withCoupon };
+    return { inStock, lowStock, outOfStock, withCoupon, fabricCount };
   }, [safeProducts, activeCoupons, isCustomer]);
 
   const categoriesWithCounts = useMemo(() => {
@@ -182,6 +228,7 @@ export default function ProductCatalog({
       else if (stockFilter === 'LOW_STOCK') matchStock = effectiveStock > 0 && effectiveStock <= minAlert;
       else if (stockFilter === 'OUT_OF_STOCK') matchStock = effectiveStock <= 0;
       else if (stockFilter === 'WITH_COUPON') matchStock = hasProductCoupon(p);
+      else if (stockFilter === 'FABRIC') matchStock = isFabricUnit(p.Unit);
 
       return matchSearch && matchCategory && matchStock;
     });
@@ -201,6 +248,27 @@ export default function ProductCatalog({
 
     return sorted;
   }, [safeProducts, searchQuery, selectedCategory, stockFilter, sortBy, activeCoupons, isCustomer]);
+
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(0, visibleCount),
+    [filteredProducts, visibleCount]
+  );
+
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || visibleCount >= filteredProducts.length) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(prev + CATALOG_PAGE_SIZE, filteredProducts.length));
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [visibleCount, filteredProducts.length]);
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && searchQuery.trim()) {
@@ -325,47 +393,62 @@ export default function ProductCatalog({
       {/* ১. টপ সার্চ ও ফিল্টার কন্ট্রোল */}
       <div className="p-4 sm:p-5 bg-white border-b border-neutral-200/80 space-y-3 shrink-0">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          {/* ইনস্ট্যান্ট সার্চ ও বারকোড ইনপুট */}
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              ref={searchInputRef}
-              id="pos-product-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={
-                isCustomer
-                  ? 'পণ্য খুঁজুন...'
-                  : 'পণ্য, SKU বা বারকোড স্ক্যান/সার্চ করুন... (/)'
-              }
-              className="w-full min-h-[44px] md:min-h-[38px] pl-9 pr-24 py-2 text-xs sm:text-sm bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111] placeholder-[#737373] focus:outline-none focus:bg-white focus:border-[#0F172A] transition-colors font-sans"
-            />
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-              {searchQuery ? (
+          {/* ইনস্ট্যান্ট সার্চ, ক্যাটাগরি ড্রপডাউন ও বারকোড ইনপুট */}
+          <div className="flex-1 flex items-center bg-[#FAFAFA] border border-neutral-200/80 rounded-md focus-within:bg-white focus-within:border-[#0F172A] transition-colors min-h-[44px] md:min-h-[38px] overflow-hidden">
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              aria-label="Category filter"
+              className="hidden sm:block max-w-[140px] h-full pl-2.5 pr-1.5 py-2 text-xs font-medium text-[#111111] bg-transparent border-r border-neutral-200/80 focus:outline-none cursor-pointer truncate shrink-0"
+            >
+              {categoriesWithCounts.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.label}
+                </option>
+              ))}
+            </select>
+
+            <div className="relative flex-1 flex items-center min-w-0">
+              <Search className="w-4 h-4 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                id="pos-product-search-input"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={
+                  isCustomer
+                    ? 'পণ্য খুঁজুন...'
+                    : 'পণ্য, SKU বা বারকোড স্ক্যান/সার্চ করুন... (/)'
+                }
+                className="w-full min-h-[44px] md:min-h-[38px] pl-9 pr-24 py-2 text-xs sm:text-sm bg-transparent text-[#111111] placeholder-[#737373] focus:outline-none font-sans"
+              />
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="p-1.5 rounded-sm text-[#737373] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
+                    title="সার্চ মুছুন"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-[#737373] bg-white border border-neutral-200 rounded-xs">
+                    /
+                  </kbd>
+                )}
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="p-1.5 rounded-sm text-[#737373] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
-                  title="সার্চ মুছুন"
+                  onClick={() => setIsCameraScannerOpen(true)}
+                  className="min-h-[32px] px-2 py-1 rounded-sm border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[#111111] inline-flex items-center gap-1 cursor-pointer text-[11px] font-medium"
+                  title="ক্যামেরা বারকোড স্ক্যানার"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <Camera className="w-3.5 h-3.5 text-[#525252]" />
+                  <span className="hidden sm:inline font-mono">Scan</span>
                 </button>
-              ) : (
-                <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-[#737373] bg-white border border-neutral-200 rounded-xs">
-                  /
-                </kbd>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsCameraScannerOpen(true)}
-                className="min-h-[32px] px-2 py-1 rounded-sm border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[#111111] inline-flex items-center gap-1 cursor-pointer text-[11px] font-medium"
-                title="ক্যামেরা বারকোড স্ক্যানার"
-              >
-                <Camera className="w-3.5 h-3.5 text-[#525252]" />
-                <span className="hidden sm:inline font-mono">Scan</span>
-              </button>
+              </div>
             </div>
           </div>
 
@@ -480,6 +563,9 @@ export default function ProductCatalog({
             { id: 'IN_STOCK', label: 'In Stock', count: stockMetrics.inStock },
             { id: 'LOW_STOCK', label: 'Low Stock', count: stockMetrics.lowStock },
             { id: 'OUT_OF_STOCK', label: 'Out', count: stockMetrics.outOfStock },
+            ...(stockMetrics.fabricCount > 0
+              ? [{ id: 'FABRIC', label: 'Fabric / Than', count: stockMetrics.fabricCount }]
+              : []),
             ...(activeCoupons.length > 0
               ? [{ id: 'WITH_COUPON', label: 'Offers', count: stockMetrics.withCoupon }]
               : []),
@@ -576,7 +662,7 @@ export default function ProductCatalog({
         ) : viewMode === 'grid' ? (
           /* ভিউ ১: ফ্ল্যাট হাই-ডেনসিটি গ্রিড */
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
-            {filteredProducts.map((product) => {
+            {visibleProducts.map((product) => {
               const stock = Number(product.StockQuantity || 0);
               const godownStock = Number(product.GodownStock || 0);
               const totalStock = stock + godownStock;
@@ -588,7 +674,9 @@ export default function ProductCatalog({
               const isOutOfStock = !inStock;
               const cartQty = getItemCartQuantity(product.ProductID);
               const hasCoupon = hasProductCoupon(product);
+              const pricingMeta = getProductPricingMeta(product);
               const expiryInfo = calculateExpiryStatus(product.ExpiryDate);
+              const floorPrice = Number(product.MinSellingPrice || product.FloorPrice || 0);
 
               return (
                 <div
@@ -603,8 +691,8 @@ export default function ProductCatalog({
                   }`}
                 >
                   <div>
-                    {/* পরিচ্ছন্ন মিডিয়া বক্স (#F5F5F5, কোনো গ্রেডিয়েন্ট নয়) */}
-                    <div className="relative w-full aspect-[4/3] mb-2.5 overflow-hidden rounded-md bg-[#F5F5F5] border border-neutral-200/60 flex items-center justify-center">
+                    {/* পরিচ্ছন্ন ১:১ স্কয়ার মিডিয়া বক্স (#F5F5F5, কোনো গ্রেডিয়েন্ট নয়) */}
+                    <div className="relative w-full aspect-square mb-2.5 overflow-hidden rounded-md bg-[#F5F5F5] border border-neutral-200/60 flex items-center justify-center">
                       {product.ImageUrl ? (
                         <img
                           src={product.ImageUrl}
@@ -624,8 +712,12 @@ export default function ProductCatalog({
                         </div>
                       )}
 
-                      {/* সিঙ্গেল টপ-লেফট ব্যাজ */}
-                      {hasCoupon ? (
+                      {/* সিঙ্গেল টপ-লেফট ব্যাজ (ডিসকাউন্ট / প্রোমো / ভ্যারিয়েন্ট) */}
+                      {pricingMeta.discountBadgeText ? (
+                        <div className="absolute top-1.5 left-1.5">
+                          <StatusBadge variant="danger">{pricingMeta.discountBadgeText}</StatusBadge>
+                        </div>
+                      ) : hasCoupon ? (
                         <div className="absolute top-1.5 left-1.5">
                           <StatusBadge variant="warning">Promo</StatusBadge>
                         </div>
@@ -637,9 +729,9 @@ export default function ProductCatalog({
                         </div>
                       ) : null}
 
-                      {/* অ্যাডমিন কুইক এডিট/ডিলিট বা এক্সপায়ারি */}
-                      {isAdmin ? (
-                        <div className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 bg-white border border-neutral-200/80 rounded-sm p-0.5">
+                      {/* অ্যাডমিন কুইক এডিট/ডিলিট (মোবাইলে ভিজিবল, ডেস্কটপে হোভারে) */}
+                      {isAdmin && (onEditProduct || onDeleteProduct) && (
+                        <div className="absolute top-1.5 right-1.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity flex items-center gap-1 bg-white border border-neutral-200/80 rounded-sm p-0.5">
                           {onEditProduct && (
                             <button
                               type="button"
@@ -667,58 +759,83 @@ export default function ProductCatalog({
                             </button>
                           )}
                         </div>
-                      ) : (
+                      )}
+
+                      {/* অ্যাডমিন/স্টাফদের জন্য এক্সপায়ারি অ্যালার্ট ব্যাজ */}
+                      {isAdmin &&
                         expiryInfo &&
                         expiryInfo.status !== 'GOOD' &&
                         expiryInfo.status !== 'NO_EXPIRY' && (
-                          <div className="absolute top-1.5 right-1.5">
+                          <div className="absolute bottom-1.5 left-1.5">
                             <StatusBadge variant={expiryInfo.status === 'EXPIRED' ? 'danger' : 'warning'}>
                               {expiryInfo.label}
                             </StatusBadge>
                           </div>
-                        )
-                      )}
+                        )}
                     </div>
 
-                    {/* SKU ও স্টক ব্যাজ */}
+                    {/* SKU/ক্যাটাগরি ও স্টক ব্যাজ (কাস্টমার মোডে বারকোড ও গোডাউন ব্রেকডাউন হাইড) */}
                     <div className="flex items-center justify-between gap-1.5 mb-1">
-                      <span className="text-[10.5px] font-mono tabular-nums text-[#737373] truncate">
-                        {product.Barcode ? `#${product.Barcode}` : product.ProductID}
-                      </span>
+                      {isAdmin ? (
+                        <span className="text-[10.5px] font-mono tabular-nums text-[#737373] truncate">
+                          {product.Barcode ? `#${product.Barcode}` : product.ProductID}
+                        </span>
+                      ) : (
+                        <span className="text-[10.5px] font-medium text-[#737373] truncate">
+                          {product.Category || 'General'}
+                        </span>
+                      )}
                       <StatusBadge
                         variant={isOutOfStock ? 'danger' : isLowStock ? 'warning' : 'success'}
                         mono
                       >
                         {isOutOfStock
-                          ? 'Out (0)'
+                          ? isCustomer
+                            ? 'Out of Stock'
+                            : 'Out (0)'
                           : isCustomer
-                          ? `${totalStock} ${product.Unit || 'Pcs'}`
+                          ? isLowStock
+                            ? 'Low Stock'
+                            : 'In Stock'
                           : `${stock}${godownStock > 0 ? `+${godownStock}` : ''}`}
                       </StatusBadge>
                     </div>
 
-                    {/* পণ্যের নাম ও ক্যাটাগরি */}
+                    {/* পণ্যের নাম ও সাব-মেটাডাটা */}
                     <h3 className="text-xs sm:text-sm font-medium text-[#111111] leading-snug line-clamp-2 min-h-[2.25rem]">
                       {product.ProductName}
                     </h3>
                     <div className="text-[11px] text-[#737373] truncate mt-0.5">
-                      {product.Category || 'General'}
-                      {product.Unit && ` • ${product.Unit}`}
+                      {isAdmin
+                        ? `${product.Category || 'General'}${product.Unit ? ` • ${product.Unit}` : ''}`
+                        : product.Unit || product.SubCategory || 'Standard'}
                     </div>
                   </div>
 
                   {/* দাম ও Add / Stepper */}
                   <div className="mt-3 pt-2.5 border-t border-neutral-200/80 space-y-2">
                     <div className="flex items-baseline justify-between gap-1">
-                      <span className="text-sm font-semibold font-mono tabular-nums text-[#111111]">
-                        {formatCurrency(product.SellingPrice)}
-                        {isFabricUnit(product.Unit) && (
-                          <span className="text-[10px] font-sans font-normal text-[#737373]">/গজ</span>
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        {pricingMeta.originalPrice > 0 && (
+                          <del className="text-[11px] font-mono tabular-nums text-[#737373]">
+                            {formatCurrency(pricingMeta.originalPrice)}
+                          </del>
                         )}
-                      </span>
-                      {isAdmin && product.WholesalePrice > 0 && (
-                        <span className="text-[10px] font-mono tabular-nums text-[#737373]">
-                          WS: {formatCurrency(product.WholesalePrice)}
+                        <span className="text-sm font-semibold font-mono tabular-nums text-[#111111]">
+                          {formatCurrency(product.SellingPrice)}
+                          {isFabricUnit(product.Unit) && (
+                            <span className="text-[10px] font-sans font-normal text-[#737373]">/গজ</span>
+                          )}
+                        </span>
+                      </div>
+                      {isAdmin && (product.WholesalePrice > 0 || (floorPrice > 0 && floorPrice < Number(product.SellingPrice))) && (
+                        <span
+                          className="text-[10px] font-mono tabular-nums text-[#737373] truncate"
+                          title={`Wholesale: ${product.WholesalePrice > 0 ? formatCurrency(product.WholesalePrice) : '-'} | Floor: ${floorPrice > 0 ? formatCurrency(floorPrice) : '-'}`}
+                        >
+                          {product.WholesalePrice > 0 ? `WS:${formatCurrency(product.WholesalePrice)}` : ''}
+                          {product.WholesalePrice > 0 && floorPrice > 0 && floorPrice < Number(product.SellingPrice) ? ' • ' : ''}
+                          {floorPrice > 0 && floorPrice < Number(product.SellingPrice) ? `Flr:${formatCurrency(floorPrice)}` : ''}
                         </span>
                       )}
                     </div>
@@ -821,7 +938,7 @@ export default function ProductCatalog({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200/80">
-                  {filteredProducts.map((product) => {
+                  {visibleProducts.map((product) => {
                     const stock = Number(product.StockQuantity || 0);
                     const godownStock = Number(product.GodownStock || 0);
                     const totalStock = stock + godownStock;
@@ -831,6 +948,8 @@ export default function ProductCatalog({
                       ? totalStock > 0 && totalStock <= minAlert
                       : stock > 0 && stock <= minAlert;
                     const cartQty = getItemCartQuantity(product.ProductID);
+                    const pricingMeta = getProductPricingMeta(product);
+                    const expiryInfo = calculateExpiryStatus(product.ExpiryDate);
 
                     return (
                       <tr
@@ -839,12 +958,30 @@ export default function ProductCatalog({
                         className="hover:bg-[#FAFAFA] transition-colors cursor-pointer"
                       >
                         <td className="py-2.5 px-4">
-                          <div className="font-medium text-[#111111] truncate max-w-xs">
-                            {product.ProductName}
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-medium text-[#111111] truncate max-w-xs">
+                              {product.ProductName}
+                            </span>
+                            {isAdmin &&
+                              expiryInfo &&
+                              expiryInfo.status !== 'GOOD' &&
+                              expiryInfo.status !== 'NO_EXPIRY' && (
+                                <StatusBadge variant={expiryInfo.status === 'EXPIRED' ? 'danger' : 'warning'}>
+                                  {expiryInfo.label}
+                                </StatusBadge>
+                              )}
                           </div>
-                          <div className="text-[10.5px] font-mono tabular-nums text-[#737373]">
-                            {product.ProductID} {product.Barcode ? `• #${product.Barcode}` : ''}
-                          </div>
+                          {isAdmin ? (
+                            <div className="text-[10.5px] font-mono tabular-nums text-[#737373]">
+                              {product.ProductID} {product.Barcode ? `• #${product.Barcode}` : ''}
+                            </div>
+                          ) : (
+                            product.Unit && (
+                              <div className="text-[10.5px] text-[#737373]">
+                                {product.Unit}
+                              </div>
+                            )
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-[#525252]">
                           {product.Category || 'General'}
@@ -854,10 +991,23 @@ export default function ProductCatalog({
                             variant={!inStock ? 'danger' : isLowStock ? 'warning' : 'success'}
                             mono
                           >
-                            {!inStock ? 'Out (0)' : `${stock}${godownStock > 0 ? ` (+${godownStock})` : ''}`}
+                            {!inStock
+                              ? isCustomer
+                                ? 'Out of Stock'
+                                : 'Out (0)'
+                              : isCustomer
+                              ? isLowStock
+                                ? 'Low Stock'
+                                : 'In Stock'
+                              : `${stock}${godownStock > 0 ? ` (+${godownStock})` : ''}`}
                           </StatusBadge>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#111111]">
+                          {pricingMeta.originalPrice > 0 && (
+                            <del className="text-[10.5px] font-normal text-[#737373] mr-1.5">
+                              {formatCurrency(pricingMeta.originalPrice)}
+                            </del>
+                          )}
                           {formatCurrency(product.SellingPrice)}
                         </td>
                         <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
@@ -920,6 +1070,29 @@ export default function ProductCatalog({
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* প্রোগ্রেসিভ লোডিং ও পেজিনেশন কন্ট্রোল (বড় ক্যাটালগের পারফরম্যান্স) */}
+        {!isLoading && filteredProducts.length > CATALOG_PAGE_SIZE && (
+          <div
+            ref={loadMoreRef}
+            className="mt-4 py-3 px-4 bg-white border border-neutral-200/80 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <span className="text-[#525252] font-mono tabular-nums">
+              Showing {visibleProducts.length} of {filteredProducts.length} products
+            </span>
+            {visibleProducts.length < filteredProducts.length && (
+              <button
+                type="button"
+                onClick={() =>
+                  setVisibleCount((prev) => Math.min(prev + CATALOG_PAGE_SIZE, filteredProducts.length))
+                }
+                className="px-3 py-1.5 rounded-md border border-neutral-200/80 bg-[#FAFAFA] hover:bg-[#0F172A] hover:text-white hover:border-[#0F172A] text-[#111111] font-medium transition-colors cursor-pointer"
+              >
+                Load More ({filteredProducts.length - visibleProducts.length} more)
+              </button>
+            )}
           </div>
         )}
       </div>

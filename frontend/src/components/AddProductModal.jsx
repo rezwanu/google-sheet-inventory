@@ -2763,400 +2763,202 @@ export default function AddProductModal({
                   </div>
                 )}
 
-                {unitCategory === 'weight' && (
-                  <div className="bg-emerald-50 border border-emerald-200/80 rounded-lg p-4 space-y-3.5 shadow-2xs mt-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-2">
-                        <div className="p-1.5 bg-emerald-500/10 rounded-lg text-emerald-700">
-                          <Scale className="w-4 h-4 text-emerald-600" />
+                {(() => {
+                  const unitCalculatorConfigs = {
+                    weight: {
+                      Icon: Scale,
+                      title: `ওজন ও বস্তা/প্যাকেট ক্যালকুলেটর (${formData.unit})`,
+                      subtitle: 'মোট বস্তা/ব্যাগ এবং প্রতিটির ওজন থেকে মোট মজুত হিসাব করুন',
+                      badge: 'ওজন কনভার্টার',
+                      countKey: 'weightBags',
+                      countLabel: '📦 মোট বস্তা / ব্যাগ সংখ্যা',
+                      countPlaceholder: 'যেমন: ১০',
+                      countHint: 'গোডাউনে আগত বস্তা/প্যাক সংখ্যা',
+                      perKey: 'weightPerBag',
+                      perLabel: `⚖️ প্রতি বস্তায় কত ${formData.unit}?`,
+                      perMin: '0.1',
+                      perStep: 'any',
+                      perPlaceholder: 'যেমন: ৫০',
+                      perHint: '১ বস্তা বা ব্যাগের গড় ওজন',
+                      resultTitle: 'হিসাবকৃত মোট ওজন',
+                      resultUnit: formData.unit,
+                      applyTitle: 'হিসাবকৃত মোট ওজন গোডাউন স্টকে বসান',
+                    },
+                    dozen: {
+                      Icon: Calculator,
+                      title: `ডজন / হালি / জোড়া রূপান্তর ক্যালকুলেটর (${formData.unit})`,
+                      subtitle: `মোট ${formData.unit} থেকে মোট পিস সংখ্যা হিসাব করুন`,
+                      badge: 'পিস কনভার্টার',
+                      countKey: 'dozenCount',
+                      countLabel: `📦 মোট ${formData.unit} সংখ্যা`,
+                      countPlaceholder: 'যেমন: ৫',
+                      countHint: `গোডাউনে আগত ${formData.unit} সংখ্যা`,
+                      perKey: 'dozenPerPack',
+                      perLabel: `🔢 প্রতি ${formData.unit}-এ কত পিস?`,
+                      perMin: '1',
+                      perStep: '1',
+                      perPlaceholder: 'যেমন: ১২',
+                      perHint: 'ডজন=১২, হালি=৪, জোড়া=২',
+                      resultTitle: 'হিসাবকৃত মোট পরিমাণ',
+                      resultUnit: 'পিস',
+                      applyTitle: 'হিসাবকৃত পরিমাণ গোডাউন স্টকে বসান',
+                    },
+                    box: {
+                      Icon: Package,
+                      title: `বক্স / কার্টুন ও পিস ক্যালকুলেটর (${formData.unit})`,
+                      subtitle: 'মোট কার্টুন/বক্স এবং প্রতি বক্সে পিস সংখ্যা থেকে মোট মজুত হিসাব করুন',
+                      badge: 'বক্স কনভার্টার',
+                      countKey: 'boxCount',
+                      countLabel: `📦 মোট ${formData.unit} সংখ্যা`,
+                      countPlaceholder: 'যেমন: ৫',
+                      countHint: 'গোডাউনে আগত কার্টুন/বক্স সংখ্যা',
+                      perKey: 'boxPerPack',
+                      perLabel: `🔢 প্রতি ${formData.unit}-এ কত পিস?`,
+                      perMin: '1',
+                      perStep: '1',
+                      perPlaceholder: 'যেমন: ২৪',
+                      perHint: '১ বক্স বা কার্টুনে পিস সংখ্যা',
+                      resultTitle: 'হিসাবকৃত মোট পিস',
+                      resultUnit: 'পিস',
+                      applyTitle: 'হিসাবকৃত মোট পিস গোডাউন স্টকে বসান',
+                    },
+                    length: {
+                      Icon: Ruler,
+                      title: `দৈর্ঘ্য ও রোল/বান্ডিল ক্যালকুলেটর (${formData.unit})`,
+                      subtitle: 'মোট রোল বা বান্ডিল ও প্রতি রোলের দৈর্ঘ্য থেকে মোট পরিমাপ হিসাব করুন',
+                      badge: 'দৈর্ঘ্য কনভার্টার',
+                      countKey: 'lengthRolls',
+                      countLabel: '📜 মোট রোল / বান্ডিল সংখ্যা',
+                      countPlaceholder: 'যেমন: ৫',
+                      countHint: 'গোডাউনে আগত রোল বা বান্ডিল সংখ্যা',
+                      perKey: 'lengthPerRoll',
+                      perLabel: `📏 প্রতি রোলে কত ${formData.unit}?`,
+                      perMin: '0.1',
+                      perStep: 'any',
+                      perPlaceholder: 'যেমন: ৫০',
+                      perHint: '১ রোল বা বান্ডিলে মোট দৈর্ঘ্য',
+                      resultTitle: 'হিসাবকৃত মোট দৈর্ঘ্য',
+                      resultUnit: formData.unit,
+                      applyTitle: 'হিসাবকৃত মোট দৈর্ঘ্য গোডাউন স্টকে বসান',
+                    },
+                    liquid: {
+                      Icon: Droplets,
+                      title: `তরল ও কেস/বোতল ক্যালকুলেটর (${formData.unit})`,
+                      subtitle: 'মোট কেস বা পেটি ও প্রতি কেসে বোতল সংখ্যা থেকে মোট মজুত হিসাব করুন',
+                      badge: 'তরল পরিমাপক',
+                      countKey: 'liquidCases',
+                      countLabel: '🍾 মোট কেস / পেটি সংখ্যা',
+                      countPlaceholder: 'যেমন: ৫',
+                      countHint: 'গোডাউনে আগত কেস বা পেটি',
+                      perKey: 'liquidPerCase',
+                      perLabel: '🥛 প্রতি কেসে কত বোতল?',
+                      perMin: '1',
+                      perStep: '1',
+                      perPlaceholder: 'যেমন: ১২',
+                      perHint: '১ কেসে মোট বোতল সংখ্যা',
+                      resultTitle: 'হিসাবকৃত মোট বোতল',
+                      resultUnit: 'বোতল',
+                      applyTitle: 'হিসাবকৃত মোট বোতল গোডাউন স্টকে বসান',
+                    },
+                  };
+
+                  const cfg = unitCalculatorConfigs[unitCategory];
+                  if (!cfg) return null;
+                  const CalcIcon = cfg.Icon;
+                  const totalCalculated =
+                    (Number(calcValues[cfg.countKey]) || 0) * (Number(calcValues[cfg.perKey]) || 0);
+
+                  return (
+                    <div className="bg-neutral-50 border border-neutral-200/80 rounded-lg p-4 space-y-3.5 mt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center space-x-2">
+                          <div className="p-1.5 bg-white border border-neutral-200/80 rounded-md text-[#111111]">
+                            <CalcIcon className="w-4 h-4 text-[#525252]" />
+                          </div>
+                          <div>
+                            <h4 className="text-xs font-semibold text-[#111111]">{cfg.title}</h4>
+                            <p className="text-[10px] text-[#525252]">{cfg.subtitle}</p>
+                          </div>
                         </div>
+                        <span className="text-[10px] font-medium bg-white text-[#525252] px-2.5 py-0.5 rounded-md border border-neutral-200/80 shrink-0">
+                          {cfg.badge}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <h4 className="text-xs font-black text-emerald-950">ওজন ও বস্তা/প্যাকেট ক্যালকুলেটর ({formData.unit})</h4>
-                          <p className="text-[10px] text-emerald-800">মোট বস্তা/ব্যাগ এবং প্রতিটির ওজন থেকে মোট মজুত হিসাব করুন</p>
+                          <label className="block text-[11px] font-medium text-[#111111] mb-1">
+                            {cfg.countLabel}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={calcValues[cfg.countKey]}
+                            onChange={(e) =>
+                              setCalcValues((prev) => ({ ...prev, [cfg.countKey]: e.target.value }))
+                            }
+                            placeholder={cfg.countPlaceholder}
+                            className="w-full px-3 py-2 bg-white border border-neutral-200/80 rounded-md text-xs font-mono tabular-nums font-medium text-[#111111] focus:outline-none focus:border-[#0F172A]"
+                          />
+                          <span className="text-[10px] text-[#737373]">{cfg.countHint}</span>
                         </div>
-                      </div>
-                      <span className="text-[10px] font-black bg-emerald-200/70 text-emerald-900 px-2.5 py-0.5 rounded-full border border-emerald-300">
-                        ওজন কনভার্টার
-                      </span>
-                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-emerald-950 mb-1">
-                          📦 মোট বস্তা / ব্যাগ সংখ্যা
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={calcValues.weightBags}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, weightBags: e.target.value }))}
-                          placeholder="যেমন: ১০"
-                          className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-md text-xs font-black text-emerald-950 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-emerald-700">গোডাউনে আগত বস্তা/প্যাক সংখ্যা</span>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-emerald-950 mb-1">
-                          ⚖️ প্রতি বস্তায় কত {formData.unit}?
-                        </label>
-                        <input
-                          type="number"
-                          min="0.1"
-                          step="any"
-                          value={calcValues.weightPerBag}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, weightPerBag: e.target.value }))}
-                          placeholder="যেমন: ৫০"
-                          className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-md text-xs font-black text-emerald-950 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-emerald-700">১ বস্তা বা ব্যাগের গড় ওজন</span>
-                      </div>
-
-                      <div className="bg-emerald-100/80 rounded-md p-3 border border-emerald-300/80 flex flex-col justify-between">
                         <div>
-                          <span className="text-[10px] font-black text-emerald-800 uppercase tracking-wide">হিসাবকৃত মোট ওজন</span>
-                          <span className="text-base font-black text-emerald-950 block">
-                            {(Number(calcValues.weightBags) || 0) * (Number(calcValues.weightPerBag) || 0)} {formData.unit}
-                          </span>
+                          <label className="block text-[11px] font-medium text-[#111111] mb-1">
+                            {cfg.perLabel}
+                          </label>
+                          <input
+                            type="number"
+                            min={cfg.perMin}
+                            step={cfg.perStep}
+                            value={calcValues[cfg.perKey]}
+                            onChange={(e) =>
+                              setCalcValues((prev) => ({ ...prev, [cfg.perKey]: e.target.value }))
+                            }
+                            placeholder={cfg.perPlaceholder}
+                            className="w-full px-3 py-2 bg-white border border-neutral-200/80 rounded-md text-xs font-mono tabular-nums font-medium text-[#111111] focus:outline-none focus:border-[#0F172A]"
+                          />
+                          <span className="text-[10px] text-[#737373]">{cfg.perHint}</span>
                         </div>
-                        <button
-                          type="button"
-                          disabled={variants.length > 0}
-                          onClick={() => {
-                            const tot = (Number(calcValues.weightBags) || 0) * (Number(calcValues.weightPerBag) || 0);
-                            setFormData(prev => ({ ...prev, initialGodownStock: String(tot) }));
-                          }}
-                          className={`mt-1.5 py-1 px-2.5 rounded-lg text-[10.5px] font-bold transition-all flex items-center justify-center space-x-1 ${
-                            variants.length > 0 
-                              ? 'bg-emerald-200/60 text-emerald-800/60 cursor-not-allowed'
-                              : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-xs'
-                          }`}
-                          title={variants.length > 0 ? 'ভ্যারিয়েন্ট থাকায় স্টক ভ্যারিয়েন্ট যোগফল থেকে আসছে' : 'হিসাবকৃত মোট ওজন গোডাউন স্টকে বসান'}
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>গোডাউন স্টকে বসান</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
 
-                {unitCategory === 'dozen' && (
-                  <div className="bg-neutral-50 border border-neutral-200/80 rounded-lg p-4 space-y-3.5 shadow-2xs mt-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-2">
-                        <div className="p-1.5 bg-[#0F172A]/10 rounded-lg text-neutral-700">
-                          <Calculator className="w-4 h-4 text-neutral-600" />
+                        <div className="bg-white rounded-md p-3 border border-neutral-200/80 flex flex-col justify-between">
+                          <div>
+                            <span className="text-[10px] font-medium text-[#737373] uppercase tracking-wide">
+                              {cfg.resultTitle}
+                            </span>
+                            <span className="text-base font-semibold font-mono tabular-nums text-[#111111] block">
+                              {totalCalculated} {cfg.resultUnit}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={variants.length > 0}
+                            onClick={() => {
+                              setFormData((prev) => ({
+                                ...prev,
+                                initialGodownStock: String(totalCalculated),
+                              }));
+                            }}
+                            className={`mt-1.5 py-1.5 px-2.5 rounded-md text-[10.5px] font-medium transition-colors flex items-center justify-center space-x-1 ${
+                              variants.length > 0
+                                ? 'bg-neutral-100 text-[#737373] border border-neutral-200/80 cursor-not-allowed'
+                                : 'bg-[#0F172A] hover:bg-slate-800 text-white cursor-pointer'
+                            }`}
+                            title={
+                              variants.length > 0
+                                ? 'ভ্যারিয়েন্ট থাকায় স্টক ভ্যারিয়েন্ট যোগফল থেকে আসছে'
+                                : cfg.applyTitle
+                            }
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>গোডাউন স্টকে বসান</span>
+                          </button>
                         </div>
-                        <div>
-                          <h4 className="text-xs font-black text-neutral-950">ডজন / হালি / জোড়া রূপান্তর ক্যালকুলেটর ({formData.unit})</h4>
-                          <p className="text-[10px] text-neutral-800">মোট {formData.unit} থেকে মোট পিস সংখ্যা হিসাব করুন</p>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-black bg-[#0F172A]/70 text-neutral-900 px-2.5 py-0.5 rounded-full border border-neutral-200">
-                        পিস কনভার্টার
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-neutral-950 mb-1">
-                          📦 মোট {formData.unit} সংখ্যা
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={calcValues.dozenCount}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, dozenCount: e.target.value }))}
-                          placeholder="যেমন: ৫"
-                          className="w-full px-3 py-2 bg-white border border-neutral-200 rounded-md text-xs font-black text-neutral-950 focus:outline-none focus:ring-2 focus:ring-neutral-900 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-neutral-700">গোডাউনে আগত {formData.unit} সংখ্যা</span>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-neutral-950 mb-1">
-                          🔢 প্রতি {formData.unit}-এ কত পিস?
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={calcValues.dozenPerPack}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, dozenPerPack: e.target.value }))}
-                          placeholder="যেমন: ১২"
-                          className="w-full px-3 py-2 bg-white border border-neutral-200 rounded-md text-xs font-black text-neutral-950 focus:outline-none focus:ring-2 focus:ring-neutral-900 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-neutral-700">ডজন=১২, হালি=৪, জোড়া=২</span>
-                      </div>
-
-                      <div className="bg-[#0F172A]/80 rounded-md p-3 border border-neutral-200/80 flex flex-col justify-between">
-                        <div>
-                          <span className="text-[10px] font-black text-neutral-800 uppercase tracking-wide">হিসাবকৃত মোট পরিমাণ</span>
-                          <span className="text-base font-black text-neutral-950 block">
-                            {(Number(calcValues.dozenCount) || 0) * (Number(calcValues.dozenPerPack) || 0)} পিস
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={variants.length > 0}
-                          onClick={() => {
-                            const tot = (Number(calcValues.dozenCount) || 0) * (Number(calcValues.dozenPerPack) || 0);
-                            setFormData(prev => ({ ...prev, initialGodownStock: String(tot) }));
-                          }}
-                          className={`mt-1.5 py-1 px-2.5 rounded-lg text-[10.5px] font-bold transition-all flex items-center justify-center space-x-1 ${
-                            variants.length > 0 
-                              ? 'bg-[#0F172A]/60 text-neutral-800/60 cursor-not-allowed'
-                              : 'bg-[#0F172A] hover:bg-[#0F172A] text-white cursor-pointer shadow-xs'
-                          }`}
-                          title={variants.length > 0 ? 'ভ্যারিয়েন্ট থাকায় স্টক ভ্যারিয়েন্ট যোগফল থেকে আসছে' : 'হিসাবকৃত পরিমাণ গোডাউন স্টকে বসান'}
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>গোডাউন স্টকে বসান</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {unitCategory === 'box' && (
-                  <div className="bg-neutral-50 border border-neutral-200/80 rounded-lg p-4 space-y-3.5 shadow-2xs mt-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-2">
-                        <div className="p-1.5 bg-blue-500/10 rounded-lg text-blue-700">
-                          <Package className="w-4 h-4 text-blue-600" />
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-black text-blue-950">বক্স / কার্টুন ও পিস ক্যালকুলেটর ({formData.unit})</h4>
-                          <p className="text-[10px] text-blue-800">মোট কার্টুন/বক্স এবং প্রতি বক্সে পিস সংখ্যা থেকে মোট মজুত হিসাব করুন</p>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-black bg-blue-200/70 text-blue-900 px-2.5 py-0.5 rounded-full border border-blue-300">
-                        বক্স কনভার্টার
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-blue-950 mb-1">
-                          📦 মোট {formData.unit} সংখ্যা
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={calcValues.boxCount}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, boxCount: e.target.value }))}
-                          placeholder="যেমন: ৫"
-                          className="w-full px-3 py-2 bg-white border border-blue-300 rounded-md text-xs font-black text-blue-950 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-blue-700">গোডাউনে আগত কার্টুন/বক্স সংখ্যা</span>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-blue-950 mb-1">
-                          🔢 প্রতি {formData.unit}-এ কত পিস?
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={calcValues.boxPerPack}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, boxPerPack: e.target.value }))}
-                          placeholder="যেমন: ২৪"
-                          className="w-full px-3 py-2 bg-white border border-blue-300 rounded-md text-xs font-black text-blue-950 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-blue-700">১ বক্স বা কার্টুনে পিস সংখ্যা</span>
-                      </div>
-
-                      <div className="bg-blue-100/80 rounded-md p-3 border border-blue-300/80 flex flex-col justify-between">
-                        <div>
-                          <span className="text-[10px] font-black text-blue-800 uppercase tracking-wide">হিসাবকৃত মোট পিস</span>
-                          <span className="text-base font-black text-blue-950 block">
-                            {(Number(calcValues.boxCount) || 0) * (Number(calcValues.boxPerPack) || 0)} পিস
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={variants.length > 0}
-                          onClick={() => {
-                            const tot = (Number(calcValues.boxCount) || 0) * (Number(calcValues.boxPerPack) || 0);
-                            setFormData(prev => ({ ...prev, initialGodownStock: String(tot) }));
-                          }}
-                          className={`mt-1.5 py-1 px-2.5 rounded-lg text-[10.5px] font-bold transition-all flex items-center justify-center space-x-1 ${
-                            variants.length > 0 
-                              ? 'bg-blue-200/60 text-blue-800/60 cursor-not-allowed'
-                              : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-xs'
-                          }`}
-                          title={variants.length > 0 ? 'ভ্যারিয়েন্ট থাকায় স্টক ভ্যারিয়েন্ট যোগফল থেকে আসছে' : 'হিসাবকৃত মোট পিস গোডাউন স্টকে বসান'}
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>গোডাউন স্টকে বসান</span>
-                        </button>
                       </div>
                     </div>
-                  </div>
-                )}
-
-                {unitCategory === 'length' && (
-                  <div className="bg-neutral-50 border border-neutral-200/80 rounded-lg p-4 space-y-3.5 shadow-2xs mt-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-2">
-                        <div className="p-1.5 bg-cyan-500/10 rounded-lg text-cyan-700">
-                          <Ruler className="w-4 h-4 text-cyan-600" />
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-black text-cyan-950">দৈর্ঘ্য ও রোল/বান্ডিল ক্যালকুলেটর ({formData.unit})</h4>
-                          <p className="text-[10px] text-cyan-800">মোট রোল বা বান্ডিল ও প্রতি রোলের দৈর্ঘ্য থেকে মোট পরিমাপ হিসাব করুন</p>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-black bg-cyan-200/70 text-cyan-900 px-2.5 py-0.5 rounded-full border border-cyan-300">
-                        দৈর্ঘ্য কনভার্টার
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-cyan-950 mb-1">
-                          📜 মোট রোল / বান্ডিল সংখ্যা
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={calcValues.lengthRolls}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, lengthRolls: e.target.value }))}
-                          placeholder="যেমন: ৫"
-                          className="w-full px-3 py-2 bg-white border border-cyan-300 rounded-md text-xs font-black text-cyan-950 focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-cyan-700">গোডাউনে আগত রোল বা বান্ডিল সংখ্যা</span>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-cyan-950 mb-1">
-                          📏 প্রতি রোলে কত {formData.unit}?
-                        </label>
-                        <input
-                          type="number"
-                          min="0.1"
-                          step="any"
-                          value={calcValues.lengthPerRoll}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, lengthPerRoll: e.target.value }))}
-                          placeholder="যেমন: ৫০"
-                          className="w-full px-3 py-2 bg-white border border-cyan-300 rounded-md text-xs font-black text-cyan-950 focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-cyan-700">১ রোল বা বান্ডিলে মোট দৈর্ঘ্য</span>
-                      </div>
-
-                      <div className="bg-cyan-100/80 rounded-md p-3 border border-cyan-300/80 flex flex-col justify-between">
-                        <div>
-                          <span className="text-[10px] font-black text-cyan-800 uppercase tracking-wide">হিসাবকৃত মোট দৈর্ঘ্য</span>
-                          <span className="text-base font-black text-cyan-950 block">
-                            {(Number(calcValues.lengthRolls) || 0) * (Number(calcValues.lengthPerRoll) || 0)} {formData.unit}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={variants.length > 0}
-                          onClick={() => {
-                            const tot = (Number(calcValues.lengthRolls) || 0) * (Number(calcValues.lengthPerRoll) || 0);
-                            setFormData(prev => ({ ...prev, initialGodownStock: String(tot) }));
-                          }}
-                          className={`mt-1.5 py-1 px-2.5 rounded-lg text-[10.5px] font-bold transition-all flex items-center justify-center space-x-1 ${
-                            variants.length > 0 
-                              ? 'bg-cyan-200/60 text-cyan-800/60 cursor-not-allowed'
-                              : 'bg-cyan-600 hover:bg-cyan-700 text-white cursor-pointer shadow-xs'
-                          }`}
-                          title={variants.length > 0 ? 'ভ্যারিয়েন্ট থাকায় স্টক ভ্যারিয়েন্ট যোগফল থেকে আসছে' : 'হিসাবকৃত মোট দৈর্ঘ্য গোডাউন স্টকে বসান'}
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>গোডাউন স্টকে বসান</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {unitCategory === 'liquid' && (
-                  <div className="bg-neutral-50 border border-neutral-200/80 rounded-lg p-4 space-y-3.5 shadow-2xs mt-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-2">
-                        <div className="p-1.5 bg-[#0F172A]/10 rounded-lg text-neutral-700">
-                          <Droplets className="w-4 h-4 text-neutral-600" />
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-black text-neutral-950">তরল ও কেস/বোতল ক্যালকুলেটর ({formData.unit})</h4>
-                          <p className="text-[10px] text-neutral-800">মোট কেস বা পেটি ও প্রতি কেসে বোতল সংখ্যা থেকে মোট মজুত হিসাব করুন</p>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-black bg-[#0F172A]/70 text-neutral-900 px-2.5 py-0.5 rounded-full border border-neutral-200">
-                        তরল পরিমাপক
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-neutral-950 mb-1">
-                          🍾 মোট কেস / পেটি সংখ্যা
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={calcValues.liquidCases}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, liquidCases: e.target.value }))}
-                          placeholder="যেমন: ৫"
-                          className="w-full px-3 py-2 bg-white border border-neutral-200 rounded-md text-xs font-black text-neutral-950 focus:outline-none focus:ring-2 focus:ring-neutral-900 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-neutral-700">গোডাউনে আগত কেস বা পেটি</span>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-neutral-950 mb-1">
-                          🥛 প্রতি কেসে কত বোতল?
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={calcValues.liquidPerCase}
-                          onChange={(e) => setCalcValues(prev => ({ ...prev, liquidPerCase: e.target.value }))}
-                          placeholder="যেমন: ১২"
-                          className="w-full px-3 py-2 bg-white border border-neutral-200 rounded-md text-xs font-black text-neutral-950 focus:outline-none focus:ring-2 focus:ring-neutral-900 shadow-2xs"
-                        />
-                        <span className="text-[10px] text-neutral-700">১ কেসে মোট বোতল সংখ্যা</span>
-                      </div>
-
-                      <div className="bg-[#0F172A]/80 rounded-md p-3 border border-neutral-200/80 flex flex-col justify-between">
-                        <div>
-                          <span className="text-[10px] font-black text-neutral-800 uppercase tracking-wide">হিসাবকৃত মোট বোতল</span>
-                          <span className="text-base font-black text-neutral-950 block">
-                            {(Number(calcValues.liquidCases) || 0) * (Number(calcValues.liquidPerCase) || 0)} বোতল
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={variants.length > 0}
-                          onClick={() => {
-                            const tot = (Number(calcValues.liquidCases) || 0) * (Number(calcValues.liquidPerCase) || 0);
-                            setFormData(prev => ({ ...prev, initialGodownStock: String(tot) }));
-                          }}
-                          className={`mt-1.5 py-1 px-2.5 rounded-lg text-[10.5px] font-bold transition-all flex items-center justify-center space-x-1 ${
-                            variants.length > 0 
-                              ? 'bg-[#0F172A]/60 text-neutral-800/60 cursor-not-allowed'
-                              : 'bg-[#0F172A] hover:bg-[#0F172A] text-white cursor-pointer shadow-xs'
-                          }`}
-                          title={variants.length > 0 ? 'ভ্যারিয়েন্ট থাকায় স্টক ভ্যারিয়েন্ট যোগফল থেকে আসছে' : 'হিসাবকৃত মোট বোতল গোডাউন স্টকে বসান'}
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>গোডাউন স্টকে বসান</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {unitCategory === 'piece' && (
                   <div className="bg-neutral-50 border border-neutral-200/80 rounded-lg p-4 space-y-3.5 shadow-2xs mt-3">
