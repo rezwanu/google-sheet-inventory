@@ -36,18 +36,8 @@ function setupDatabase() {
   }
 
 
-  // ৩. Categories শিট তৈরি ও ইনিশিয়ালাইজেশন (মাল্টি ও সাব-ক্যাটাগরি হায়ারার্কি)
-  let categoriesSheet = spreadsheet.getSheetByName(SHEETS.CATEGORIES);
-  if (!categoriesSheet) {
-    categoriesSheet = spreadsheet.insertSheet(SHEETS.CATEGORIES);
-  }
-  if (categoriesSheet.getLastRow() === 0) {
-    categoriesSheet.appendRow([
-      'CategoryID', 'CategoryName', 'SubCategoryName', 'Description', 'Status', 'CreatedAt'
-    ]);
-    categoriesSheet.appendRow(['CAT-101', 'Fabric', 'Cotton Print Fabric', 'সুতি প্রিন্ট ও থান কাপড়', 'Active', new Date()]);
-    categoriesSheet.appendRow(['CAT-102', 'Women', 'Three Piece', 'মহিলাদের থ্রি-পিস ও পোশাক', 'Active', new Date()]);
-  }
+  // ৩. Categories শিট তৈরি ও ইনিশিয়ালাইজেশন (কোনো ডামি ক্যাটাগরি ছাড়া)
+  ensureCategoriesSheet(spreadsheet);
 
   // ৩. Sales শিট তৈরি ও ইনিশিয়ালাইজেশন
   let salesSheet = spreadsheet.getSheetByName(SHEETS.SALES);

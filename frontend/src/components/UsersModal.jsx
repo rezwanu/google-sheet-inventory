@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   X,
   Users,
@@ -201,7 +201,7 @@ export default function UsersModal({
     Phone: '',
     Email: '',
     Role: 'Salesman',
-    PIN: '1234',
+    PIN: '',
     Address: '',
     AvatarUrl: '',
     Status: 'Active',
@@ -255,9 +255,9 @@ export default function UsersModal({
   }, []);
 
   // স্টোরের মেটাডাটা
-  const storeName = settings?.StoreName || 'Pabna Bostraloy';
+  const storeName = settings?.StoreName || 'Enterprise POS';
   const storePhone = settings?.Phone || settings?.StorePhone || '';
-  const storeAddress = settings?.Address || settings?.StoreAddress || 'Pabna, Bangladesh';
+  const storeAddress = settings?.Address || settings?.StoreAddress || '';
 
   // ইউজার ও স্টাফ মেট্রিক্স হিসাব
   const metrics = useMemo(() => {
@@ -617,7 +617,7 @@ export default function UsersModal({
       Phone: '',
       Email: '',
       Role: defaultRole,
-      PIN: '1234',
+      PIN: '',
       Address: '',
       AvatarUrl: '',
       Status: 'Active',
@@ -652,7 +652,7 @@ export default function UsersModal({
       Phone: String(user.Phone !== undefined && user.Phone !== null ? user.Phone : (user.phone !== undefined && user.phone !== null ? user.phone : (user.Mobile || user.mobile || ''))),
       Email: String(user.Email || user.email || ''),
       Role: user.Role || user.role || 'Customer',
-      PIN: String(user.PIN !== undefined && user.PIN !== null ? user.PIN : (user.pin !== undefined && user.pin !== null ? user.pin : '1234')),
+      PIN: String(user.PIN !== undefined && user.PIN !== null ? user.PIN : (user.pin !== undefined && user.pin !== null ? user.pin : '')),
       Address: String(user.Address || user.address || ''),
       AvatarUrl: av,
       Status: user.Status || user.status || 'Active',

@@ -806,7 +806,7 @@ export default function CustomerLedgerModal({
     if (phone.startsWith('01')) phone = '88' + phone;
     else if (!phone.startsWith('8801') && phone.length === 11) phone = '88' + phone;
 
-    const storeName = settings?.StoreName || 'Pabna Bostraloy';
+    const storeName = settings?.StoreName || 'Enterprise POS';
     const storePhone = settings?.Phone || '';
     const due = Number(customer.CurrentDue || 0);
 
@@ -829,7 +829,7 @@ ${storeName}`;
       if (showToast) showToast('গ্রাহকের মোবাইল নম্বর পাওয়া যায়নি।', 'warning');
       return;
     }
-    const storeName = settings?.StoreName || 'Pabna Bostraloy';
+    const storeName = settings?.StoreName || 'Enterprise POS';
     const storePhone = settings?.Phone || '';
     const due = Number(customer.CurrentDue || 0);
 

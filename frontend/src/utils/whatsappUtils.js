@@ -29,7 +29,7 @@ export function generateWhatsAppInvoiceText({
 }) {
   if (!invoice) return '';
 
-  const storeName = storeSettings.StoreName || storeSettings.storeName || 'Pabna Bostraloy';
+  const storeName = storeSettings.StoreName || storeSettings.storeName || 'Enterprise POS';
   const storePhone = storeSettings.ContactNumber || storeSettings.contactNumber || storeSettings.Phone || '';
   const storeAddress = storeSettings.Address || storeSettings.address || '';
   const invoiceNo = invoice.InvoiceNumber || invoice.invoiceNumber || invoice.id || 'N/A';

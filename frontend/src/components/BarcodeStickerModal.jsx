@@ -19,7 +19,7 @@ function SingleBarcodeSticker({
   barcode,
   price,
   currencySymbol = '৳',
-  storeName = 'Pabna Bostraloy',
+  storeName = 'Enterprise POS',
   showStoreName = true,
   showProductName = true,
   showPrice = true,
@@ -122,7 +122,7 @@ export default function BarcodeStickerModal({
   product,
   initialQuantity = 10,
   currencySymbol = '৳',
-  storeName = 'Pabna Bostraloy',
+  storeName = 'Enterprise POS',
 }) {
   const [quantity, setQuantity] = useState(initialQuantity || 10);
   const [format, setFormat] = useState('thermal-50x30'); // 'thermal-50x30' | 'thermal-40x25' | 'a4-sheet'
@@ -130,7 +130,7 @@ export default function BarcodeStickerModal({
   const [showProductName, setShowProductName] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
   const [showCodeText, setShowCodeText] = useState(true);
-  const [customStoreName, setCustomStoreName] = useState(storeName || 'Pabna Bostraloy');
+  const [customStoreName, setCustomStoreName] = useState(storeName || 'Enterprise POS');
   const [customPrice, setCustomPrice] = useState('');
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
 
@@ -138,7 +138,7 @@ export default function BarcodeStickerModal({
     if (isOpen && product) {
       setQuantity(Math.max(1, Number(initialQuantity) || Number(product.StockQuantity) || 10));
       setCustomPrice(product.SellingPrice !== undefined ? String(product.SellingPrice) : '');
-      setCustomStoreName(storeName || 'Pabna Bostraloy');
+      setCustomStoreName(storeName || 'Enterprise POS');
     }
   }, [isOpen, product, initialQuantity, storeName]);
 

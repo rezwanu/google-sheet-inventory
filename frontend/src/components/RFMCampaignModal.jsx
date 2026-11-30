@@ -39,8 +39,8 @@ export default function RFMCampaignModal({
 
   // ক্যাম্পেইন ও এসএমএস স্টেট
   const [campaignTitle, setCampaignTitle] = useState('কাস্টমার রি-অ্যাক্টিভেশন ক্যাম্পেইন');
-  const [smsTemplate, setSmsTemplate] = useState('প্রিয় {Name}, পাবনা বস্ত্রালয়ে আপনাকে মিস করছি! বিশেষ কেনাকাটায় ১০% ছাড় পেতে কোড ব্যবহার করুন: {VoucherCode}। আসুন: {StoreName}।');
-  const [voucherCode, setVoucherCode] = useState('REENGAGE10');
+  const [smsTemplate, setSmsTemplate] = useState('প্রিয় {Name}, {StoreName}-এ আপনাকে মিস করছি! বিশেষ কেনাকাটায় ১০% ছাড় পেতে কোড ব্যবহার করুন: {VoucherCode}।');
+  const [voucherCode, setVoucherCode] = useState('');
   const [isSending, setIsSending] = useState(false);
 
   // ক্যাম্পেইন হিস্ট্রি স্টেট
@@ -102,7 +102,7 @@ export default function RFMCampaignModal({
     // অটোমেটেড টেমপ্লেট সুপারিশ
     if (tag === 'at_risk') {
       setCampaignTitle('হারিয়ে যাওয়া ক্রেতা রি-অ্যাক্টিভেশন');
-      setSmsTemplate('প্রিয় {Name}, পাবনা বস্ত্রালয়ে আপনাকে মিস করছি! আপনার জন্য বিশেষ ১৫% মূল্যছাড় ভাউচার: {VoucherCode}। আজই ভিজিট করুন: {StoreName}।');
+      setSmsTemplate('প্রিয় {Name}, {StoreName}-এ আপনাকে মিস করছি! আপনার জন্য বিশেষ ১৫% মূল্যছাড় ভাউচার: {VoucherCode}। আজই ভিজিট করুন: {StoreName}।');
       setVoucherCode('COMEBACK15');
     } else if (tag === 'champions') {
       setCampaignTitle('ভিআইপি ক্রেতা রিওয়ার্ড অফার');
@@ -117,11 +117,11 @@ export default function RFMCampaignModal({
 
   // লাইভ মেসেজ প্রিভিউ জেনারেটর
   const previewMessage = useMemo(() => {
-    const storeName = storeSettings?.StoreName || 'Pabna Bostraloy';
+    const storeName = storeSettings?.StoreName || 'Enterprise POS';
     return smsTemplate
-      .replace(/\{Name\}|\{CustomerName\}/gi, 'মোঃ রহিম')
+      .replace(/\{Name\}|\{CustomerName\}/gi, 'গ্রাহক')
       .replace(/\{StoreName\}/gi, storeName)
-      .replace(/\{VoucherCode\}|\{CouponCode\}/gi, voucherCode.trim() || 'PROMO10');
+      .replace(/\{VoucherCode\}|\{CouponCode\}/gi, voucherCode.trim() || 'VOUCHER');
   }, [smsTemplate, storeSettings, voucherCode]);
 
   // মেসেজ ক্যারেক্টার ও এসএমএস কাউন্ট
@@ -158,26 +158,20 @@ export default function RFMCampaignModal({
         }))
       };
 
-      let result = { success: true, count: targetList.length };
-      if (typeof onSendBulkSmsCampaign === 'function') {
-        result = await onSendBulkSmsCampaign(payload);
+      if (typeof onSendBulkSmsCampaign !== 'function') {
+        alert('SMS ক্যাম্পেইন ডিসপ্যাচ সার্ভিস কনফিগার করা নেই।');
+        return;
       }
 
-      // হিস্ট্রিতে সেভ
-      saveCampaignLocally({
-        Title: campaignTitle,
-        TargetSegment: selectedSegmentTag,
-        MessageTemplate: smsTemplate,
-        RecipientCount: targetList.length,
-        SuccessCount: targetList.length,
-        Status: 'Sent',
-        SentBy: activeUser?.FullName || 'Admin'
-      });
-      setCampaignHistory(getLocalCampaigns());
-
-      alert(`সফলভাবে ${targetList.length} জন গ্রাহকের কাছে এসএমএস ক্যাম্পেইন পাঠানো হয়েছে!`);
-      setActiveTab('history');
-      setSelectedPhones(new Set());
+      const result = await onSendBulkSmsCampaign(payload);
+      if (result && result.success) {
+        setCampaignHistory(getLocalCampaigns());
+        alert(`সফলভাবে ${result.count || targetList.length} জন গ্রাহকের কাছে এসএমএস ক্যাম্পেইন পাঠানো হয়েছে!`);
+        setActiveTab('history');
+        setSelectedPhones(new Set());
+      } else {
+        alert(`ক্যাম্পেইন পাঠানো যায়নি: ${result?.message || 'SMS গেটওয়ে কনফিগারেশন যাচাই করুন।'}`);
+      }
     } catch (e) {
       alert(`ক্যাম্পেইন প্রেরণে সমস্যা: ${e.message}`);
     } finally {
@@ -551,7 +545,7 @@ export default function RFMCampaignModal({
                       type="button"
                       onClick={() => {
                         setCampaignTitle('At-Risk গ্রাহক রি-অ্যাক্টিভেশন');
-                        setSmsTemplate('প্রিয় {Name}, পাবনা বস্ত্রালয়ে আপনাকে মিস করছি! আপনার জন্য বিশেষ ১৫% মূল্যছাড় ভাউচার: {VoucherCode}। আজই ভিজিট করুন: {StoreName}।');
+                        setSmsTemplate('প্রিয় {Name}, {StoreName}-এ আপনাকে মিস করছি! আপনার জন্য বিশেষ ১৫% মূল্যছাড় ভাউচার: {VoucherCode}। আজই ভিজিট করুন: {StoreName}।');
                         setVoucherCode('COMEBACK15');
                       }}
                       className="min-h-[44px] p-2.5 text-left bg-red-50 hover:bg-red-100/80 rounded-md border border-red-200/80 text-xs transition-colors cursor-pointer"
@@ -599,7 +593,7 @@ export default function RFMCampaignModal({
                       type="button"
                       onClick={() => {
                         setCampaignTitle('স্টক ক্লিয়ারেন্স মেগা অফার');
-                        setSmsTemplate('পাবনা বস্ত্রালয়ে সীমিত সময়ের বিশেষ মেগা ক্লিয়ারেন্স অফার! সকল পোশাকে আকর্ষণীয় মূল্যছাড়। আজই চলে আসুন: {StoreName}।');
+                        setSmsTemplate('{StoreName}-এ সীমিত সময়ের বিশেষ মেগা ক্লিয়ারেন্স অফার! সকল পণ্যে আকর্ষণীয় মূল্যছাড়। আজই চলে আসুন: {StoreName}।');
                         setVoucherCode('CLEARANCE');
                       }}
                       className="min-h-[44px] p-2.5 text-left bg-[#F5F5F5] hover:bg-neutral-200/70 rounded-md border border-neutral-200/80 text-xs transition-colors cursor-pointer"
@@ -674,7 +668,7 @@ export default function RFMCampaignModal({
                     <div>
                       <div className="text-center pb-2 border-b border-neutral-200/80 mb-3">
                         <span className="text-[10px] text-[#737373] font-medium uppercase tracking-wider block">SMS Message</span>
-                        <span className="text-xs font-semibold text-[#111111]">{storeSettings?.StoreName || 'Pabna Bostraloy'}</span>
+                        <span className="text-xs font-semibold text-[#111111]">{storeSettings?.StoreName || 'Enterprise POS'}</span>
                       </div>
 
                       {/* মেসেজ বাবল */}

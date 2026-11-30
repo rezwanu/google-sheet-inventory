@@ -62,12 +62,22 @@ export default function AdminPinModal({
       return;
     }
 
-    // ভেরিফাই: ইউজারদের মধ্যে কোনো সক্রিয় অ্যাডমিনের পিন অথবা সেটিংসের পিন অথবা ডিফল্ট ১২৩৪ এর সাথে মিল
+    // ভেরিফাই: শুধুমাত্র সক্রিয় অ্যাডমিন ব্যবহারকারীদের নিজস্ব পিন অথবা সেটিংসের অ্যাডমিন পিন দিয়ে যাচাই (কোনো হার্ডকোডেড মাস্টার পিন নেই)
     const storePin = String(settings.AdminPIN || settings.adminPin || '').trim();
+    const configuredAdminPins = adminUsers
+      .map((u) => String(u.PIN || u.pin || '').trim())
+      .filter(Boolean);
+
+    if (configuredAdminPins.length === 0 && !storePin) {
+      setErrorMsg('কোনো অ্যাডমিন পিন কনফিগার করা নেই! অনুগ্রহ করে Users সেকশন থেকে অ্যাডমিনের পিন সেট করুন।');
+      playWarningBeep();
+      setPinInput('');
+      return;
+    }
+
     const isValidAdmin =
-      adminUsers.some((u) => String(u.PIN || u.pin || '').trim() === pinInput.trim()) ||
-      (storePin && pinInput.trim() === storePin) ||
-      pinInput.trim() === '1234';
+      configuredAdminPins.includes(pinInput.trim()) ||
+      (storePin && pinInput.trim() === storePin);
 
     if (isValidAdmin) {
       playCashChime();
@@ -184,7 +194,7 @@ export default function AdminPinModal({
         </button>
 
         <p className="text-[10px] text-[#737373]">
-          ডিফল্ট অ্যাডমিন পিন: <span className="font-mono tabular-nums font-semibold text-[#525252]">1234</span>
+          অ্যাডমিনের নিজস্ব PIN ব্যবহার করে আনলক করুন
         </p>
       </div>
     </div>

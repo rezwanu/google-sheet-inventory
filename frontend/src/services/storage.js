@@ -61,26 +61,13 @@ import {
   removeSecureStorageItem
 } from './secureStorage.js';
 
-// প্রাথমিক ডিফল্ট সিস্টেম ইউজার ও অ্যাকাউন্ট তালিকা (লাইভ বেসলাইন থেকে ইনস্ট্যান্ট লোড)
-export const DEFAULT_USERS = BASELINE_USERS && BASELINE_USERS.length > 0 ? BASELINE_USERS : [
-  {
-    UserID: 'USER-ADMIN-01',
-    FullName: 'Rezwanur Rahman',
-    Email: 'admin@pos.local',
-    Phone: '01675934919',
-    Role: 'Admin',
-    PIN: '1234',
-    Address: 'Bosila, Mohammadpur, Dhaka',
-    AvatarUrl: '',
-    Status: 'Active',
-    CreatedAt: '2026-01-01T00:00:00.000Z',
-  }
-];
+// প্রাথমিক ডিফল্ট সিস্টেম ইউজার তালিকা (কোনো হার্ডকোডেড ডামি অ্যাডমিন বা PIN নেই)
+export const DEFAULT_USERS = Array.isArray(BASELINE_USERS) ? BASELINE_USERS : [];
 
 // প্রাথমিক ডিফল্ট কাস্টমার ডাটাবেস
 export const DEFAULT_CUSTOMERS = BASELINE_CUSTOMERS || [];
 
-// গুগল অ্যাপস স্ক্রিপ্ট ব্যাকএন্ড Web App URL (ডিফল্ট ক্লাউড ডাটাবেস)
+// গুগল অ্যাপস স্ক্রিপ্ট ব্যাকএন্ড Web App URL (পরিবেশ ভেরিয়েবল থেকে লোড)
 export const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbycCBTqIaaQUpAPrJwF1EEEeaZD7CmYamE9AF4u_v0bJFRZaoMRmKZ8wGBGt2MLEwsg/exec';
 
 // পরিবেশ ভেরিয়েবল বা বিল্ট-ইন কনফিগারেশন থেকে ডিফল্ট API URL (Vercel বা .env)
@@ -90,23 +77,23 @@ const ENV_API_URL = (
   DEFAULT_APPS_SCRIPT_URL
 ).trim();
 
-// প্রাথমিক ডিফল্ট সেটিংস (জিরো-লেটেন্সি পাবনা বস্ত্রালয় প্রোফাইল)
+// প্রাথমিক ডিফল্ট সেটিংস (কোনো হার্ডকোডেড ব্যক্তিগত দোকান তথ্য ছাড়া)
 export const DEFAULT_SETTINGS = {
   SettingID: BASELINE_SETTINGS?.SettingID || 'SETTING-1',
-  StoreName: BASELINE_SETTINGS?.StoreName || 'Pabna Bostraloy',
+  StoreName: BASELINE_SETTINGS?.StoreName || '',
   LogoUrl: BASELINE_SETTINGS?.LogoUrl || '',
   CurrencySymbol: BASELINE_SETTINGS?.CurrencySymbol || '৳',
   TaxRatePercent: Number(BASELINE_SETTINGS?.TaxRatePercent) || 0,
-  Address: BASELINE_SETTINGS?.Address || 'Bosila, Mohammadpur -Plot -7, Block -C, 40 Fit Main Road, Dhaka 1208',
-  Phone: String(BASELINE_SETTINGS?.Phone || '01675934919'),
-  Email: BASELINE_SETTINGS?.Email || 'rezwanureee@gmail.com',
+  Address: BASELINE_SETTINGS?.Address || '',
+  Phone: String(BASELINE_SETTINGS?.Phone || ''),
+  Email: BASELINE_SETTINGS?.Email || '',
   ReceiptFooter: BASELINE_SETTINGS?.ReceiptFooter || '',
   apiUrl: ENV_API_URL || DEFAULT_APPS_SCRIPT_URL,
   LoyaltyEnabled: BASELINE_SETTINGS?.LoyaltyEnabled !== undefined ? BASELINE_SETTINGS.LoyaltyEnabled : true,
   LoyaltyPointsRate: Number(BASELINE_SETTINGS?.LoyaltyPointsRate) || 100,
   LoyaltyRedeemRate: Number(BASELINE_SETTINGS?.LoyaltyRedeemRate) || 1.0,
   MinRedeemPoints: Number(BASELINE_SETTINGS?.MinRedeemPoints) || 10,
-  StorefrontBannerText: BASELINE_SETTINGS?.StorefrontBannerText || 'আমাদের অনলাইন স্টোরে আপনাকে স্বাগতম! সারাদেশে ক্যাশ অন ডেলিভারি সুবিধা।',
+  StorefrontBannerText: BASELINE_SETTINGS?.StorefrontBannerText || '',
   StorefrontEnabled: BASELINE_SETTINGS?.StorefrontEnabled !== undefined ? BASELINE_SETTINGS.StorefrontEnabled : true,
 };
 
@@ -368,15 +355,11 @@ export const DEFAULT_UNITS = BASELINE_UNITS && BASELINE_UNITS.length > 0 ? BASEL
   { UnitID: 'UNIT-107', UnitName: 'Box (বক্স/কার্টন)', ShortName: 'Box', Description: 'কার্টন বা বক্স', Status: 'Active' },
 ];
 
-// প্রাথমিক ক্যাটাগরি ও সাব-ক্যাটাগরি হায়ারার্কি (লাইভ বেসলাইন থেকে লোড)
-export const DEFAULT_CATEGORIES = BASELINE_CATEGORIES && BASELINE_CATEGORIES.length > 0 ? BASELINE_CATEGORIES : [
-  { CategoryID: 'CAT-1791746174333-636', CategoryName: 'Men', SubCategoryName: 'shoe', Description: 'জুতা ও স্যান্ডেল', Status: 'Active' },
-  { CategoryID: 'CAT-1791746232496-853', CategoryName: 'Women', SubCategoryName: 'Shoe', Description: 'নারী জুতা', Status: 'Active' },
-  { CategoryID: 'CAT-1791780868138-384', CategoryName: 'Home & Kitchen', SubCategoryName: 'Kitchen & Dining', Description: 'হোমওয়্যার', Status: 'Active' },
-];
+// প্রাথমিক ক্যাটাগরি তালিকা (গুগল শিট থেকে সিঙ্ক হবে, কোনো ডামি ক্যাটাগরি নেই)
+export const DEFAULT_CATEGORIES = Array.isArray(BASELINE_CATEGORIES) ? BASELINE_CATEGORIES : [];
 
-// প্রাথমিক পণ্য তালিকা (লাইভ গুগল শিট থেকে ইনস্ট্যান্ট জিরো-ডিলে বেসলাইন)
-export const DEFAULT_PRODUCTS = BASELINE_PRODUCTS || [];
+// প্রাথমিক পণ্য তালিকা (গুগল শিট থেকে সিঙ্ক হবে, কোনো ডামি পণ্য নেই)
+export const DEFAULT_PRODUCTS = [];
 
 // পরিচিত ডেমো/নমুনা পণ্যের আইডি ও নামসমূহ (লোকাল ক্যাশ বা পূর্ববর্তী টেস্ট থেকে মুছে ফেলার জন্য)
 export const DEMO_PRODUCT_IDS = new Set([
@@ -645,9 +628,7 @@ export function normalizeProduct(p) {
                 ? p.warehouseStock
                 : null)));
 
-  let godownStock = rawGodownStock !== null
-    ? Number(rawGodownStock)
-    : (Number(stock) > 0 ? Math.max(15, Math.round(Number(stock) * 2)) : 0);
+  let godownStock = rawGodownStock !== null ? Number(rawGodownStock) : 0;
 
   // ক্রয়মূল্য (Cost Price)
   const cost = p.CostPrice !== undefined && p.CostPrice !== null && p.CostPrice !== ''
@@ -1117,11 +1098,10 @@ export function getLocalProducts() {
       .map(normalizeProduct)
       .filter(Boolean);
 
-    // যদি ক্লিন করার পর তালিকা ফাঁকা হয়ে যায়, তবে আসল বেসলাইন পণ্য দিয়ে রিকভার করুন
-    if (cleanList.length === 0 && DEFAULT_PRODUCTS && DEFAULT_PRODUCTS.length > 0) {
-      const fallback = DEFAULT_PRODUCTS.map(normalizeProduct).filter(Boolean);
-      saveLocalProducts(fallback);
-      return fallback;
+    // যদি ক্লিন করার পর তালিকা ফাঁকা হয়ে যায়, খালি তালিকাই রিটার্ন করুন (কোনো ডামি পণ্য ইনজেক্ট হবে না)
+    if (cleanList.length === 0) {
+      saveLocalProducts([]);
+      return [];
     }
 
     const rawStr = JSON.stringify(parsed);
@@ -1151,12 +1131,7 @@ export function saveLocalProducts(products) {
 export function clearDemoData() {
   const current = getLocalProducts();
   const strictlyReal = current.filter((p) => !isDemoProduct(p));
-  if (strictlyReal.length === 0 && DEFAULT_PRODUCTS && DEFAULT_PRODUCTS.length > 0) {
-    const fallback = DEFAULT_PRODUCTS.map(normalizeProduct).filter(Boolean);
-    saveLocalProducts(fallback);
-  } else {
-    saveLocalProducts(strictlyReal);
-  }
+  saveLocalProducts(strictlyReal);
 
   // ডেমো ছাঁট রেকর্ডও লোকাল স্টোরেজ থেকে পরিষ্কার করা
   try {
@@ -1621,10 +1596,21 @@ export function getLocalUsers() {
   try {
     const parsed = getSecureStorageItem(STORAGE_KEYS.USERS);
     if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
-      saveLocalUsers(DEFAULT_USERS);
       return DEFAULT_USERS;
     }
-    return parsed;
+    const cleaned = parsed.filter(u => {
+      if (!u) return false;
+      const email = String(u.Email || '').trim().toLowerCase();
+      const pin = String(u.PIN || '').trim();
+      if ((email === 'admin@pos.local' && pin === '1234') || (email === 'cashier@pos.local' && pin === '1122')) {
+        return false;
+      }
+      return true;
+    });
+    if (cleaned.length !== parsed.length) {
+      saveLocalUsers(cleaned);
+    }
+    return cleaned;
   } catch (e) {
     return DEFAULT_USERS;
   }
@@ -1792,7 +1778,11 @@ export function saveOrUpdateUserLocally(userData) {
     Phone: phone,
     Email: email,
     Role: String(userData.Role || userData.role || 'Customer').trim(),
-    PIN: String(userData.PIN || userData.pin || '1234').trim(),
+    PIN: String(
+      userData.PIN !== undefined
+        ? userData.PIN
+        : (userData.pin !== undefined ? userData.pin : (existingIndex >= 0 ? users[existingIndex].PIN : ''))
+    ).trim(),
     Address: String(userData.Address || userData.address || '').trim(),
     AvatarUrl: String(userData.AvatarUrl !== undefined ? userData.AvatarUrl : (userData.avatarUrl !== undefined ? userData.avatarUrl : (existingIndex >= 0 ? users[existingIndex].AvatarUrl : '')) || '').trim(),
     Status: String(userData.Status || userData.status || 'Active').trim(),
@@ -3398,6 +3388,22 @@ export function saveCustomExpenseCategory(name) {
   return newCat;
 }
 
+export function saveLocalCustomExpenseCategories(categories) {
+  const list = Array.isArray(categories) ? categories : [];
+  const normalized = list
+    .filter(Boolean)
+    .map(c => ({
+      id: String(c.id || c.CategoryID || `CUSTOM_${Date.now()}`).trim(),
+      name: String(c.name || c.Label || '').trim(),
+      isCustom: true,
+      icon: c.icon || 'FileText',
+      color: c.color || 'text-purple-600 bg-purple-50 border-purple-200'
+    }))
+    .filter(c => c.name);
+  setSecureStorageItem(STORAGE_KEYS.CUSTOM_EXPENSE_CATEGORIES, normalized);
+  return normalized;
+}
+
 export function deleteCustomExpenseCategory(categoryId) {
   try {
     const custom = getSecureStorageItem(STORAGE_KEYS.CUSTOM_EXPENSE_CATEGORIES);
@@ -3470,52 +3476,48 @@ export function deleteExpenseLocally(expenseId) {
   return filtered;
 }
 
-// ডিফল্ট মাসিক নির্ধারিত বিল (Monthly Recurring Bills Baseline)
-export const DEFAULT_RECURRING_BILLS = [
-  { id: 'REC-RENT', title: 'দোকান ভাড়া', category: 'Rent', defaultAmount: 40000, dueDay: 5, payee: 'দোকান মালিক' },
-  { id: 'REC-ELEC', title: 'বিদ্যুৎ বিল (DESCO/NESCO)', category: 'Utility', defaultAmount: 4500, dueDay: 10, payee: 'বিদ্যুৎ অফিস' },
-  { id: 'REC-WIFI', title: 'ইন্টারনেট ও ডিশ বিল', category: 'Utility', defaultAmount: 1000, dueDay: 1, payee: 'ব্রডব্যান্ড সার্ভিস' },
-  { id: 'REC-ASSOC', title: 'মার্কেট সমিতি ও দারোয়ান চাঁদা', category: 'Maintenance', defaultAmount: 1500, dueDay: 15, payee: 'মার্কেট সমিতি' }
-];
+// পুনরাবৃত্ত বিল বেসলাইন (কোনো ডামি বিল অটো-সিড হবে না)
+export const DEFAULT_RECURRING_BILLS = [];
 
 export function getLocalRecurringBills() {
   try {
     const data = getSecureStorageItem(STORAGE_KEYS.RECURRING_BILLS);
-    if (Array.isArray(data) && data.length > 0) return data;
-    setSecureStorageItem(STORAGE_KEYS.RECURRING_BILLS, DEFAULT_RECURRING_BILLS);
-    return DEFAULT_RECURRING_BILLS;
+    return Array.isArray(data) ? data : [];
   } catch (e) {
-    return DEFAULT_RECURRING_BILLS;
+    return [];
   }
 }
 
 export function saveLocalRecurringBills(bills) {
-  setSecureStorageItem(STORAGE_KEYS.RECURRING_BILLS, Array.isArray(bills) ? bills : DEFAULT_RECURRING_BILLS);
+  const normalized = (Array.isArray(bills) ? bills : [])
+    .filter(Boolean)
+    .map(b => ({
+      id: String(b.id || b.BillID || `REC-${Date.now()}`).trim(),
+      title: String(b.title || b.Title || '').trim(),
+      category: String(b.category || b.Category || 'Utility').trim(),
+      defaultAmount: Number(b.defaultAmount !== undefined ? b.defaultAmount : b.DefaultAmount) || 0,
+      dueDay: Number(b.dueDay !== undefined ? b.dueDay : b.DueDay) || 1,
+      payee: String(b.payee || b.Payee || '').trim()
+    }))
+    .filter(b => b.title);
+  setSecureStorageItem(STORAGE_KEYS.RECURRING_BILLS, normalized);
 }
 
-// ডিফল্ট মাসিক খাতের বাজেট (Monthly Category Budgets Baseline)
-export const DEFAULT_EXPENSE_BUDGETS = {
-  Refreshments: 4000,
-  Transport: 3000,
-  Packaging: 5000,
-  Maintenance: 3000,
-  Utility: 8000,
-  Marketing: 5000
-};
+// মাসিক খাতের বাজেট বেসলাইন (কোনো ডামি বাজেট অটো-সিড হবে না)
+export const DEFAULT_EXPENSE_BUDGETS = {};
 
 export function getLocalExpenseBudgets() {
   try {
     const data = getSecureStorageItem(STORAGE_KEYS.EXPENSE_BUDGETS);
-    if (data && typeof data === 'object') return { ...DEFAULT_EXPENSE_BUDGETS, ...data };
-    setSecureStorageItem(STORAGE_KEYS.EXPENSE_BUDGETS, DEFAULT_EXPENSE_BUDGETS);
-    return DEFAULT_EXPENSE_BUDGETS;
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+    return {};
   } catch (e) {
-    return DEFAULT_EXPENSE_BUDGETS;
+    return {};
   }
 }
 
 export function saveLocalExpenseBudgets(budgets) {
-  setSecureStorageItem(STORAGE_KEYS.EXPENSE_BUDGETS, budgets || DEFAULT_EXPENSE_BUDGETS);
+  setSecureStorageItem(STORAGE_KEYS.EXPENSE_BUDGETS, budgets && typeof budgets === 'object' ? budgets : {});
 }
 
 // স্টাফের চলতি মাসের গৃহীত মোট খোরাকি / অগ্রিম হিসাব
@@ -3690,58 +3692,63 @@ export function closeCashRegisterLocally({
  * ============================================================================
  */
 
-export const BASELINE_BANK_ACCOUNTS = [
-  {
-    AccountID: 'BANK-01',
-    BankName: 'Islami Bank Bangladesh Ltd',
-    AccountName: 'Pabna Bostraloy',
-    AccountNumber: '2050213010045890',
-    Branch: 'Mohammadpur Branch',
-    AccountType: 'Current',
-    OpeningBalance: 50000,
-    CurrentBalance: 50000,
-    Status: 'Active',
-    CreatedAt: '2026-01-01T00:00:00.000Z'
-  },
-  {
-    AccountID: 'BANK-02',
-    BankName: 'Dutch-Bangla Bank Ltd (DBBL)',
-    AccountName: 'Pabna Bostraloy',
-    AccountNumber: '1161200054321',
-    Branch: 'Dhanmondi Branch',
-    AccountType: 'Current',
-    OpeningBalance: 30000,
-    CurrentBalance: 30000,
-    Status: 'Active',
-    CreatedAt: '2026-01-01T00:00:00.000Z'
-  },
-  {
-    AccountID: 'BANK-03',
-    BankName: 'bKash Merchant',
-    AccountName: 'Pabna Bostraloy Merchant',
-    AccountNumber: '01711002233',
-    Branch: 'Head Office',
-    AccountType: 'MFS Merchant',
-    OpeningBalance: 15000,
-    CurrentBalance: 15000,
-    Status: 'Active',
-    CreatedAt: '2026-01-01T00:00:00.000Z'
+export const BASELINE_BANK_ACCOUNTS = [];
+
+const DUMMY_BANK_SIGNATURES = new Map([
+  ['BANK-01', '2050213010045890'],
+  ['BANK-02', '1161200054321'],
+  ['BANK-03', '01711002233'],
+  ['BANK-IBBL-01', '205012345678901'],
+  ['BANK-DBBL-02', '1151200098765'],
+  ['BANK-BKASH-03', '01711000000']
+]);
+
+export function isUntouchedDummyBankAccount(acc, transactions = []) {
+  if (!acc || typeof acc !== 'object') return false;
+  const id = String(acc.AccountID || '').trim();
+  const num = String(acc.AccountNumber || '').trim();
+  if (!DUMMY_BANK_SIGNATURES.has(id) || DUMMY_BANK_SIGNATURES.get(id) !== num) {
+    return false;
   }
-];
+  const hasRealTx = Array.isArray(transactions) && transactions.some(
+    t => String(t.AccountID || '').trim() === id
+  );
+  if (hasRealTx) return false;
+  return Number(acc.OpeningBalance || 0) === Number(acc.CurrentBalance || 0);
+}
 
 export function getLocalBankAccounts() {
   try {
     const data = getSecureStorageItem(STORAGE_KEYS.BANK_ACCOUNTS);
-    if (Array.isArray(data) && data.length > 0) return data;
-    setSecureStorageItem(STORAGE_KEYS.BANK_ACCOUNTS, BASELINE_BANK_ACCOUNTS);
-    return BASELINE_BANK_ACCOUNTS;
+    if (!Array.isArray(data)) return [];
+    const txs = getLocalBankTransactions();
+    const cleaned = data.filter(acc => !isUntouchedDummyBankAccount(acc, txs));
+    if (cleaned.length !== data.length) {
+      saveLocalBankAccounts(cleaned);
+    }
+    return cleaned;
   } catch (e) {
-    return BASELINE_BANK_ACCOUNTS;
+    return [];
   }
 }
 
 export function saveLocalBankAccounts(accounts) {
-  setSecureStorageItem(STORAGE_KEYS.BANK_ACCOUNTS, Array.isArray(accounts) ? accounts : []);
+  const normalized = (Array.isArray(accounts) ? accounts : [])
+    .filter(Boolean)
+    .map(a => ({
+      ...a,
+      AccountID: String(a.AccountID || a.accountId || '').trim(),
+      BankName: String(a.BankName || a.bankName || '').trim(),
+      AccountName: String(a.AccountName || a.accountName || '').trim(),
+      AccountNumber: String(a.AccountNumber || a.accountNumber || '').trim(),
+      Branch: String(a.Branch || a.BranchName || a.branch || '').trim(),
+      AccountType: String(a.AccountType || a.accountType || 'Current').trim(),
+      OpeningBalance: Number(a.OpeningBalance ?? a.openingBalance) || 0,
+      CurrentBalance: Number(a.CurrentBalance ?? a.currentBalance) || 0,
+      Status: String(a.Status || a.status || 'Active').trim(),
+    }))
+    .filter(a => a.AccountID);
+  setSecureStorageItem(STORAGE_KEYS.BANK_ACCOUNTS, normalized);
 }
 
 export function addBankAccountLocally({
@@ -5060,7 +5067,35 @@ export function getLocalTailoringOrders() {
 }
 
 export function saveLocalTailoringOrders(orders) {
-  setSecureStorageItem(STORAGE_KEYS.TAILORING_ORDERS, Array.isArray(orders) ? orders : []);
+  const normalized = (Array.isArray(orders) ? orders : [])
+    .filter(Boolean)
+    .map(o => {
+      let measurements = o.Measurements || o.measurements || {};
+      if (typeof measurements === 'string') {
+        try { measurements = JSON.parse(measurements); } catch { measurements = {}; }
+      } else if (typeof o.MeasurementsJSON === 'string' && (!o.Measurements || Object.keys(o.Measurements).length === 0)) {
+        try { measurements = JSON.parse(o.MeasurementsJSON); } catch { measurements = {}; }
+      }
+      let statusHistory = o.StatusHistory || o.statusHistory || [];
+      if (typeof statusHistory === 'string') {
+        try { statusHistory = JSON.parse(statusHistory); } catch { statusHistory = []; }
+      } else if (typeof o.StatusHistoryJSON === 'string' && (!o.StatusHistory || o.StatusHistory.length === 0)) {
+        try { statusHistory = JSON.parse(o.StatusHistoryJSON); } catch { statusHistory = []; }
+      }
+      return {
+        ...o,
+        Quantity: Number(o.Quantity) || 1,
+        FabricYards: Number(o.FabricYards) || 0,
+        StitchingCharge: Number(o.StitchingCharge) || 0,
+        AccessoriesCharge: Number(o.AccessoriesCharge) || 0,
+        TotalAmount: Number(o.TotalAmount) || 0,
+        AdvancePaid: Number(o.AdvancePaid) || 0,
+        DueAmount: Number(o.DueAmount) || 0,
+        Measurements: measurements,
+        StatusHistory: Array.isArray(statusHistory) ? statusHistory : []
+      };
+    });
+  setSecureStorageItem(STORAGE_KEYS.TAILORING_ORDERS, normalized);
 }
 
 export function addTailoringOrderLocally(orderData) {
@@ -5082,7 +5117,7 @@ export function addTailoringOrderLocally(orderData) {
     FabricSource: orderData.FabricSource || orderData.fabricSource || 'store',
     FabricName: orderData.FabricName || orderData.fabricName || 'দোকানের কাপড়',
     FabricYards: Number(orderData.FabricYards || orderData.fabricYards || 0),
-    TailorMaster: orderData.TailorMaster || orderData.tailorMaster || 'মাস্টার বশির আহমেদ',
+    TailorMaster: orderData.TailorMaster || orderData.tailorMaster || '',
     Measurements: orderData.Measurements || orderData.measurements || {},
     DesignDetails: orderData.DesignDetails || orderData.designDetails || '',
     StitchingCharge: Number(orderData.StitchingCharge || orderData.stitchingCharge || 0),
@@ -5283,7 +5318,7 @@ export function deleteFabricWastageLocally(recordId) {
 // ১-ক্লিক সম্পূর্ণ ক্লাউড/লোকাল ডাটা ব্যাকআপ ও এক্সেল এক্সপোর্ট (Phase 3: Backup & Restore)
 // ============================================================================
 
-export function exportDatabaseBackupJSON(storeName = 'Pabna Bostraloy') {
+export function exportDatabaseBackupJSON(storeName = 'Enterprise POS') {
   try {
     const backupData = {
       backupVersion: '2.1',

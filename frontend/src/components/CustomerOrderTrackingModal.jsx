@@ -120,7 +120,7 @@ export default function CustomerOrderTrackingModal({
                 পার্সেল ও অর্ডার লাইভ ট্র্যাকিং
               </h2>
               <p className="text-xs text-[#525252] font-medium">
-                {settings.StoreName || 'Pabna Bostraloy'} • সেলফ-সার্ভিস কাস্টমার ট্র্যাকিং পোর্টাল
+                {settings.StoreName || 'Enterprise POS'} • সেলফ-সার্ভিস কাস্টমার ট্র্যাকিং পোর্টাল
               </p>
             </div>
           </div>

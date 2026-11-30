@@ -396,10 +396,10 @@ export default function SalesReturnModal({
                 <div className="space-y-4 text-[#111111]">
                   <div className="text-center pb-3 border-b border-neutral-200/80">
                     <h3 className="text-lg font-semibold tracking-tight text-[#111111]">
-                      {storeSettings?.StoreName || 'Pabna Bostraloy'}
+                      {storeSettings?.StoreName || 'Enterprise POS'}
                     </h3>
-                    <p className="text-xs text-[#525252]">{storeSettings?.Address || 'Bosila, Mohammadpur, Dhaka'}</p>
-                    <p className="text-xs text-[#525252] font-mono tabular-nums">ফোন: {storeSettings?.Phone || '01675934919'}</p>
+                    {storeSettings?.Address && <p className="text-xs text-[#525252]">{storeSettings.Address}</p>}
+                    {storeSettings?.Phone && <p className="text-xs text-[#525252] font-mono tabular-nums">ফোন: {storeSettings.Phone}</p>}
                     <div className="inline-block mt-2 px-3 py-1 bg-red-50 text-[#B91C1C] border border-red-200/80 rounded-md text-xs font-semibold">
                       পণ্য বিক্রয় রিটার্ন ও রিফান্ড মেমো
                     </div>
@@ -487,7 +487,7 @@ export default function SalesReturnModal({
                   </div>
 
                   <div className="text-center pt-4 border-t border-dashed border-neutral-200/80 text-[10px] text-[#737373]">
-                    প্রসেস করেছেন: {printableRecord.ProcessedBy || 'Cashier'} • পাবনা বস্ত্রালয় POS
+                    প্রসেস করেছেন: {printableRecord.ProcessedBy || 'Cashier'} • {storeSettings?.StoreName || 'Enterprise POS'}
                   </div>
                 </div>
               ) : (

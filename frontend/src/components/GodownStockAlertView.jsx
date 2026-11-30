@@ -393,8 +393,8 @@ export default function GodownStockAlertView({
       return;
     }
 
-    const storeName = settings?.StoreName || 'পাবনা বস্ত্রালয়';
-    const storeAddress = settings?.Address || 'বসিলা রোড, মোহাম্মদপুর, ঢাকা';
+    const storeName = settings?.StoreName || 'Enterprise POS';
+    const storeAddress = settings?.Address || '';
     const storePhone = settings?.Phone || '০১৬৭৫৯৩৪৯১৯';
     const dateStr = new Date().toLocaleString('bn-BD');
 
@@ -631,8 +631,8 @@ export default function GodownStockAlertView({
   // ১. A4 PDF প্রিভিউ মোড (যদি সক্রিয় থাকে)
   // ==========================================
   if (isPdfPreviewMode) {
-    const storeName = settings?.StoreName || 'পাবনা বস্ত্রালয়';
-    const storeAddress = settings?.Address || 'বসিলা রোড, মোহাম্মদপুর, ঢাকা';
+    const storeName = settings?.StoreName || 'Enterprise POS';
+    const storeAddress = settings?.Address || '';
     const storePhone = settings?.Phone || '০১৬৭৫৯৩৪৯১৯';
 
     return (

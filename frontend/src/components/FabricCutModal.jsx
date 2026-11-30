@@ -26,7 +26,7 @@ export default function FabricCutModal({
   onClose,
   product,
   currencySymbol = '৳',
-  storeName = 'Pabna Bostraloy',
+  storeName = 'Enterprise POS',
   onConfirmAddToCart,
   cartItems = []
 }) {

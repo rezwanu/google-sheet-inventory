@@ -194,7 +194,7 @@ export default function TailoringModal({
   const [fabricName, setFabricName] = useState('');
   const [fabricLocation, setFabricLocation] = useState('Shop'); // 'Shop' | 'Godown' (GAP 3)
   const [fabricYards, setFabricYards] = useState(2.5);
-  const [tailorMaster, setTailorMaster] = useState(tailorMasters[0]?.Name || 'মাস্টার বশির আহমেদ');
+  const [tailorMaster, setTailorMaster] = useState(tailorMasters[0]?.Name || '');
   const [measurements, setMeasurements] = useState({});
   const [customFields, setCustomFields] = useState([]);
   const [newFieldName, setNewFieldName] = useState('');
@@ -395,8 +395,8 @@ export default function TailoringModal({
       return;
     }
 
-    const storeName = storeSettings.StoreName || 'পাবনা বস্ত্রালয়';
-    const storePhone = storeSettings.Phone || '01675934919';
+    const storeName = storeSettings.StoreName || 'Enterprise POS';
+    const storePhone = storeSettings.Phone || '';
     const deliveryFormatted = new Date(order.DeliveryDate).toLocaleDateString('bn-BD', {
       day: 'numeric',
       month: 'long',
@@ -418,7 +418,7 @@ export default function TailoringModal({
 💵 *অগ্রিম জমা:* ${currencySymbol}${order.AdvancePaid}
 ⚠️ *অবশিষ্ট বকেয়া:* ${currencySymbol}${order.DueAmount}
 ━━━━━━━━━━━━━━━━━━━━━━
-${order.DesignDetails ? `📌 *ডিজাইন:* ${order.DesignDetails}\n` : ''}দোকানের ঠিকানা: ${storeSettings.Address || 'বসিলা, মোহাম্মদপুর, ঢাকা'}
+${order.DesignDetails ? `📌 *ডিজাইন:* ${order.DesignDetails}\n` : ''}দোকানের ঠিকানা: ${storeSettings.Address || ''}
 যোগাযোগ: ${storePhone}
 
 ধন্যবাদ আমাদের সাথে থাকার জন্য! ❤️`;
@@ -1453,9 +1453,11 @@ ${order.DesignDetails ? `📌 *ডিজাইন:* ${order.DesignDetails}\n` : 
               <div id="tailoring-printable-slip" className="border border-neutral-200/80 rounded-lg p-4 bg-white text-[#111111] space-y-3 font-sans">
                 {/* হেড */}
                 <div className="text-center border-b border-dashed border-neutral-300 pb-2">
-                  <h3 className="font-semibold tracking-tight text-base text-[#111111]">{storeSettings.StoreName || 'পাবনা বস্ত্রালয়'}</h3>
-                  <p className="text-[10px] text-[#525252]">{storeSettings.Address || 'বসিলা, মোহাম্মদপুর, ঢাকা'}</p>
-                  <p className="text-[10px] text-[#525252] font-mono tabular-nums">মোবাইল: {storeSettings.Phone || '01675934919'}</p>
+                  <h3 className="font-semibold tracking-tight text-base text-[#111111]">{storeSettings.StoreName || 'Enterprise POS'}</h3>
+                  <p className="text-[10px] text-[#525252]">{storeSettings.Address || ''}</p>
+                  {storeSettings.Phone && (
+                    <p className="text-[10px] text-[#525252] font-mono tabular-nums">মোবাইল: {storeSettings.Phone}</p>
+                  )}
                   <span className="inline-block mt-1 px-2.5 py-0.5 bg-[#F5F5F5] border border-neutral-200/80 font-semibold text-[11px] rounded-md uppercase tracking-wider">
                     {slipType === 'customer' ? 'টেইলারিং গ্রাহক রসিদ' : 'কারিগর কাটিং ও সেলাই কার্যপত্র'}
                   </span>

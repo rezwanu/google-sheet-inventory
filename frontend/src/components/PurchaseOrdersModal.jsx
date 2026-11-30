@@ -31,7 +31,7 @@ export default function PurchaseOrdersModal({
   suppliers = [],
   products = [],
   currencySymbol = '৳',
-  storeName = 'Pabna Bostraloy',
+  storeName = 'Enterprise POS',
   storeSettings = {},
   onCreatePO,
   onUpdatePOStatus,

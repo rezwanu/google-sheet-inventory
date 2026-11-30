@@ -890,7 +890,7 @@ export default function ProductDetailsModal({
           product={product}
           initialQuantity={Number(product.StockQuantity) || 10}
           currencySymbol={currencySymbol}
-          storeName={settings?.StoreName || 'Pabna Bostraloy'}
+          storeName={settings?.StoreName || 'Enterprise POS'}
         />
       )}
 

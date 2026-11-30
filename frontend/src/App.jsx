@@ -160,6 +160,15 @@ import {
   getLocalBankTransactions,
   saveLocalBankTransactions,
   recordBankTransactionLocally,
+  isUntouchedDummyBankAccount,
+  saveLocalMonthlyPnL,
+  saveLocalCampaigns,
+  getLocalCampaigns,
+  saveLocalRecurringBills,
+  getLocalRecurringBills,
+  saveLocalExpenseBudgets,
+  getLocalExpenseBudgets,
+  saveLocalCustomExpenseCategories,
   getLocalCashRegisters,
   saveLocalCashRegisters,
   getActiveCashRegister,
@@ -256,7 +265,23 @@ import {
   postDeleteStockTransfer,
   postSendBulkTargetedSms,
   postClockInStaff,
-  postClockOutStaff
+  postClockOutStaff,
+  postAddBankAccount,
+  postUpdateBankAccount,
+  postSaveBankTransaction,
+  postDeleteOrder,
+  postSaveTailoringOrder,
+  postDeleteTailoringOrder,
+  postSaveTailorMaster,
+  postSaveFabricWastage,
+  postDeleteFabricWastage,
+  postSaveRecurringBills,
+  postDeleteRecurringBill,
+  postSaveExpenseBudgets,
+  postSaveCustomExpenseCategory,
+  postDeleteCustomExpenseCategory,
+  postSaveCampaign,
+  postSetupInitialAdmin
 } from './services/api';
 
 export default function App() {
@@ -887,6 +912,35 @@ export default function App() {
     }
   };
 
+  const handleSetupInitialAdmin = async (adminData) => {
+    const apiUrl = (settings.apiUrl || DEFAULT_APPS_SCRIPT_URL || '').trim();
+    if (apiUrl) {
+      const res = await postSetupInitialAdmin(apiUrl, adminData);
+      if (res && res.success && res.data) {
+        const created = saveOrUpdateUserLocally(res.data);
+        saveActiveUser(created);
+        setActiveUser(created);
+        setUsers(getLocalUsers());
+        setIsAuthModalOpen(false);
+        showToast(`প্রথম অ্যাডমিন অ্যাকাউন্ট '${created.FullName}' সফলভাবে তৈরি হয়েছে!`, 'success');
+        return created;
+      }
+      throw new Error(res?.message || 'প্রথম অ্যাডমিন সেটআপ সম্পন্ন করা যায়নি।');
+    }
+    const localAdmin = saveOrUpdateUserLocally({
+      ...adminData,
+      Role: 'Admin',
+      Status: 'Active',
+      Permissions: ['canGiveDiscount', 'canViewBuyingPrice', 'canDeleteOrders', 'canTransferStock', 'canManageExpenses', 'canViewReports']
+    });
+    saveActiveUser(localAdmin);
+    setActiveUser(localAdmin);
+    setUsers(getLocalUsers());
+    setIsAuthModalOpen(false);
+    showToast(`অ্যাডমিন অ্যাকাউন্ট '${localAdmin.FullName}' লোকালভাবে তৈরি হয়েছে।`, 'success');
+    return localAdmin;
+  };
+
   // এডমিন কর্তৃক ব্যবহারকারী তৈরি ও ব্যবস্থাপনা হ্যান্ডলারসমূহ
   const handleAddUser = async (userData) => {
     try {
@@ -1074,39 +1128,68 @@ export default function App() {
       setSyncStatus('syncing');
     }
 
-    // অফলাইন কিউতে জমে থাকা কাস্টমার পেমেন্ট / বাকি / ক্রেডিট লিমিট ক্লাউড ফেচের আগে পুশ করা
+    // অফলাইন কিউতে জমে থাকা সমস্ত পেন্ডিং অপারেশন ক্লাউড ফেচের আগে পুশ করা
     try {
       const pendingQueue = getOfflineQueue();
       if (Array.isArray(pendingQueue) && pendingQueue.length > 0) {
         const remainingQueue = [];
         for (const item of pendingQueue) {
-          if (item && item._queueType === 'CUSTOMER_PAYMENT') {
-            try {
-              const res = await postRecordCustomerPayment(effectiveApiUrl, item.payload);
-              if (!res || !res.success) remainingQueue.push(item);
-            } catch {
+          if (!item || !item._queueType) continue;
+          try {
+            let res = null;
+            switch (item._queueType) {
+              case 'CUSTOMER_PAYMENT':
+                res = await postRecordCustomerPayment(effectiveApiUrl, item.payload);
+                break;
+              case 'CUSTOMER_DUE':
+                res = await postAddCustomerDue(effectiveApiUrl, item.payload);
+                break;
+              case 'CREDIT_LIMIT':
+                res = await postUpdateCustomerCreditLimit(
+                  effectiveApiUrl,
+                  item.payload?.customerId,
+                  item.payload?.creditLimit,
+                  item.payload?.customerPhone
+                );
+                break;
+              case 'CREATE_ORDER':
+                res = await postCreateOrder(effectiveApiUrl, item.payload);
+                break;
+              case 'UPDATE_ORDER_STATUS':
+                res = await postUpdateOrderStatus(effectiveApiUrl, item.payload);
+                break;
+              case 'DELETE_ORDER':
+                res = await postDeleteOrder(effectiveApiUrl, item.payload?.orderId);
+                break;
+              case 'SAVE_EXPENSE':
+                res = await postSaveExpense(effectiveApiUrl, item.payload);
+                break;
+              case 'SAVE_BANK_ACCOUNT':
+                res = await postAddBankAccount(effectiveApiUrl, item.payload);
+                break;
+              case 'SAVE_BANK_TX':
+                res = await postSaveBankTransaction(effectiveApiUrl, item.payload);
+                break;
+              case 'SAVE_TAILORING_ORDER':
+                res = await postSaveTailoringOrder(effectiveApiUrl, item.payload);
+                break;
+              case 'DELETE_TAILORING_ORDER':
+                res = await postDeleteTailoringOrder(effectiveApiUrl, item.payload?.orderId);
+                break;
+              case 'SAVE_FABRIC_WASTAGE':
+                res = await postSaveFabricWastage(effectiveApiUrl, item.payload);
+                break;
+              case 'DELETE_FABRIC_WASTAGE':
+                res = await postDeleteFabricWastage(effectiveApiUrl, item.payload?.wastageId);
+                break;
+              default:
+                remainingQueue.push(item);
+                continue;
+            }
+            if (!res || (!res.success && res.offline)) {
               remainingQueue.push(item);
             }
-          } else if (item && item._queueType === 'CUSTOMER_DUE') {
-            try {
-              const res = await postAddCustomerDue(effectiveApiUrl, item.payload);
-              if (!res || !res.success) remainingQueue.push(item);
-            } catch {
-              remainingQueue.push(item);
-            }
-          } else if (item && item._queueType === 'CREDIT_LIMIT') {
-            try {
-              const res = await postUpdateCustomerCreditLimit(
-                effectiveApiUrl,
-                item.payload?.customerId,
-                item.payload?.creditLimit,
-                item.payload?.customerPhone
-              );
-              if (!res || !res.success) remainingQueue.push(item);
-            } catch {
-              remainingQueue.push(item);
-            }
-          } else {
+          } catch {
             remainingQueue.push(item);
           }
         }
@@ -1343,6 +1426,118 @@ export default function App() {
       if (data && data.stockTransfers && Array.isArray(data.stockTransfers)) {
         setStockTransfers(data.stockTransfers);
         saveLocalStockTransfers(data.stockTransfers);
+      }
+
+      // ওমনিচ্যানেল অর্ডার ডাটাবেস সেফ মার্জ সিঙ্ক (Orders ট্যাব)
+      if (data && Array.isArray(data.orders)) {
+        const remoteOrders = data.orders;
+        const remoteOrderIds = new Set(remoteOrders.map(o => String(o.OrderID || '').trim().toLowerCase()));
+        const localOrders = getLocalOrders();
+        const localOnlyOrders = localOrders.filter(o => {
+          const oid = String(o.OrderID || '').trim().toLowerCase();
+          return oid && !remoteOrderIds.has(oid) && (o.OrderSource === 'In-Store / POS' || getOfflineQueue().some(q => q?.payload?.OrderID === o.OrderID));
+        });
+        const mergedOrders = [...localOnlyOrders, ...remoteOrders];
+        saveLocalOrders(mergedOrders);
+        setOrders(getLocalOrders());
+      }
+
+      // মাসিক P&L স্টেটমেন্ট সিঙ্ক (MonthlyPnL ট্যাব)
+      if (data && Array.isArray(data.monthlyPnL) && data.monthlyPnL.length > 0) {
+        saveLocalMonthlyPnL(data.monthlyPnL);
+      }
+
+      // ব্যাংক অ্যাকাউন্ট ও পাসবুক সিঙ্ক (ডামি বাদ দিয়ে আসল লোকাল ডাটা নিরাপদে মাইগ্রেট সহ)
+      if (data && Array.isArray(data.bankAccounts)) {
+        const localTx = getLocalBankTransactions();
+        const localRealAccounts = getLocalBankAccounts().filter(a => !isUntouchedDummyBankAccount(a, localTx));
+        const remoteAccIds = new Set(data.bankAccounts.map(a => String(a.AccountID || '').trim()));
+        const unpushedLocalAccs = localRealAccounts.filter(a => !remoteAccIds.has(String(a.AccountID || '').trim()));
+        if (unpushedLocalAccs.length > 0) {
+          unpushedLocalAccs.forEach(acc => {
+            postAddBankAccount(effectiveApiUrl, { ...acc, skipOpeningTx: true }).catch(() => {});
+          });
+        }
+        const mergedAccounts = [...data.bankAccounts, ...unpushedLocalAccs];
+        saveLocalBankAccounts(mergedAccounts);
+        setBankAccounts(getLocalBankAccounts());
+      }
+
+      if (data && Array.isArray(data.bankTransactions)) {
+        const localTx = getLocalBankTransactions();
+        const remoteTxIds = new Set(data.bankTransactions.map(t => String(t.TransactionID || '').trim()));
+        const unpushedLocalTx = localTx.filter(t => t.TransactionID && !remoteTxIds.has(String(t.TransactionID).trim()));
+        const mergedTx = [...unpushedLocalTx, ...data.bankTransactions];
+        saveLocalBankTransactions(mergedTx);
+        setBankTransactions(mergedTx);
+      }
+
+      // টেইলারিং অর্ডার ও কারিগর সিঙ্ক (লোকাল-টু-ক্লাউড সেফ মাইগ্রেশন সহ)
+      if (data && Array.isArray(data.tailoringOrders)) {
+        const localTailoring = getLocalTailoringOrders();
+        const remoteIds = new Set(data.tailoringOrders.map(o => String(o.OrderID || '').trim()));
+        const unpushed = localTailoring.filter(o => o.OrderID && !remoteIds.has(String(o.OrderID).trim()));
+        if (unpushed.length > 0) {
+          unpushed.forEach(o => postSaveTailoringOrder(effectiveApiUrl, o).catch(() => {}));
+        }
+        const mergedTailoring = [...unpushed, ...data.tailoringOrders];
+        saveLocalTailoringOrders(mergedTailoring);
+        setTailoringOrders(getLocalTailoringOrders());
+      }
+
+      if (data && Array.isArray(data.tailorMasters)) {
+        const localMasters = getLocalTailorMasters();
+        const remoteMasterIds = new Set(data.tailorMasters.map(m => String(m.TailorID || '').trim()));
+        const unpushedMasters = localMasters.filter(m => m.TailorID && !remoteMasterIds.has(String(m.TailorID).trim()));
+        if (unpushedMasters.length > 0) {
+          unpushedMasters.forEach(m => postSaveTailorMaster(effectiveApiUrl, m).catch(() => {}));
+        }
+        const mergedMasters = [...data.tailorMasters, ...unpushedMasters];
+        saveLocalTailorMasters(mergedMasters);
+        setTailorMasters(mergedMasters);
+      }
+
+      // ফ্যাব্রিক ওয়েস্টেজ সিঙ্ক (লোকাল-টু-ক্লাউড সেফ মাইগ্রেশন সহ)
+      if (data && Array.isArray(data.fabricWastage)) {
+        const localWastage = getLocalFabricWastage();
+        const remoteWastageIds = new Set(data.fabricWastage.map(w => String(w.WastageID || '').trim()));
+        const unpushedWastage = localWastage.filter(w => w.WastageID && !remoteWastageIds.has(String(w.WastageID).trim()));
+        if (unpushedWastage.length > 0) {
+          unpushedWastage.forEach(w => postSaveFabricWastage(effectiveApiUrl, w).catch(() => {}));
+        }
+        const mergedWastage = [...unpushedWastage, ...data.fabricWastage];
+        saveLocalFabricWastage(mergedWastage);
+        setFabricWastageList(mergedWastage);
+      }
+
+      // ক্যাম্পেইন হিস্ট্রি সিঙ্ক
+      if (data && Array.isArray(data.campaigns)) {
+        const localCamps = getLocalCampaigns();
+        const remoteCampIds = new Set(data.campaigns.map(c => String(c.CampaignID || '').trim()));
+        const unpushedCamps = localCamps.filter(c => c.CampaignID && !remoteCampIds.has(String(c.CampaignID).trim()));
+        saveLocalCampaigns([...unpushedCamps, ...data.campaigns]);
+      }
+
+      // পুনরাবৃত্ত বিল, খরচ বাজেট ও কাস্টম খাত সিঙ্ক
+      if (data && Array.isArray(data.recurringBills)) {
+        const localBills = getLocalRecurringBills();
+        if (data.recurringBills.length > 0) {
+          saveLocalRecurringBills(data.recurringBills);
+        } else if (localBills.length > 0) {
+          postSaveRecurringBills(effectiveApiUrl, localBills, false).catch(() => {});
+        }
+      }
+
+      if (data && Array.isArray(data.expenseBudgets) && data.expenseBudgets.length > 0) {
+        const budgetMap = {};
+        data.expenseBudgets.forEach(row => {
+          if (row.Category) budgetMap[row.Category] = Number(row.BudgetAmount) || 0;
+        });
+        saveLocalExpenseBudgets(budgetMap);
+      }
+
+      if (data && Array.isArray(data.customExpenseCategories) && data.customExpenseCategories.length > 0) {
+        saveLocalCustomExpenseCategories(data.customExpenseCategories);
       }
 
       setSyncStatus('online');
@@ -1835,9 +2030,19 @@ export default function App() {
       ActionType: 'CREATE_TAILORING_ORDER',
       Module: 'Tailoring',
       Details: `নতুন টেইলারিং অর্ডার #${saved.TokenNo} (${saved.OrderID}), পোশাক: ${saved.GarmentType}, মজুরি: ৳${saved.TotalAmount}, অগ্রিম: ৳${saved.AdvancePaid}`,
-      UserID: activeUser?.UserID || 'USER-ADMIN-01',
+      UserID: activeUser?.UserID || 'ADMIN',
       UserName: activeUser?.FullName || 'Admin'
     });
+
+    if (settings.apiUrl) {
+      postSaveTailoringOrder(settings.apiUrl, saved).then(res => {
+        if (!res || (!res.success && res.offline)) {
+          addToOfflineQueue({ _queueType: 'SAVE_TAILORING_ORDER', payload: saved });
+        }
+      }).catch(() => {
+        addToOfflineQueue({ _queueType: 'SAVE_TAILORING_ORDER', payload: saved });
+      });
+    }
 
     return saved;
   };
@@ -1847,6 +2052,16 @@ export default function App() {
     if (updated) {
       setTailoringOrders(getLocalTailoringOrders());
       showToast(`অর্ডার #${updated.TokenNo} এর স্ট্যাটাস আপডেট: ${newStatus}`, 'info');
+
+      if (settings.apiUrl) {
+        postSaveTailoringOrder(settings.apiUrl, updated).then(res => {
+          if (!res || (!res.success && res.offline)) {
+            addToOfflineQueue({ _queueType: 'SAVE_TAILORING_ORDER', payload: updated });
+          }
+        }).catch(() => {
+          addToOfflineQueue({ _queueType: 'SAVE_TAILORING_ORDER', payload: updated });
+        });
+      }
 
       // GAP 8: টেইলারিং ডেলিভারি হলে SalesHistory-তে TAILORING_SALE রেকর্ড তৈরি
       if (newStatus === 'Delivered') {
@@ -1897,7 +2112,7 @@ export default function App() {
         ActionType: 'UPDATE_TAILORING_STATUS',
         Module: 'Tailoring',
         Details: `টেইলারিং অর্ডার #${updated.TokenNo} (${orderId}) স্ট্যাটাস পরিবর্তন: ${newStatus}`,
-        UserID: activeUser?.UserID || 'USER-ADMIN-01',
+        UserID: activeUser?.UserID || 'ADMIN',
         UserName: activeUser?.FullName || 'Admin'
       });
     }
@@ -1919,15 +2134,35 @@ export default function App() {
     setTailoringOrders(getLocalTailoringOrders());
     showToast(`অর্ডার #${target.TokenNo} এর বকেয়া ৳${amount} সফলভাবে আদায় হয়েছে!`, 'success');
 
+    if (updated && settings.apiUrl) {
+      postSaveTailoringOrder(settings.apiUrl, updated).then(res => {
+        if (!res || (!res.success && res.offline)) {
+          addToOfflineQueue({ _queueType: 'SAVE_TAILORING_ORDER', payload: updated });
+        }
+      }).catch(() => {
+        addToOfflineQueue({ _queueType: 'SAVE_TAILORING_ORDER', payload: updated });
+      });
+    }
+
     logAuditEventLocally({
       ActionType: 'COLLECT_TAILORING_DUE',
       Module: 'Tailoring',
       Details: `টেইলারিং অর্ডার #${target.TokenNo} (${orderId}) এর বকেয়া ৳${amount} আদায় সম্পন্ন (${method})`,
-      UserID: activeUser?.UserID || 'USER-ADMIN-01',
+      UserID: activeUser?.UserID || 'ADMIN',
       UserName: activeUser?.FullName || 'Admin'
     });
 
     return updated;
+  };
+
+  const handleAddTailorMaster = (masterData) => {
+    const saved = addTailorMasterLocally(masterData);
+    setTailorMasters(getLocalTailorMasters());
+    showToast(`মাস্টার কারিগর '${saved.Name}' সফলভাবে যুক্ত হয়েছে!`, 'success');
+    if (settings.apiUrl) {
+      postSaveTailorMaster(settings.apiUrl, saved).catch(() => {});
+    }
+    return saved;
   };
 
   const handleDeleteTailoringOrder = (orderId) => {
@@ -1971,6 +2206,15 @@ export default function App() {
 
     deleteTailoringOrderLocally(orderId);
     setTailoringOrders(getLocalTailoringOrders());
+    if (settings.apiUrl) {
+      postDeleteTailoringOrder(settings.apiUrl, orderId).then(res => {
+        if (!res || (!res.success && res.offline)) {
+          addToOfflineQueue({ _queueType: 'DELETE_TAILORING_ORDER', payload: { orderId } });
+        }
+      }).catch(() => {
+        addToOfflineQueue({ _queueType: 'DELETE_TAILORING_ORDER', payload: { orderId } });
+      });
+    }
     showToast('টেইলারিং অর্ডারটি মুছে ফেলা হয়েছে এবং থান কাপড়ের স্টক পুনরুদ্ধার করা হয়েছে।', 'info');
   };
 
@@ -2207,9 +2451,19 @@ export default function App() {
     const saved = addFabricWastageLocally(payload);
     setFabricWastageList(getLocalFabricWastage());
 
+    if (settings.apiUrl && saved) {
+      postSaveFabricWastage(settings.apiUrl, saved).then(res => {
+        if (!res || (!res.success && res.offline)) {
+          addToOfflineQueue({ _queueType: 'SAVE_FABRIC_WASTAGE', payload: saved });
+        }
+      }).catch(() => {
+        addToOfflineQueue({ _queueType: 'SAVE_FABRIC_WASTAGE', payload: saved });
+      });
+    }
+
     // Gap 5: যদি ইউজার এই ক্ষতিটি খরচের খাতায় অন্তর্ভুক্ত করতে চান (Operational Loss Write-Off)
     if (payload.RecordAsExpense && Number(payload.LossAmount) > 0) {
-      saveOrUpdateExpenseLocally({
+      const lossExpense = {
         ExpenseID: `EXP-LOSS-${Date.now().toString().slice(-6)}`,
         Date: new Date().toISOString().split('T')[0],
         Category: 'InventoryLoss',
@@ -2218,8 +2472,18 @@ export default function App() {
         Payee: 'ইনভেন্টরি অপচয় ও ড্যামেজ ক্ষতি',
         Description: `কাপড় ক্ষতি রাইট-অফ: ${payload.ProductName} (${payload.TotalYards || 0} গজ, ${payload.Reason || 'ড্যামেজ'})`,
         CreatedBy: activeUser?.FullName || activeUser?.UserName || 'Admin'
-      });
+      };
+      saveOrUpdateExpenseLocally(lossExpense);
       setExpenses(getLocalExpenses());
+      if (settings.apiUrl) {
+        postSaveExpense(settings.apiUrl, lossExpense).then(res => {
+          if (!res || (!res.success && res.offline)) {
+            addToOfflineQueue({ _queueType: 'SAVE_EXPENSE', payload: lossExpense });
+          }
+        }).catch(() => {
+          addToOfflineQueue({ _queueType: 'SAVE_EXPENSE', payload: lossExpense });
+        });
+      }
     }
 
     showToast(`ছাঁট/ড্যামেজ (${payload.TotalYards} গজ) রেকর্ড ও স্টক সফলভাবে সমন্বয় করা হয়েছে!`, 'success');
@@ -2229,7 +2493,7 @@ export default function App() {
       ActionType: 'RECORD_FABRIC_WASTAGE',
       Module: 'Inventory',
       Details: `কাপড়ের অপচয় রেকর্ড: ${payload.ProductName}, পরিমাণ: ${payload.TotalYards} গজ (${payload.Location || 'Shop'}), ক্ষতি: ৳${payload.LossAmount}, কারণ: ${payload.Reason}`,
-      UserID: activeUser?.UserID || 'USER-ADMIN-01',
+      UserID: activeUser?.UserID || 'ADMIN',
       UserName: activeUser?.FullName || 'Admin'
     });
 
@@ -2449,6 +2713,15 @@ export default function App() {
 
     deleteFabricWastageLocally(recordId);
     setFabricWastageList(getLocalFabricWastage());
+    if (settings.apiUrl) {
+      postDeleteFabricWastage(settings.apiUrl, recordId).then(res => {
+        if (!res || (!res.success && res.offline)) {
+          addToOfflineQueue({ _queueType: 'DELETE_FABRIC_WASTAGE', payload: { wastageId: recordId } });
+        }
+      }).catch(() => {
+        addToOfflineQueue({ _queueType: 'DELETE_FABRIC_WASTAGE', payload: { wastageId: recordId } });
+      });
+    }
     showToast('ছাঁট/ড্যামেজ রেকর্ডটি মুছে ফেলা হয়েছে এবং স্টক সফলভাবে পুনরুদ্ধার করা হয়েছে।', 'info');
   };
 
@@ -2786,7 +3059,7 @@ export default function App() {
         dueAmount: saleDue,
         splitPayments: saleOrder.splitPayments || null,
         paymentMethod: saleOrder.paymentMethod,
-        cashierEmail: activeUser?.Email || 'guest@store.local',
+        cashierEmail: activeUser?.Email || '',
       };
 
       saveSaleLocally(completedSaleRecord);
@@ -2823,7 +3096,7 @@ export default function App() {
           ) || bankAccounts[0];
 
           if (matchedAcc) {
-            recordBankTransactionLocally({
+            const saleBankTx = recordBankTransactionLocally({
               accountId: matchedAcc.AccountID,
               type: 'DEPOSIT',
               amount: digitalAmt,
@@ -2836,6 +3109,11 @@ export default function App() {
             });
             setBankAccounts(getLocalBankAccounts());
             setBankTransactions(getLocalBankTransactions());
+            if (settings.apiUrl && saleBankTx?.transaction) {
+              postSaveBankTransaction(settings.apiUrl, saleBankTx.transaction).catch(() => {
+                addToOfflineQueue({ _queueType: 'SAVE_BANK_TX', payload: saleBankTx.transaction });
+              });
+            }
           }
         }
       } catch (bankAutoCreditErr) {
@@ -2866,6 +3144,11 @@ export default function App() {
         if (wastageChanged) {
           saveLocalFabricWastage(updatedWastage);
           setFabricWastageList(updatedWastage);
+          if (settings.apiUrl) {
+            updatedWastage.filter(w => w.BundleStatus === 'Sold').forEach(w => {
+              postSaveFabricWastage(settings.apiUrl, w).catch(() => {});
+            });
+          }
         }
       } catch (err) {
         console.warn('Error updating wastage bundle status on sale:', err);
@@ -3000,7 +3283,7 @@ export default function App() {
             loyaltyEarned: Number(saleOrder.loyaltyEarned) || 0,
             loyaltyRedeemed: Number(saleOrder.loyaltyRedeemed) || 0,
             cartId: saleOrder.cartId || '',
-            cashierEmail: activeUser?.Email || 'guest@store.local',
+            cashierEmail: activeUser?.Email || '',
           });
 
           if (response.success && response.data) {
@@ -3463,9 +3746,13 @@ export default function App() {
       // ৪. গুগল শিট ব্যাকএন্ডে সিঙ্ক
       if (settings.apiUrl) {
         try {
-          await postCreateOrder(settings.apiUrl, orderData);
+          const ordRes = await postCreateOrder(settings.apiUrl, orderData);
+          if (!ordRes || (!ordRes.success && ordRes.offline)) {
+            addToOfflineQueue({ _queueType: 'CREATE_ORDER', payload: orderData });
+          }
         } catch (apiErr) {
           console.warn('Order cloud sync delayed:', apiErr);
+          addToOfflineQueue({ _queueType: 'CREATE_ORDER', payload: orderData });
         }
       }
     } catch (err) {
@@ -3544,15 +3831,20 @@ export default function App() {
 
       // ৩. ক্লাউড সিঙ্ক
       if (settings.apiUrl) {
+        const statusPayload = {
+          orderId,
+          status: newStatus,
+          trackingId: trackingId !== null ? trackingId : targetOrder.TrackingID,
+          courierName: courierName !== null ? courierName : targetOrder.CourierName,
+        };
         try {
-          await postUpdateOrderStatus(settings.apiUrl, {
-            orderId,
-            status: newStatus,
-            trackingId: trackingId !== null ? trackingId : targetOrder.TrackingID,
-            courierName: courierName !== null ? courierName : targetOrder.CourierName,
-          });
+          const stRes = await postUpdateOrderStatus(settings.apiUrl, statusPayload);
+          if (!stRes || (!stRes.success && stRes.offline)) {
+            addToOfflineQueue({ _queueType: 'UPDATE_ORDER_STATUS', payload: statusPayload });
+          }
         } catch (apiErr) {
           console.warn('Update order status cloud sync delayed:', apiErr);
+          addToOfflineQueue({ _queueType: 'UPDATE_ORDER_STATUS', payload: statusPayload });
         }
       }
     } catch (err) {
@@ -3680,10 +3972,20 @@ export default function App() {
     }
   };
 
-  const handleDeleteOrder = (orderId) => {
+  const handleDeleteOrder = async (orderId) => {
     const updated = deleteOrderLocally(orderId);
     setOrders(updated);
     showToast(`অর্ডার ${orderId} মুছে ফেলা হয়েছে।`, 'info');
+    if (settings.apiUrl) {
+      try {
+        const res = await postDeleteOrder(settings.apiUrl, orderId);
+        if (!res || (!res.success && res.offline)) {
+          addToOfflineQueue({ _queueType: 'DELETE_ORDER', payload: { orderId } });
+        }
+      } catch {
+        addToOfflineQueue({ _queueType: 'DELETE_ORDER', payload: { orderId } });
+      }
+    }
   };
 
   const handleResolveRma = async (orderId, resolution, notesOrData) => {
@@ -3693,6 +3995,14 @@ export default function App() {
         if (updatedOrder) {
           setOrders(getLocalOrders());
           showToast(`অর্ডার ${orderId}-এর রিটার্ন/এক্সচেঞ্জ আবেদন সফলভাবে জমা হয়েছে।`, 'success');
+          if (settings.apiUrl) {
+            postUpdateOrderStatus(settings.apiUrl, {
+              orderId,
+              status: updatedOrder.Status || 'Delivered',
+              rmaStatus: 'Requested',
+              rmaReason: typeof notesOrData === 'object' ? (notesOrData.reason || notesOrData.Reason || '') : String(notesOrData || ''),
+            }).catch(() => {});
+          }
         }
         return;
       }
@@ -4254,10 +4564,14 @@ export default function App() {
 
       if (settings.apiUrl) {
         try {
-          await postSaveExpense(settings.apiUrl, expenseData);
+          const expRes = await postSaveExpense(settings.apiUrl, expenseData);
+          if (!expRes || (!expRes.success && expRes.offline)) {
+            addToOfflineQueue({ _queueType: 'SAVE_EXPENSE', payload: expenseData });
+          }
           postLogAuditEvent(settings.apiUrl, logEntry).catch(() => {});
         } catch (apiErr) {
           console.warn('Expense sync delayed:', apiErr);
+          addToOfflineQueue({ _queueType: 'SAVE_EXPENSE', payload: expenseData });
         }
       }
     } catch (err) {
@@ -4305,13 +4619,27 @@ export default function App() {
     }
   };
 
-  // ব্যাংক হিসাব ও ডিপোজিট লেনদেন হ্যান্ডলার
+  // ব্যাংক হিসাব ও ডিপোজিট লেনদেন হ্যান্ডলার (ক্লাউড সিঙ্ক ও অফলাইন কিউ সহ)
   const handleSaveBankTransaction = async (txData) => {
     try {
       const res = recordBankTransactionLocally(txData);
       setBankAccounts([...res.bankAccounts]);
       setBankTransactions(getLocalBankTransactions());
       setAuditLogs(getLocalAuditLogs());
+      if (settings.apiUrl && res?.transaction) {
+        const txPayload = {
+          ...res.transaction,
+          toAccountId: txData.toAccountId || '',
+          sourceType: txData.sourceType || ''
+        };
+        postSaveBankTransaction(settings.apiUrl, txPayload).then(apiRes => {
+          if (!apiRes || (!apiRes.success && apiRes.offline)) {
+            addToOfflineQueue({ _queueType: 'SAVE_BANK_TX', payload: txPayload });
+          }
+        }).catch(() => {
+          addToOfflineQueue({ _queueType: 'SAVE_BANK_TX', payload: txPayload });
+        });
+      }
       return res;
     } catch (err) {
       console.error('Failed to record bank transaction:', err);
@@ -4325,6 +4653,15 @@ export default function App() {
       setBankAccounts(getLocalBankAccounts());
       setBankTransactions(getLocalBankTransactions());
       setAuditLogs(getLocalAuditLogs());
+      if (settings.apiUrl && newAcc) {
+        postAddBankAccount(settings.apiUrl, newAcc).then(apiRes => {
+          if (!apiRes || (!apiRes.success && apiRes.offline)) {
+            addToOfflineQueue({ _queueType: 'SAVE_BANK_ACCOUNT', payload: newAcc });
+          }
+        }).catch(() => {
+          addToOfflineQueue({ _queueType: 'SAVE_BANK_ACCOUNT', payload: newAcc });
+        });
+      }
       return newAcc;
     } catch (err) {
       console.error('Failed to add bank account:', err);
@@ -4336,6 +4673,9 @@ export default function App() {
     try {
       const updated = updateBankAccountLocally(accountId, updateData);
       setBankAccounts(getLocalBankAccounts());
+      if (settings.apiUrl && updated) {
+        postUpdateBankAccount(settings.apiUrl, accountId, updateData).catch(() => {});
+      }
       return updated;
     } catch (err) {
       console.error('Failed to update bank account:', err);
@@ -5419,43 +5759,41 @@ export default function App() {
       const sentBy = activeUser?.FullName || 'Admin';
       const payloadWithUser = {
         ...campaignPayload,
+        storeName: settings?.StoreName || '',
         sentBy
       };
 
-      // স্থানীয়ভাবে তাৎক্ষণিক ক্যাম্পেইন হিস্ট্রি সংরক্ষণ (অফলাইন-ফার্স্ট)
-      const localRecord = saveCampaignLocally(payloadWithUser);
-
-      // অডিট ট্রেইল সংরক্ষণ
       const logEntry = logAuditEventLocally({
         userId: activeUser?.UserID || 'ADMIN',
         userName: activeUser?.FullName || 'Admin',
         userRole: activeUser?.Role || 'Admin',
         actionType: 'SMS_CAMPAIGN',
         module: 'CustomerCampaigns',
-        description: `টার্গেটেড এসএমএস ক্যাম্পেইন সম্পন্ন: "${campaignPayload.title}" (${campaignPayload.recipients?.length || 0} প্রাপক, সেগমেন্ট: ${campaignPayload.segment || 'All'})`,
+        description: `টার্গেটেড এসএমএস ক্যাম্পেইন: "${campaignPayload.title}" (${campaignPayload.recipients?.length || 0} প্রাপক, সেগমেন্ট: ${campaignPayload.segment || 'All'})`,
         details: payloadWithUser
       });
       setAuditLogs(getLocalAuditLogs());
 
-      if (settings?.apiUrl) {
-        try {
-          postLogAuditEvent(settings.apiUrl, logEntry).catch(() => {});
-          const res = await postSendBulkTargetedSms(settings.apiUrl, payloadWithUser);
-          if (res.success) {
-            showToast(`এসএমএস ক্যাম্পেইন সফল: ${res.sentCount || campaignPayload.recipients?.length} টি এসএমএস পাঠানো হয়েছে!`, 'success');
-            return { success: true, count: res.sentCount || campaignPayload.recipients?.length };
-          } else {
-            showToast(`এসএমএস নোটিশ: ${res.message || 'কিছু এসএমএস প্রেরণে সমস্যা হতে পারে'}`, 'warning');
-            return { success: false, message: res.message };
-          }
-        } catch (apiErr) {
-          console.warn('Targeted SMS sync delayed:', apiErr);
-          showToast(`এসএমএস ব্যাকগ্রাউন্ড পাঠানো হচ্ছে: ${apiErr.message}`, 'info');
-          return { success: true, count: campaignPayload.recipients?.length };
-        }
+      if (!settings?.apiUrl) {
+        showToast('SMS পাঠাতে Google Sheet API URL ও SMS API Key কনফিগার করা আবশ্যক।', 'error');
+        return { success: false, message: 'API URL কনফিগার করা নেই।' };
+      }
+
+      postLogAuditEvent(settings.apiUrl, logEntry).catch(() => {});
+      const res = await postSendBulkTargetedSms(settings.apiUrl, payloadWithUser);
+
+      if (res && res.success) {
+        const sentCount = res.sentCount || res.data?.successCount || campaignPayload.recipients?.length || 0;
+        saveCampaignLocally({
+          ...payloadWithUser,
+          SuccessCount: sentCount,
+          Status: res.data?.failCount > 0 ? 'Partial' : 'Sent'
+        });
+        showToast(`এসএমএস ক্যাম্পেইন সফল: ${sentCount} টি এসএমএস পাঠানো হয়েছে!`, 'success');
+        return { success: true, count: sentCount };
       } else {
-        showToast('অফলাইন মোড: এসএমএস ক্যাম্পেইন হিস্ট্রি স্থানীয়ভাবে সংরক্ষিত হয়েছে।', 'info');
-        return { success: true, count: campaignPayload.recipients?.length };
+        showToast(`এসএমএস ব্যর্থ: ${res?.message || 'SMS গেটওয়ে থেকে পাঠানো যায়নি'}`, 'error');
+        return { success: false, message: res?.message || 'SMS পাঠানো যায়নি।' };
       }
     } catch (err) {
       console.error('Campaign dispatch error:', err);
@@ -6586,7 +6924,7 @@ export default function App() {
               suppliers={suppliers}
               products={products}
               currencySymbol={settings.CurrencySymbol || '৳'}
-              storeName={settings.StoreName || 'Pabna Bostraloy'}
+              storeName={settings.StoreName || 'Enterprise POS'}
               storeSettings={settings}
               onCreatePO={handleCreatePurchaseOrder}
               onUpdatePOStatus={handleUpdatePOStatus}
@@ -6605,7 +6943,7 @@ export default function App() {
               purchaseOrders={purchaseOrders}
               bankAccounts={bankAccounts}
               currencySymbol={settings.CurrencySymbol || '৳'}
-              storeName={settings.StoreName || 'Pabna Bostraloy'}
+              storeName={settings.StoreName || 'Enterprise POS'}
               onSaveSupplier={handleSaveSupplier}
               onDeleteSupplier={handleDeleteSupplier}
               onRecordPayment={handleRecordSupplierPayment}
@@ -6627,7 +6965,8 @@ export default function App() {
               activeUser={activeUser}
               onSaveExpense={handleSaveExpense}
               onDeleteExpense={handleDeleteExpense}
-              storeName={settings.StoreName || 'Pabna Bostraloy'}
+              apiUrl={settings.apiUrl}
+              storeName={settings.StoreName || 'Enterprise POS'}
               storeAddress={settings.Address || settings.StoreAddress || ''}
               storePhone={settings.Phone || settings.StorePhone || ''}
             />
@@ -6778,7 +7117,7 @@ export default function App() {
               onClose={() => setCurrentView('pos')}
               products={products}
               currencySymbol={settings.CurrencySymbol || '৳'}
-              storeName={settings.StoreName || 'Pabna Bostraloy'}
+              storeName={settings.StoreName || 'Enterprise POS'}
             />
           )}
 
@@ -6860,6 +7199,7 @@ export default function App() {
               onUpdateOrderStatus={handleUpdateTailoringOrderStatus}
               onCollectDue={handleCollectTailoringDue}
               onDeleteOrder={handleDeleteTailoringOrder}
+              onAddTailorMaster={handleAddTailorMaster}
             />
           )}
 
@@ -7173,6 +7513,8 @@ export default function App() {
             onClose={() => setIsAuthModalOpen(false)}
             activeUser={activeUser}
             settings={settings}
+            isInitialSetup={users.length === 0}
+            onSetupInitialAdmin={handleSetupInitialAdmin}
             onLoginSuccess={handleLoginSuccess}
             onRegisterSuccess={handleRegisterSuccess}
             onLogout={handleLogout}
@@ -7259,7 +7601,7 @@ export default function App() {
             purchaseOrders={purchaseOrders}
             bankAccounts={bankAccounts}
             currencySymbol={settings.CurrencySymbol || '৳'}
-            storeName={settings.StoreName || 'Pabna Bostraloy'}
+            storeName={settings.StoreName || 'Enterprise POS'}
             onSaveSupplier={handleSaveSupplier}
             onDeleteSupplier={handleDeleteSupplier}
             onRecordPayment={handleRecordSupplierPayment}
@@ -7281,7 +7623,7 @@ export default function App() {
             suppliers={suppliers}
             products={products}
             currencySymbol={settings.CurrencySymbol || '৳'}
-            storeName={settings.StoreName || 'Pabna Bostraloy'}
+            storeName={settings.StoreName || 'Enterprise POS'}
             storeSettings={settings}
             onCreatePO={handleCreatePurchaseOrder}
             onUpdatePOStatus={handleUpdatePOStatus}
@@ -7299,7 +7641,7 @@ export default function App() {
             onClose={() => setIsBarcodeModalOpen(false)}
             products={products}
             currencySymbol={settings.CurrencySymbol || '৳'}
-            storeName={settings.StoreName || 'Pabna Bostraloy'}
+            storeName={settings.StoreName || 'Enterprise POS'}
           />
         )}
 
@@ -7315,7 +7657,8 @@ export default function App() {
             activeUser={activeUser}
             onSaveExpense={handleSaveExpense}
             onDeleteExpense={handleDeleteExpense}
-            storeName={settings.StoreName || 'Pabna Bostraloy'}
+            apiUrl={settings.apiUrl}
+            storeName={settings.StoreName || 'Enterprise POS'}
             storeAddress={settings.Address || settings.StoreAddress || ''}
             storePhone={settings.Phone || settings.StorePhone || ''}
           />
@@ -7399,7 +7742,7 @@ export default function App() {
             onClose={() => setFabricCutProduct(null)}
             product={fabricCutProduct}
             currencySymbol={settings.CurrencySymbol || '৳'}
-            storeName={settings.StoreName || 'Pabna Bostraloy'}
+            storeName={settings.StoreName || 'Enterprise POS'}
             cartItems={cart}
             onConfirmAddToCart={(prod, totalYards) => {
               handleAddToCart(prod, totalYards, true);
@@ -7508,6 +7851,7 @@ export default function App() {
             onUpdateOrderStatus={handleUpdateTailoringOrderStatus}
             onCollectDue={handleCollectTailoringDue}
             onDeleteOrder={handleDeleteTailoringOrder}
+            onAddTailorMaster={handleAddTailorMaster}
           />
         )}
 

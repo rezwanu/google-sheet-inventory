@@ -52,6 +52,7 @@ import {
   saveLocalExpenseBudgets,
   getStaffKhurakiSummary
 } from '../services/storage';
+import { postSaveCustomExpenseCategory } from '../services/api';
 
 // ক্যাটাগরি আইকন ম্যাপার
 const CATEGORY_ICONS = {
@@ -78,6 +79,7 @@ export default function ExpensesModal({
   activeUser = null,
   onSaveExpense,
   onDeleteExpense,
+  apiUrl = '',
   storeName = 'দোকানের খরচের খাতা',
   storeAddress = '',
   storePhone = ''
@@ -553,6 +555,9 @@ export default function ExpensesModal({
     if (!newCategoryName.trim()) return;
     const created = saveCustomExpenseCategory(newCategoryName);
     if (created) {
+      if (apiUrl) {
+        postSaveCustomExpenseCategory(apiUrl, { CategoryID: created.id, Label: created.name }).catch(() => {});
+      }
       const refreshed = getLocalExpenseCategories();
       setCategories(refreshed);
       setFormData(prev => ({ ...prev, category: created.id }));
@@ -2145,7 +2150,7 @@ export default function ExpensesModal({
     return `• ${name}: ৳${amt.toLocaleString('en-IN')}`;
   }).join('\n');
 
-  return `${storeName || 'পাবনা বস্ত্রালয়'} — দৈনিক ব্যয়ের সারাংশ
+  return `${storeName || 'Enterprise POS'} — দৈনিক ব্যয়ের সারাংশ
 তারিখ: ${new Date().toLocaleDateString('bn-BD')}
 ------------------------------------
 মোট ব্যয়: ৳${stats.totalToday.toLocaleString('en-IN')} (মোট ${todayList.length}টি ভাউচার)
@@ -2186,7 +2191,7 @@ ${catLines || '• আজ কোনো খরচ হয়নি'}
                     const name = found ? found.name.split(' ')[0] : cat;
                     return `• ${name}: ৳${amt.toLocaleString('en-IN')}`;
                   }).join('\n');
-                  const text = `${storeName || 'পাবনা বস্ত্রালয়'} — দৈনিক ব্যয়ের সারাংশ\nতারিখ: ${new Date().toLocaleDateString('bn-BD')}\n------------------------------------\nমোট ব্যয়: ৳${stats.totalToday.toLocaleString('en-IN')} (মোট ${todayList.length}টি ভাউচার)\n• ক্যাশ ড্রয়ার থেকে: ৳${stats.cashToday.toLocaleString('en-IN')}\n• ব্যাংক/ডিজিটাল: ৳${(stats.totalToday - stats.cashToday).toLocaleString('en-IN')}\n------------------------------------\nখাতভিত্তিক বিবরণ:\n${catLines || '• আজ কোনো খরচ হয়নি'}\n------------------------------------\nরিপোর্ট প্রস্তুতকারী: ${activeUser?.FullName || 'Admin'}`;
+                  const text = `${storeName || 'Enterprise POS'} — দৈনিক ব্যয়ের সারাংশ\nতারিখ: ${new Date().toLocaleDateString('bn-BD')}\n------------------------------------\nমোট ব্যয়: ৳${stats.totalToday.toLocaleString('en-IN')} (মোট ${todayList.length}টি ভাউচার)\n• ক্যাশ ড্রয়ার থেকে: ৳${stats.cashToday.toLocaleString('en-IN')}\n• ব্যাংক/ডিজিটাল: ৳${(stats.totalToday - stats.cashToday).toLocaleString('en-IN')}\n------------------------------------\nখাতভিত্তিক বিবরণ:\n${catLines || '• আজ কোনো খরচ হয়নি'}\n------------------------------------\nরিপোর্ট প্রস্তুতকারী: ${activeUser?.FullName || 'Admin'}`;
                   navigator.clipboard.writeText(text);
                   setCopiedWhatsApp(true);
                   setTimeout(() => setCopiedWhatsApp(false), 2000);

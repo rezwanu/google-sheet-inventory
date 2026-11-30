@@ -31,7 +31,14 @@ const SHEETS = {
   ATTENDANCE: 'Attendance',
   MONTHLY_PNL: 'MonthlyPnL',
   BANK_ACCOUNTS: 'BankAccounts',
-  BANK_TRANSACTIONS: 'BankTransactions'
+  BANK_TRANSACTIONS: 'BankTransactions',
+  TAILORING_ORDERS: 'TailoringOrders',
+  TAILOR_MASTERS: 'TailorMasters',
+  FABRIC_WASTAGE: 'FabricWastage',
+  CAMPAIGNS: 'Campaigns',
+  RECURRING_BILLS: 'RecurringBills',
+  EXPENSE_BUDGETS: 'ExpenseBudgets',
+  CUSTOM_EXPENSE_CATEGORIES: 'CustomExpenseCategories'
 };
 
 /**
@@ -414,9 +421,6 @@ function ensureCategoriesSheet(spreadsheet) {
     categoriesSheet.appendRow([
       'CategoryID', 'CategoryName', 'SubCategoryName', 'Description', 'Status', 'CreatedAt'
     ]);
-    const now = new Date();
-    categoriesSheet.appendRow(['CAT-101', 'Fabric', 'Cotton Print Fabric', 'সুতি প্রিন্ট ও থান কাপড়', 'Active', now]);
-    categoriesSheet.appendRow(['CAT-102', 'Women', 'Three Piece', 'মহিলাদের থ্রি-পিস ও পোশাক', 'Active', now]);
   }
 
   return categoriesSheet;
@@ -939,12 +943,6 @@ function ensureUsersSheet(spreadsheet) {
 
   if (usersSheet.getLastRow() === 0) {
     usersSheet.appendRow(expectedHeaders);
-    const now = new Date();
-    usersSheet.appendRow([
-      'USER-ADMIN-01', 'Rezwanur Rahman', '01675934919', 'rezwanureee@gmail.com', 'Admin', '1234', 'Bosila, Mohammadpur, Dhaka', '', 'Active',
-      0, 0, '', '', '', '', '["canGiveDiscount","canViewBuyingPrice","canDeleteOrders","canTransferStock","canManageExpenses","canViewReports"]',
-      now, now
-    ]);
     return usersSheet;
   }
 
@@ -1049,17 +1047,12 @@ function ensureBankAccountsSheet(spreadsheet) {
   }
 
   const expectedHeaders = [
-    'AccountID', 'BankName', 'AccountNumber', 'BranchName',
-    'AccountType', 'OpeningBalance', 'CurrentBalance', 'Status', 'UpdatedAt'
+    'AccountID', 'BankName', 'AccountName', 'AccountNumber', 'BranchName',
+    'AccountType', 'OpeningBalance', 'CurrentBalance', 'Status', 'CreatedAt', 'UpdatedAt'
   ];
 
   if (bankSheet.getLastRow() === 0) {
     bankSheet.appendRow(expectedHeaders);
-    // ডিফল্ট বেসলাইন অ্যাকাউন্ট যোগ
-    const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
-    bankSheet.appendRow(['BANK-IBBL-01', 'Islami Bank Bangladesh PLC', '205012345678901', 'Pabna Branch', 'Current', 50000, 50000, 'Active', now]);
-    bankSheet.appendRow(['BANK-DBBL-02', 'Dutch-Bangla Bank PLC', '1151200098765', 'Pabna Main', 'Savings', 25000, 25000, 'Active', now]);
-    bankSheet.appendRow(['BANK-BKASH-03', 'bKash Merchant Account', '01711000000', 'Digital Wallet', 'MFS Merchant', 15000, 15000, 'Active', now]);
     return bankSheet;
   }
 
@@ -1091,9 +1084,9 @@ function ensureBankTransactionsSheet(spreadsheet) {
   }
 
   const expectedHeaders = [
-    'TransactionID', 'Date', 'AccountID', 'BankName', 'Type',
+    'TransactionID', 'Date', 'AccountID', 'BankName', 'AccountNumber', 'Type',
     'Amount', 'ReferenceNo', 'Source', 'SourceType', 'Notes',
-    'BalanceAfter', 'PerformedBy', 'Timestamp'
+    'BalanceAfter', 'PerformedBy', 'Timestamp', 'CreatedAt'
   ];
 
   if (txnSheet.getLastRow() === 0) {
@@ -1115,6 +1108,84 @@ function ensureBankTransactionsSheet(spreadsheet) {
   }
 
   return txnSheet;
+}
+
+/**
+ * প্রমিত হেডারসহ শিট নিশ্চিত করার শেয়ার্ড হেল্পার
+ */
+function ensureSheetWithHeaders(spreadsheet, sheetName, expectedHeaders) {
+  let sheet = getSheetCaseInsensitive(spreadsheet, sheetName);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(sheetName);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(expectedHeaders);
+    return sheet;
+  }
+  const lastCol = sheet.getLastColumn();
+  if (lastCol > 0) {
+    const existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    for (let h = 0; h < expectedHeaders.length; h++) {
+      const headerName = expectedHeaders[h];
+      if (findCol(existingHeaders, headerName) === -1) {
+        sheet.getRange(1, sheet.getLastColumn() + 1).setValue(headerName);
+        existingHeaders.push(headerName);
+      }
+    }
+  }
+  return sheet;
+}
+
+function ensureTailoringOrdersSheet(spreadsheet) {
+  return ensureSheetWithHeaders(spreadsheet, SHEETS.TAILORING_ORDERS, [
+    'OrderID', 'TokenNo', 'CustomerName', 'CustomerPhone', 'CustomerAddress',
+    'GarmentType', 'Quantity', 'FabricSource', 'FabricProductID', 'FabricName',
+    'FabricLocation', 'FabricYards', 'TailorMaster', 'MeasurementsJSON',
+    'DesignDetails', 'StitchingCharge', 'AccessoriesCharge', 'TotalAmount',
+    'AdvancePaid', 'DueAmount', 'PaymentMethod', 'Status', 'OrderDate',
+    'DeliveryDate', 'Notes', 'StatusHistoryJSON', 'UpdatedAt'
+  ]);
+}
+
+function ensureTailorMastersSheet(spreadsheet) {
+  return ensureSheetWithHeaders(spreadsheet, SHEETS.TAILOR_MASTERS, [
+    'TailorID', 'Name', 'Phone', 'Speciality', 'Experience', 'Status', 'CreatedAt'
+  ]);
+}
+
+function ensureFabricWastageSheet(spreadsheet) {
+  return ensureSheetWithHeaders(spreadsheet, SHEETS.FABRIC_WASTAGE, [
+    'WastageID', 'ProductID', 'ProductName', 'VariantID', 'VariantName',
+    'Category', 'Location', 'Type', 'Goj', 'Gira', 'Thans', 'TotalYards',
+    'CostPricePerYard', 'LossAmount', 'Reason', 'ActionTaken', 'CreateBundle',
+    'BundleProductID', 'BundleBarcode', 'BundleStatus', 'RealizedSellingPrice',
+    'RecordAsExpense', 'LoggedBy', 'Notes', 'CreatedAt', 'UpdatedAt'
+  ]);
+}
+
+function ensureCampaignsSheet(spreadsheet) {
+  return ensureSheetWithHeaders(spreadsheet, SHEETS.CAMPAIGNS, [
+    'CampaignID', 'Title', 'TargetSegment', 'MessageTemplate', 'VoucherCode',
+    'RecipientCount', 'SuccessCount', 'FailCount', 'Status', 'SentBy', 'SentAt'
+  ]);
+}
+
+function ensureRecurringBillsSheet(spreadsheet) {
+  return ensureSheetWithHeaders(spreadsheet, SHEETS.RECURRING_BILLS, [
+    'BillID', 'Title', 'Category', 'DefaultAmount', 'DueDay', 'Payee', 'UpdatedAt'
+  ]);
+}
+
+function ensureExpenseBudgetsSheet(spreadsheet) {
+  return ensureSheetWithHeaders(spreadsheet, SHEETS.EXPENSE_BUDGETS, [
+    'Category', 'BudgetAmount', 'UpdatedAt'
+  ]);
+}
+
+function ensureCustomExpenseCategoriesSheet(spreadsheet) {
+  return ensureSheetWithHeaders(spreadsheet, SHEETS.CUSTOM_EXPENSE_CATEGORIES, [
+    'CategoryID', 'Label', 'CreatedAt'
+  ]);
 }
 
 
@@ -1538,6 +1609,16 @@ function ensureDatabaseSchema(spreadsheet) {
   // ২.১৭ BankTransactions (ব্যাংক লেনদেন ও পাসবুক খাতা) শিট নিশ্চিত করা
   ensureBankTransactionsSheet(spreadsheet);
 
+  // ২.১৮ Orders, Tailoring, FabricWastage, Campaigns ও Expense Config শিট নিশ্চিত করা
+  ensureOrdersSheet(spreadsheet);
+  ensureTailoringOrdersSheet(spreadsheet);
+  ensureTailorMastersSheet(spreadsheet);
+  ensureFabricWastageSheet(spreadsheet);
+  ensureCampaignsSheet(spreadsheet);
+  ensureRecurringBillsSheet(spreadsheet);
+  ensureExpenseBudgetsSheet(spreadsheet);
+  ensureCustomExpenseCategoriesSheet(spreadsheet);
+
   // ৩. Products শিটের সকল কলাম (SellingPrice সহ) নিশ্চিত করা
   const productsSheet = getSheetCaseInsensitive(spreadsheet, SHEETS.PRODUCTS);
   if (productsSheet) {
@@ -1643,23 +1724,8 @@ function setupDatabase() {
   }
 
 
-  // ৩. Categories শিট তৈরি ও ইনিশিয়ালাইজেশন (মাল্টি ও সাব-ক্যাটাগরি হায়ারার্কি)
-  let categoriesSheet = spreadsheet.getSheetByName(SHEETS.CATEGORIES);
-  if (!categoriesSheet) {
-    categoriesSheet = spreadsheet.insertSheet(SHEETS.CATEGORIES);
-  }
-  if (categoriesSheet.getLastRow() === 0) {
-    categoriesSheet.appendRow([
-      'CategoryID', 'CategoryName', 'SubCategoryName', 'Description', 'Status', 'CreatedAt'
-    ]);
-    categoriesSheet.appendRow(['CAT-101', 'Grocery', 'Rice & Grain', 'চাল ও খাদ্যশস্য', 'Active', new Date()]);
-    categoriesSheet.appendRow(['CAT-102', 'Grocery', 'Edible Oil', 'ভোজ্যতেল ও ঘি', 'Active', new Date()]);
-    categoriesSheet.appendRow(['CAT-103', 'Grocery', 'Sugar & Salt', 'চিনি ও লবণ', 'Active', new Date()]);
-    categoriesSheet.appendRow(['CAT-104', 'Beverage', 'Tea & Coffee', 'চা ও কফি সামগ্রী', 'Active', new Date()]);
-    categoriesSheet.appendRow(['CAT-105', 'Beverage', 'Juice & Drinks', 'জুস ও পানীয়', 'Active', new Date()]);
-    categoriesSheet.appendRow(['CAT-106', 'Dairy', 'Milk & Dairy', 'দুধ ও দুগ্ধজাত পণ্য', 'Active', new Date()]);
-    categoriesSheet.appendRow(['CAT-107', 'Bakery', 'Biscuits & Cookies', 'বিস্কুট ও কুকিজ', 'Active', new Date()]);
-  }
+  // ৩. Categories শিট তৈরি ও ইনিশিয়ালাইজেশন (কোনো ডামি ক্যাটাগরি ছাড়া শুধু হেডার)
+  ensureCategoriesSheet(spreadsheet);
 
   // ৩. Sales শিট তৈরি ও ইনিশিয়ালাইজেশন
   let salesSheet = spreadsheet.getSheetByName(SHEETS.SALES);
@@ -1687,22 +1753,8 @@ function setupDatabase() {
     ]);
   }
 
-  // ৫. Users শিট তৈরি ও ইনিশিয়ালাইজেশন
-  let usersSheet = spreadsheet.getSheetByName(SHEETS.USERS);
-  if (!usersSheet) {
-    usersSheet = spreadsheet.insertSheet(SHEETS.USERS);
-  }
-  if (usersSheet.getLastRow() === 0) {
-    usersSheet.appendRow([
-      'UserID', 'FullName', 'Email', 'Role', 'PIN', 'Status', 'CreatedAt'
-    ]);
-    usersSheet.appendRow([
-      'USER-1', 'Super Admin', 'admin@pos.local', 'Admin', '1234', 'Active', new Date()
-    ]);
-    usersSheet.appendRow([
-      'USER-2', 'Main Cashier', 'cashier@pos.local', 'Cashier', '1122', 'Active', new Date()
-    ]);
-  }
+  // ৫. Users শিট তৈরি ও ইনিশিয়ালাইজেশন (কোনো হার্ডকোডেড ইউজার/PIN ছাড়া)
+  ensureUsersSheet(spreadsheet);
 
   // ৬. Units (পরিমাপক একক) শিট তৈরি ও ইনিশিয়ালাইজেশন
   ensureUnitsSheet(spreadsheet);
@@ -3528,6 +3580,29 @@ function doGet(e) {
       const rawMonthlyPnL = getSheetRowsAsObjects(SHEETS.MONTHLY_PNL);
       const monthlyPnL = rawMonthlyPnL.slice(-100).reverse();
 
+      ensureBankAccountsSheet(spreadsheet);
+      const bankAccounts = getSheetRowsAsObjects(SHEETS.BANK_ACCOUNTS);
+      ensureBankTransactionsSheet(spreadsheet);
+      const bankTransactions = getSheetRowsAsObjects(SHEETS.BANK_TRANSACTIONS).slice(-500).reverse();
+
+      ensureTailoringOrdersSheet(spreadsheet);
+      const tailoringOrders = getSheetRowsAsObjects(SHEETS.TAILORING_ORDERS);
+      ensureTailorMastersSheet(spreadsheet);
+      const tailorMasters = getSheetRowsAsObjects(SHEETS.TAILOR_MASTERS);
+
+      ensureFabricWastageSheet(spreadsheet);
+      const fabricWastage = getSheetRowsAsObjects(SHEETS.FABRIC_WASTAGE);
+
+      ensureCampaignsSheet(spreadsheet);
+      const campaigns = getSheetRowsAsObjects(SHEETS.CAMPAIGNS).slice(-100).reverse();
+
+      ensureRecurringBillsSheet(spreadsheet);
+      const recurringBills = getSheetRowsAsObjects(SHEETS.RECURRING_BILLS);
+      ensureExpenseBudgetsSheet(spreadsheet);
+      const expenseBudgets = getSheetRowsAsObjects(SHEETS.EXPENSE_BUDGETS);
+      ensureCustomExpenseCategoriesSheet(spreadsheet);
+      const customExpenseCategories = getSheetRowsAsObjects(SHEETS.CUSTOM_EXPENSE_CATEGORIES);
+
       const users = getSheetRowsAsObjects(SHEETS.USERS).map(user => {
         let perms = [];
         try {
@@ -3590,7 +3665,16 @@ function doGet(e) {
           orders: orders,
           users: users,
           attendance: attendance,
-          monthlyPnL: monthlyPnL
+          monthlyPnL: monthlyPnL,
+          bankAccounts: bankAccounts,
+          bankTransactions: bankTransactions,
+          tailoringOrders: tailoringOrders,
+          tailorMasters: tailorMasters,
+          fabricWastage: fabricWastage,
+          campaigns: campaigns,
+          recurringBills: recurringBills,
+          expenseBudgets: expenseBudgets,
+          customExpenseCategories: customExpenseCategories
         }
       });
 
@@ -3801,6 +3885,26 @@ function doGet(e) {
       return createJsonResponse({
         success: true,
         data: reports
+      });
+    }
+
+    // ৯. অর্ডার, ব্যাংক, টেইলারিং, ফ্যাব্রিক ওয়েস্টেজ, ক্যাম্পেইন ও খরচের কনফিগ তালিকা আনা
+    const simpleGetMap = {
+      getOrders: SHEETS.ORDERS,
+      getBankAccounts: SHEETS.BANK_ACCOUNTS,
+      getBankTransactions: SHEETS.BANK_TRANSACTIONS,
+      getTailoringOrders: SHEETS.TAILORING_ORDERS,
+      getTailorMasters: SHEETS.TAILOR_MASTERS,
+      getFabricWastage: SHEETS.FABRIC_WASTAGE,
+      getCampaigns: SHEETS.CAMPAIGNS,
+      getRecurringBills: SHEETS.RECURRING_BILLS,
+      getExpenseBudgets: SHEETS.EXPENSE_BUDGETS,
+      getCustomExpenseCategories: SHEETS.CUSTOM_EXPENSE_CATEGORIES
+    };
+    if (simpleGetMap[action]) {
+      return createJsonResponse({
+        success: true,
+        data: getSheetRowsAsObjects(simpleGetMap[action])
       });
     }
 
@@ -4086,6 +4190,70 @@ function doPost(e) {
 
       case 'sendBulkTargetedSms':
         result = handleSendBulkTargetedSms(spreadsheet, payload);
+        break;
+
+      case 'addBankAccount':
+        result = handleAddBankAccount(spreadsheet, payload);
+        break;
+
+      case 'updateBankAccount':
+        result = handleUpdateBankAccount(spreadsheet, payload);
+        break;
+
+      case 'saveBankTransaction':
+        result = handleSaveBankTransaction(spreadsheet, payload);
+        break;
+
+      case 'deleteOrder':
+        result = handleDeleteOrder(spreadsheet, payload);
+        break;
+
+      case 'saveTailoringOrder':
+        result = handleSaveTailoringOrder(spreadsheet, payload);
+        break;
+
+      case 'deleteTailoringOrder':
+        result = handleDeleteTailoringOrder(spreadsheet, payload);
+        break;
+
+      case 'saveTailorMaster':
+        result = handleSaveTailorMaster(spreadsheet, payload);
+        break;
+
+      case 'saveFabricWastage':
+        result = handleSaveFabricWastage(spreadsheet, payload);
+        break;
+
+      case 'deleteFabricWastage':
+        result = handleDeleteFabricWastage(spreadsheet, payload);
+        break;
+
+      case 'saveRecurringBills':
+        result = handleSaveRecurringBills(spreadsheet, payload);
+        break;
+
+      case 'deleteRecurringBill':
+        result = handleDeleteRecurringBill(spreadsheet, payload);
+        break;
+
+      case 'saveExpenseBudgets':
+        result = handleSaveExpenseBudgets(spreadsheet, payload);
+        break;
+
+      case 'saveCustomExpenseCategory':
+        result = handleSaveCustomExpenseCategory(spreadsheet, payload);
+        break;
+
+      case 'deleteCustomExpenseCategory':
+        result = handleDeleteCustomExpenseCategory(spreadsheet, payload);
+        break;
+
+      case 'saveCampaign':
+        result = handleSaveCampaign(spreadsheet, payload);
+        break;
+
+      case 'setupInitialAdmin':
+        result = handleSetupInitialAdmin(spreadsheet, payload);
         break;
 
       default:
@@ -6256,11 +6424,11 @@ function ensureOrdersSheet(spreadsheet) {
     return ordersSheet;
   }
 
-  // বিদ্যমান শিটে অনুপস্থিত কলাম (ConsignmentID, SmsStatus, SmsSentAt) স্বয়ংক্রিয়ভাবে ডানপাশে যোগ করা
+  // বিদ্যমান শিটে অনুপস্থিত কলাম (ConsignmentID, SmsStatus, SmsSentAt, RmaStatus, RmaReason) স্বয়ংক্রিয়ভাবে ডানপাশে যোগ করা
   const lastCol = ordersSheet.getLastColumn();
   if (lastCol > 0) {
     const headers = ordersSheet.getRange(1, 1, 1, lastCol).getValues()[0];
-    const missing = ['ConsignmentID', 'SmsStatus', 'SmsSentAt'].filter(h => findCol(headers, h) === -1);
+    const missing = ['ConsignmentID', 'SmsStatus', 'SmsSentAt', 'RmaStatus', 'RmaReason'].filter(h => findCol(headers, h) === -1);
     if (missing.length > 0) {
       for (let m = 0; m < missing.length; m++) {
         ordersSheet.getRange(1, lastCol + 1 + m).setValue(missing[m]);
@@ -6464,6 +6632,30 @@ function handleUpdateOrderStatus(spreadsheet, payload) {
         if (smsSentAtCol !== -1) {
           ordersSheet.getRange(r + 1, smsSentAtCol + 1).setValue(new Date());
         }
+      }
+      const notesCol = findCol(headers, 'Notes');
+      if (payload.notes !== undefined && notesCol !== -1) {
+        ordersSheet.getRange(r + 1, notesCol + 1).setValue(payload.notes);
+      }
+      const payStatusCol = findCol(headers, 'PaymentStatus');
+      if (payload.paymentStatus !== undefined && payStatusCol !== -1) {
+        ordersSheet.getRange(r + 1, payStatusCol + 1).setValue(payload.paymentStatus);
+      }
+      const dueCol = findCol(headers, 'DueAmount');
+      if (payload.dueAmount !== undefined && dueCol !== -1) {
+        ordersSheet.getRange(r + 1, dueCol + 1).setValue(Number(payload.dueAmount) || 0);
+      }
+      const advCol = findCol(headers, 'AdvancePaid');
+      if (payload.advancePaid !== undefined && advCol !== -1) {
+        ordersSheet.getRange(r + 1, advCol + 1).setValue(Number(payload.advancePaid) || 0);
+      }
+      const rmaStatusCol = findCol(headers, 'RmaStatus');
+      if (payload.rmaStatus !== undefined && rmaStatusCol !== -1) {
+        ordersSheet.getRange(r + 1, rmaStatusCol + 1).setValue(payload.rmaStatus);
+      }
+      const rmaReasonCol = findCol(headers, 'RmaReason');
+      if (payload.rmaReason !== undefined && rmaReasonCol !== -1) {
+        ordersSheet.getRange(r + 1, rmaReasonCol + 1).setValue(payload.rmaReason);
       }
       if (updatedCol !== -1) {
         ordersSheet.getRange(r + 1, updatedCol + 1).setValue(new Date());
@@ -8521,11 +8713,35 @@ function handleDeleteStockTransfer(spreadsheet, payload) {
  * Phase 8: টার্গেটেড বাল্ক এসএমএস রি-অ্যাক্টিভেশন ক্যাম্পেইন হ্যান্ডলার
  * ============================================================================
  */
+/**
+ * একক SMS গেটওয়ে কলার (Greenweb / BulkSMSBD)
+ */
+function sendSingleSmsViaGateway(provider, apiKey, senderId, phone, message) {
+  if (!apiKey) {
+    throw new Error('SMS API Key কনফিগার করা নেই।');
+  }
+  const cleanProvider = String(provider || 'Greenweb').trim().toLowerCase();
+  let url = '';
+  if (cleanProvider === 'bulksmsbd') {
+    url = `http://bulksmsbd.net/api/smsapi?api_key=${encodeURIComponent(apiKey)}&type=text&number=${encodeURIComponent(phone)}&senderid=${encodeURIComponent(senderId || '')}&message=${encodeURIComponent(message)}`;
+  } else {
+    url = `https://api.greenweb.com.bd/api.php?token=${encodeURIComponent(apiKey)}&to=${encodeURIComponent(phone)}&message=${encodeURIComponent(message)}`;
+  }
+  const response = UrlFetchApp.fetch(url, { method: 'get', muteHttpExceptions: true });
+  const code = response.getResponseCode();
+  const body = response.getContentText();
+  if (code < 200 || code >= 300 || /error|invalid|failed/i.test(body)) {
+    throw new Error(`SMS Gateway Error (${code}): ${body}`);
+  }
+  return body;
+}
+
 function handleSendBulkTargetedSms(spreadsheet, payload) {
   const recipients = Array.isArray(payload.recipients) ? payload.recipients : [];
   const template = String(payload.messageTemplate || payload.message || '').trim();
   const campaignTitle = payload.title || payload.Title || 'Targeted SMS Campaign';
   const segment = payload.segment || payload.Segment || 'All';
+  const voucherCode = payload.voucherCode || payload.VoucherCode || '';
   const sentBy = payload.sentBy || 'Admin';
 
   if (recipients.length === 0 || !template) {
@@ -8535,21 +8751,32 @@ function handleSendBulkTargetedSms(spreadsheet, payload) {
     };
   }
 
-  // সেটিংস থেকে এসএমএস ক্রেডেনশিয়াল রিড
+  // সেটিংস থেকে এসএমএস ক্রেডেনশিয়াল ও দোকানের নাম রিড
   const settingsSheet = ensureSettingsSheet(spreadsheet);
   const sData = settingsSheet.getDataRange().getValues();
   const sHeaders = sData[0];
   const providerCol = findCol(sHeaders, 'SmsProvider');
   const apiKeyCol = findCol(sHeaders, 'SmsApiKey', 'SmsKey');
   const senderIdCol = findCol(sHeaders, 'SmsSenderId', 'SenderId');
+  const storeNameCol = findCol(sHeaders, 'StoreName');
 
   let provider = (providerCol !== -1 && sData.length > 1) ? String(sData[1][providerCol] || '').trim() : 'Greenweb';
   let apiKey = (apiKeyCol !== -1 && sData.length > 1) ? String(sData[1][apiKeyCol] || '').trim() : '';
   let senderId = (senderIdCol !== -1 && sData.length > 1) ? String(sData[1][senderIdCol] || '').trim() : '';
+  const storeName = (storeNameCol !== -1 && sData.length > 1 && sData[1][storeNameCol])
+    ? String(sData[1][storeNameCol]).trim()
+    : String(payload.storeName || 'Store').trim();
 
-  if (payload.apiKey) apiKey = payload.apiKey;
-  if (payload.senderId) senderId = payload.senderId;
-  if (payload.provider) provider = payload.provider;
+  if (payload.apiKey) apiKey = String(payload.apiKey).trim();
+  if (payload.senderId) senderId = String(payload.senderId).trim();
+  if (payload.provider) provider = String(payload.provider).trim();
+
+  if (!apiKey) {
+    return {
+      success: false,
+      message: 'SMS API Key কনফিগার করা নেই। অনুগ্রহ করে Settings থেকে SMS গেটওয়ে সেটআপ করুন।'
+    };
+  }
 
   let successCount = 0;
   let failCount = 0;
@@ -8558,24 +8785,38 @@ function handleSendBulkTargetedSms(spreadsheet, payload) {
     const rc = recipients[i];
     const phone = String(rc.phone || rc.Phone || '').replace(/[^0-9]/g, '');
     const name = rc.name || rc.Name || rc.customerName || 'সম্মানিত ক্রেতা';
-    const voucher = rc.voucherCode || rc.VoucherCode || '';
+    const voucher = rc.voucherCode || rc.VoucherCode || voucherCode || '';
 
     if (phone.length >= 11) {
       let personalizedMsg = template
         .replace(/\{Name\}|\{CustomerName\}/gi, name)
-        .replace(/\{StoreName\}/gi, sData.length > 1 ? (sData[1][findCol(sHeaders, 'StoreName')] || 'Pabna Bostraloy') : 'Pabna Bostraloy')
+        .replace(/\{StoreName\}/gi, storeName)
         .replace(/\{VoucherCode\}|\{CouponCode\}/gi, voucher);
 
       try {
-        if (apiKey) {
-          sendSingleSmsViaGateway(provider, apiKey, senderId, phone, personalizedMsg);
-        }
+        sendSingleSmsViaGateway(provider, apiKey, senderId, phone, personalizedMsg);
         successCount++;
       } catch (e) {
         failCount++;
       }
+    } else {
+      failCount++;
     }
   }
+
+  const campaignStatus = successCount > 0 ? (failCount > 0 ? 'Partial' : 'Sent') : 'Failed';
+  handleSaveCampaign(spreadsheet, {
+    CampaignID: payload.campaignId || payload.CampaignID || generateUniqueId('CAMP'),
+    Title: campaignTitle,
+    TargetSegment: segment,
+    MessageTemplate: template,
+    VoucherCode: voucherCode,
+    RecipientCount: recipients.length,
+    SuccessCount: successCount,
+    FailCount: failCount,
+    Status: campaignStatus,
+    SentBy: sentBy
+  });
 
   // অডিট লগ
   handleLogAuditEvent(spreadsheet, {
@@ -8584,12 +8825,21 @@ function handleSendBulkTargetedSms(spreadsheet, payload) {
     userRole: 'Admin',
     actionType: 'SMS_CAMPAIGN',
     module: 'Campaigns',
-    description: `টার্গেটেড বাল্ক এসএমএস ক্যাম্পেইন সম্পন্ন: '${campaignTitle}' (${segment} সেগমেন্ট, মোট প্রেরিত: ${successCount})`,
+    description: `টার্গেটেড বাল্ক এসএমএস ক্যাম্পেইন: '${campaignTitle}' (${segment}, সফল: ${successCount}, ব্যর্থ: ${failCount})`,
     details: { campaignTitle, segment, totalRecipients: recipients.length, successCount, failCount }
   });
 
+  if (successCount === 0) {
+    return {
+      success: false,
+      message: `কোনো এসএমএস পাঠানো যায়নি (${failCount}টি ব্যর্থ)। গেটওয়ে ক্রেডেনশিয়াল যাচাই করুন।`,
+      data: { campaignTitle, segment, totalRecipients: recipients.length, successCount, failCount }
+    };
+  }
+
   return {
     success: true,
+    sentCount: successCount,
     message: `${successCount} জন গ্রাহককে সফলভাবে এসএমএস পাঠানো হয়েছে!`,
     data: {
       campaignTitle,
@@ -8599,6 +8849,493 @@ function handleSendBulkTargetedSms(spreadsheet, payload) {
       failCount
     }
   };
+}
+
+/**
+ * ============================================================================
+ * ডাইনামিক CRUD হেল্পার (Upsert ও Delete বাই ID)
+ * ============================================================================
+ */
+function upsertSheetRowById(sheet, idColNames, idValue, recordData) {
+  const lastCol = sheet.getLastColumn();
+  if (lastCol <= 0) return recordData;
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const idCol = findCol(headers, ...idColNames);
+  const lastRow = sheet.getLastRow();
+
+  let targetRow = -1;
+  if (idCol !== -1 && idValue && lastRow > 1) {
+    const ids = sheet.getRange(2, idCol + 1, lastRow - 1, 1).getValues();
+    for (let r = 0; r < ids.length; r++) {
+      if (String(ids[r][0] || '').trim() === String(idValue).trim()) {
+        targetRow = r + 2;
+        break;
+      }
+    }
+  }
+
+  const rowValues = [];
+  for (let c = 0; c < headers.length; c++) {
+    const h = headers[c];
+    if (recordData.hasOwnProperty(h)) {
+      rowValues.push(recordData[h]);
+    } else if (targetRow > 0) {
+      rowValues.push(sheet.getRange(targetRow, c + 1).getValue());
+    } else {
+      rowValues.push('');
+    }
+  }
+
+  if (targetRow > 0) {
+    sheet.getRange(targetRow, 1, 1, headers.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+  return recordData;
+}
+
+function deleteSheetRowById(sheet, idColNames, idValue) {
+  if (!sheet || sheet.getLastRow() <= 1 || !idValue) return false;
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const idCol = findCol(headers, ...idColNames);
+  if (idCol === -1) return false;
+  const lastRow = sheet.getLastRow();
+  const ids = sheet.getRange(2, idCol + 1, lastRow - 1, 1).getValues();
+  for (let r = ids.length - 1; r >= 0; r--) {
+    if (String(ids[r][0] || '').trim() === String(idValue).trim()) {
+      sheet.deleteRow(r + 2);
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * ============================================================================
+ * ব্যাংক অ্যাকাউন্ট ও পাসবুক ট্রানজেকশন হ্যান্ডলারসমূহ
+ * ============================================================================
+ */
+function handleAddBankAccount(spreadsheet, payload) {
+  const bankSheet = ensureBankAccountsSheet(spreadsheet);
+  const txnSheet = ensureBankTransactionsSheet(spreadsheet);
+  const nowStr = new Date().toISOString();
+  const accountId = String(payload.AccountID || payload.accountId || generateUniqueId('BANK')).trim();
+  const bankName = String(payload.BankName || payload.bankName || '').trim();
+  const accountName = String(payload.AccountName || payload.accountName || '').trim();
+  const accountNumber = String(payload.AccountNumber || payload.accountNumber || '').trim();
+  const branchName = String(payload.BranchName || payload.Branch || payload.branch || '').trim();
+  const accountType = String(payload.AccountType || payload.accountType || 'Current').trim();
+  const openingBalance = Math.max(0, Number(payload.OpeningBalance !== undefined ? payload.OpeningBalance : payload.openingBalance) || 0);
+  const currentBalance = payload.CurrentBalance !== undefined
+    ? Number(payload.CurrentBalance) || 0
+    : (payload.currentBalance !== undefined ? Number(payload.currentBalance) || 0 : openingBalance);
+  const status = String(payload.Status || payload.status || 'Active').trim();
+
+  if (!bankName) {
+    return { success: false, message: 'ব্যাংকের নাম প্রদান করা আবশ্যক।' };
+  }
+
+  const record = {
+    AccountID: accountId,
+    BankName: bankName,
+    AccountName: accountName,
+    AccountNumber: accountNumber,
+    BranchName: branchName,
+    AccountType: accountType,
+    OpeningBalance: openingBalance,
+    CurrentBalance: currentBalance,
+    Status: status,
+    CreatedAt: payload.CreatedAt || nowStr,
+    UpdatedAt: nowStr
+  };
+
+  upsertSheetRowById(bankSheet, ['AccountID', 'ID'], accountId, record);
+
+  if (openingBalance > 0 && !payload.skipOpeningTx) {
+    const txId = generateUniqueId('BTX');
+    upsertSheetRowById(txnSheet, ['TransactionID', 'ID'], txId, {
+      TransactionID: txId,
+      Date: nowStr,
+      AccountID: accountId,
+      BankName: bankName,
+      AccountNumber: accountNumber,
+      Type: 'DEPOSIT',
+      Amount: openingBalance,
+      ReferenceNo: 'OPENING-BAL',
+      Source: 'Opening Balance',
+      SourceType: 'opening',
+      Notes: 'প্রারম্ভিক জমা ব্যালেন্স',
+      BalanceAfter: openingBalance,
+      PerformedBy: String(payload.PerformedBy || payload.performedBy || 'Admin'),
+      Timestamp: nowStr,
+      CreatedAt: nowStr
+    });
+  }
+
+  SpreadsheetApp.flush();
+  return { success: true, message: 'ব্যাংক অ্যাকাউন্ট সফলভাবে সংরক্ষিত হয়েছে!', data: record };
+}
+
+function handleUpdateBankAccount(spreadsheet, payload) {
+  const bankSheet = ensureBankAccountsSheet(spreadsheet);
+  const accountId = String(payload.AccountID || payload.accountId || '').trim();
+  if (!accountId) return { success: false, message: 'AccountID আবশ্যক।' };
+
+  const accounts = getSheetRowsAsObjects(SHEETS.BANK_ACCOUNTS);
+  const existing = accounts.find(a => String(a.AccountID || '').trim() === accountId);
+  if (!existing) return { success: false, message: 'ব্যাংক অ্যাকাউন্ট পাওয়া যায়নি।' };
+
+  const updated = {
+    AccountID: accountId,
+    BankName: payload.BankName !== undefined ? payload.BankName : (payload.bankName !== undefined ? payload.bankName : existing.BankName),
+    AccountName: payload.AccountName !== undefined ? payload.AccountName : (payload.accountName !== undefined ? payload.accountName : (existing.AccountName || '')),
+    AccountNumber: payload.AccountNumber !== undefined ? payload.AccountNumber : (payload.accountNumber !== undefined ? payload.accountNumber : existing.AccountNumber),
+    BranchName: payload.BranchName !== undefined ? payload.BranchName : (payload.Branch !== undefined ? payload.Branch : (payload.branch !== undefined ? payload.branch : existing.BranchName)),
+    AccountType: payload.AccountType !== undefined ? payload.AccountType : (payload.accountType !== undefined ? payload.accountType : existing.AccountType),
+    OpeningBalance: Number(existing.OpeningBalance) || 0,
+    CurrentBalance: payload.CurrentBalance !== undefined ? Number(payload.CurrentBalance) : (payload.currentBalance !== undefined ? Number(payload.currentBalance) : Number(existing.CurrentBalance) || 0),
+    Status: payload.Status !== undefined ? payload.Status : (payload.status !== undefined ? payload.status : existing.Status),
+    CreatedAt: existing.CreatedAt || new Date().toISOString(),
+    UpdatedAt: new Date().toISOString()
+  };
+
+  upsertSheetRowById(bankSheet, ['AccountID', 'ID'], accountId, updated);
+  SpreadsheetApp.flush();
+  return { success: true, message: 'ব্যাংক অ্যাকাউন্ট আপডেট হয়েছে!', data: updated };
+}
+
+function handleSaveBankTransaction(spreadsheet, payload) {
+  const bankSheet = ensureBankAccountsSheet(spreadsheet);
+  const txnSheet = ensureBankTransactionsSheet(spreadsheet);
+  const accountId = String(payload.AccountID || payload.accountId || '').trim();
+  const type = String(payload.Type || payload.type || 'DEPOSIT').trim().toUpperCase();
+  const amount = Math.max(0, Number(payload.Amount !== undefined ? payload.Amount : payload.amount) || 0);
+
+  if (!accountId || amount <= 0) {
+    return { success: false, message: 'সঠিক ব্যাংক অ্যাকাউন্ট ও পরিমাণ দিন।' };
+  }
+
+  const accounts = getSheetRowsAsObjects(SHEETS.BANK_ACCOUNTS);
+  const srcAcc = accounts.find(a => String(a.AccountID || '').trim() === accountId);
+  if (!srcAcc) {
+    return { success: false, message: 'নির্বাচিত ব্যাংক অ্যাকাউন্ট শিটে পাওয়া যায়নি।' };
+  }
+
+  const nowStr = new Date().toISOString();
+  const txDate = String(payload.Date || payload.date || nowStr);
+  let balanceAfter = Number(srcAcc.CurrentBalance) || 0;
+
+  if (type === 'DEPOSIT') {
+    balanceAfter += amount;
+  } else if (type === 'WITHDRAW' || type === 'EXPENSE' || type === 'TRANSFER') {
+    if (balanceAfter < amount) {
+      return { success: false, message: `অ্যাকাউন্টে পর্যাপ্ত ব্যালেন্স নেই (বর্তমান: ${balanceAfter})` };
+    }
+    balanceAfter -= amount;
+  }
+
+  // উৎস অ্যাকাউন্ট ব্যালেন্স আপডেট
+  upsertSheetRowById(bankSheet, ['AccountID', 'ID'], accountId, {
+    ...srcAcc,
+    CurrentBalance: balanceAfter,
+    UpdatedAt: nowStr
+  });
+
+  const createdTxs = [];
+  if (type === 'TRANSFER') {
+    const toAccountId = String(payload.toAccountId || payload.ToAccountID || '').trim();
+    const destAcc = accounts.find(a => String(a.AccountID || '').trim() === toAccountId);
+    if (!destAcc || toAccountId === accountId) {
+      return { success: false, message: 'ফান্ড স্থানান্তরের জন্য বৈধ প্রাপক অ্যাকাউন্ট দিন।' };
+    }
+    const destBalanceAfter = (Number(destAcc.CurrentBalance) || 0) + amount;
+    upsertSheetRowById(bankSheet, ['AccountID', 'ID'], toAccountId, {
+      ...destAcc,
+      CurrentBalance: destBalanceAfter,
+      UpdatedAt: nowStr
+    });
+    const inTxId = String(payload.destTransactionId || generateUniqueId('BTX-IN')).trim();
+    const inTx = {
+      TransactionID: inTxId,
+      Date: txDate,
+      AccountID: destAcc.AccountID,
+      BankName: destAcc.BankName,
+      AccountNumber: destAcc.AccountNumber || '',
+      Type: 'DEPOSIT',
+      Amount: amount,
+      ReferenceNo: String(payload.ReferenceNo || payload.referenceNo || `TRF-${accountId}`),
+      Source: `Transfer from ${srcAcc.BankName}`,
+      SourceType: 'transfer',
+      Notes: String(payload.Notes || payload.notes || ''),
+      BalanceAfter: destBalanceAfter,
+      PerformedBy: String(payload.PerformedBy || payload.performedBy || 'Admin'),
+      Timestamp: nowStr,
+      CreatedAt: txDate
+    };
+    upsertSheetRowById(txnSheet, ['TransactionID', 'ID'], inTxId, inTx);
+    createdTxs.push(inTx);
+  }
+
+  const txId = String(payload.TransactionID || payload.transactionId || generateUniqueId('BTX')).trim();
+  const mainTx = {
+    TransactionID: txId,
+    Date: txDate,
+    AccountID: srcAcc.AccountID,
+    BankName: srcAcc.BankName,
+    AccountNumber: srcAcc.AccountNumber || '',
+    Type: type,
+    Amount: amount,
+    ReferenceNo: String(payload.ReferenceNo || payload.referenceNo || ''),
+    Source: String(payload.Source || payload.source || ''),
+    SourceType: String(payload.SourceType || payload.sourceType || ''),
+    Notes: String(payload.Notes || payload.notes || ''),
+    BalanceAfter: balanceAfter,
+    PerformedBy: String(payload.PerformedBy || payload.performedBy || 'Admin'),
+    Timestamp: nowStr,
+    CreatedAt: txDate
+  };
+  upsertSheetRowById(txnSheet, ['TransactionID', 'ID'], txId, mainTx);
+  createdTxs.unshift(mainTx);
+
+  SpreadsheetApp.flush();
+  return {
+    success: true,
+    message: 'ব্যাংক লেনদেন সফলভাবে সংরক্ষিত হয়েছে!',
+    data: { transaction: mainTx, transactions: createdTxs }
+  };
+}
+
+/**
+ * ============================================================================
+ * অর্ডার ডিলিট, টেইলারিং, ফ্যাব্রিক ওয়েস্টেজ, ক্যাম্পেইন ও খরচের কনফিগ হ্যান্ডলার
+ * ============================================================================
+ */
+function handleDeleteOrder(spreadsheet, payload) {
+  const ordersSheet = ensureOrdersSheet(spreadsheet);
+  const orderId = String(payload.orderId || payload.OrderID || '').trim();
+  if (!orderId) return { success: false, message: 'OrderID আবশ্যক।' };
+  const deleted = deleteSheetRowById(ordersSheet, ['OrderID', 'ID'], orderId);
+  SpreadsheetApp.flush();
+  return deleted
+    ? { success: true, message: `অর্ডার ${orderId} গুগল শিট থেকে মুছে ফেলা হয়েছে।` }
+    : { success: false, message: `অর্ডার ${orderId} শিটে পাওয়া যায়নি।` };
+}
+
+function handleSaveTailoringOrder(spreadsheet, payload) {
+  const sheet = ensureTailoringOrdersSheet(spreadsheet);
+  const orderId = String(payload.OrderID || payload.orderId || generateUniqueId('TL')).trim();
+  const nowStr = new Date().toISOString();
+  const record = {
+    OrderID: orderId,
+    TokenNo: String(payload.TokenNo || payload.tokenNo || ''),
+    CustomerName: String(payload.CustomerName || payload.customerName || ''),
+    CustomerPhone: String(payload.CustomerPhone || payload.customerPhone || ''),
+    CustomerAddress: String(payload.CustomerAddress || payload.customerAddress || ''),
+    GarmentType: String(payload.GarmentType || payload.garmentType || ''),
+    Quantity: Number(payload.Quantity || payload.quantity || 1) || 1,
+    FabricSource: String(payload.FabricSource || payload.fabricSource || 'store'),
+    FabricProductID: String(payload.FabricProductID || payload.fabricProductId || ''),
+    FabricName: String(payload.FabricName || payload.fabricName || ''),
+    FabricLocation: String(payload.FabricLocation || payload.fabricLocation || 'Shop'),
+    FabricYards: Number(payload.FabricYards || payload.fabricYards || 0) || 0,
+    TailorMaster: String(payload.TailorMaster || payload.tailorMaster || ''),
+    MeasurementsJSON: typeof payload.Measurements === 'string' ? payload.Measurements : JSON.stringify(payload.Measurements || {}),
+    DesignDetails: String(payload.DesignDetails || payload.designDetails || ''),
+    StitchingCharge: Number(payload.StitchingCharge || payload.stitchingCharge || 0) || 0,
+    AccessoriesCharge: Number(payload.AccessoriesCharge || payload.accessoriesCharge || 0) || 0,
+    TotalAmount: Number(payload.TotalAmount || payload.totalAmount || 0) || 0,
+    AdvancePaid: Number(payload.AdvancePaid || payload.advancePaid || 0) || 0,
+    DueAmount: Number(payload.DueAmount !== undefined ? payload.DueAmount : (Number(payload.TotalAmount || 0) - Number(payload.AdvancePaid || 0))) || 0,
+    PaymentMethod: String(payload.PaymentMethod || payload.paymentMethod || 'Cash'),
+    Status: String(payload.Status || payload.status || 'Pending'),
+    OrderDate: String(payload.OrderDate || payload.orderDate || nowStr),
+    DeliveryDate: String(payload.DeliveryDate || payload.deliveryDate || nowStr),
+    Notes: String(payload.Notes || payload.notes || ''),
+    StatusHistoryJSON: typeof payload.StatusHistory === 'string' ? payload.StatusHistory : JSON.stringify(payload.StatusHistory || []),
+    UpdatedAt: nowStr
+  };
+  upsertSheetRowById(sheet, ['OrderID', 'ID'], orderId, record);
+  SpreadsheetApp.flush();
+  return { success: true, message: 'টেইলারিং অর্ডার সংরক্ষিত হয়েছে!', data: record };
+}
+
+function handleDeleteTailoringOrder(spreadsheet, payload) {
+  const sheet = ensureTailoringOrdersSheet(spreadsheet);
+  const orderId = String(payload.orderId || payload.OrderID || '').trim();
+  const deleted = deleteSheetRowById(sheet, ['OrderID', 'ID'], orderId);
+  SpreadsheetApp.flush();
+  return { success: deleted, message: deleted ? 'টেইলারিং অর্ডার মুছে ফেলা হয়েছে।' : 'অর্ডার পাওয়া যায়নি।' };
+}
+
+function handleSaveTailorMaster(spreadsheet, payload) {
+  const sheet = ensureTailorMastersSheet(spreadsheet);
+  const tailorId = String(payload.TailorID || payload.tailorId || generateUniqueId('TLR')).trim();
+  const record = {
+    TailorID: tailorId,
+    Name: String(payload.Name || payload.name || '').trim(),
+    Phone: String(payload.Phone || payload.phone || '').trim(),
+    Speciality: String(payload.Speciality || payload.speciality || '').trim(),
+    Experience: String(payload.Experience || payload.experience || '').trim(),
+    Status: String(payload.Status || payload.status || 'Active'),
+    CreatedAt: String(payload.CreatedAt || new Date().toISOString())
+  };
+  if (!record.Name) return { success: false, message: 'কারিগরের নাম আবশ্যক।' };
+  upsertSheetRowById(sheet, ['TailorID', 'ID'], tailorId, record);
+  SpreadsheetApp.flush();
+  return { success: true, message: 'কারিগর সফলভাবে সংরক্ষিত হয়েছে!', data: record };
+}
+
+function handleSaveFabricWastage(spreadsheet, payload) {
+  const sheet = ensureFabricWastageSheet(spreadsheet);
+  const wastageId = String(payload.WastageID || payload.wastageId || generateUniqueId('WST')).trim();
+  const nowStr = new Date().toISOString();
+  const record = {
+    WastageID: wastageId,
+    ProductID: String(payload.ProductID || payload.productId || ''),
+    ProductName: String(payload.ProductName || payload.productName || ''),
+    VariantID: String(payload.VariantID || payload.variantId || ''),
+    VariantName: String(payload.VariantName || payload.variantName || ''),
+    Category: String(payload.Category || payload.category || ''),
+    Location: String(payload.Location || payload.location || 'Shop'),
+    Type: String(payload.Type || payload.type || 'Remnant'),
+    Goj: Number(payload.Goj !== undefined ? payload.Goj : payload.goj) || 0,
+    Gira: Number(payload.Gira !== undefined ? payload.Gira : payload.gira) || 0,
+    Thans: Number(payload.Thans !== undefined ? payload.Thans : payload.thans) || 0,
+    TotalYards: Number(payload.TotalYards !== undefined ? payload.TotalYards : payload.totalYards) || 0,
+    CostPricePerYard: Number(payload.CostPricePerYard !== undefined ? payload.CostPricePerYard : payload.costPricePerYard) || 0,
+    LossAmount: Number(payload.LossAmount !== undefined ? payload.LossAmount : payload.lossAmount) || 0,
+    Reason: String(payload.Reason || payload.reason || ''),
+    ActionTaken: String(payload.ActionTaken || payload.actionTaken || 'WrittenOff'),
+    CreateBundle: Boolean(payload.CreateBundle),
+    BundleProductID: String(payload.BundleProductID || ''),
+    BundleBarcode: String(payload.BundleBarcode || ''),
+    BundleStatus: String(payload.BundleStatus || ''),
+    RealizedSellingPrice: Number(payload.RealizedSellingPrice || 0) || 0,
+    RecordAsExpense: Boolean(payload.RecordAsExpense),
+    LoggedBy: String(payload.LoggedBy || payload.loggedBy || 'Admin'),
+    Notes: String(payload.Notes || payload.notes || ''),
+    CreatedAt: String(payload.CreatedAt || nowStr),
+    UpdatedAt: nowStr
+  };
+  upsertSheetRowById(sheet, ['WastageID', 'ID'], wastageId, record);
+  SpreadsheetApp.flush();
+  return { success: true, message: 'ছাঁট ও ড্যামেজ রেকর্ড সংরক্ষিত হয়েছে!', data: record };
+}
+
+function handleDeleteFabricWastage(spreadsheet, payload) {
+  const sheet = ensureFabricWastageSheet(spreadsheet);
+  const wastageId = String(payload.wastageId || payload.WastageID || '').trim();
+  const deleted = deleteSheetRowById(sheet, ['WastageID', 'ID'], wastageId);
+  SpreadsheetApp.flush();
+  return { success: deleted, message: deleted ? 'ওয়েস্টেজ রেকর্ড মুছে ফেলা হয়েছে।' : 'রেকর্ড পাওয়া যায়নি।' };
+}
+
+function handleSaveRecurringBills(spreadsheet, payload) {
+  const sheet = ensureRecurringBillsSheet(spreadsheet);
+  const bills = Array.isArray(payload.bills) ? payload.bills : (payload.bill ? [payload.bill] : []);
+  const nowStr = new Date().toISOString();
+  if (payload.replaceAll) {
+    if (sheet.getLastRow() > 1) {
+      sheet.deleteRows(2, sheet.getLastRow() - 1);
+    }
+  }
+  bills.forEach(b => {
+    const billId = String(b.BillID || b.id || generateUniqueId('REC')).trim();
+    upsertSheetRowById(sheet, ['BillID', 'id'], billId, {
+      BillID: billId,
+      Title: String(b.Title || b.title || '').trim(),
+      Category: String(b.Category || b.category || 'Utility').trim(),
+      DefaultAmount: Number(b.DefaultAmount !== undefined ? b.DefaultAmount : b.defaultAmount) || 0,
+      DueDay: Number(b.DueDay !== undefined ? b.DueDay : b.dueDay) || 1,
+      Payee: String(b.Payee || b.payee || '').trim(),
+      UpdatedAt: nowStr
+    });
+  });
+  SpreadsheetApp.flush();
+  return { success: true, message: 'পুনরাবৃত্ত বিল সংরক্ষিত হয়েছে।' };
+}
+
+function handleDeleteRecurringBill(spreadsheet, payload) {
+  const sheet = ensureRecurringBillsSheet(spreadsheet);
+  const billId = String(payload.billId || payload.BillID || payload.id || '').trim();
+  const deleted = deleteSheetRowById(sheet, ['BillID', 'id'], billId);
+  SpreadsheetApp.flush();
+  return { success: deleted, message: deleted ? 'বিল মুছে ফেলা হয়েছে।' : 'বিল পাওয়া যায়নি।' };
+}
+
+function handleSaveExpenseBudgets(spreadsheet, payload) {
+  const sheet = ensureExpenseBudgetsSheet(spreadsheet);
+  const budgets = payload.budgets || {};
+  const nowStr = new Date().toISOString();
+  Object.keys(budgets).forEach(cat => {
+    upsertSheetRowById(sheet, ['Category'], cat, {
+      Category: String(cat).trim(),
+      BudgetAmount: Number(budgets[cat]) || 0,
+      UpdatedAt: nowStr
+    });
+  });
+  SpreadsheetApp.flush();
+  return { success: true, message: 'খরচের বাজেট সংরক্ষিত হয়েছে।' };
+}
+
+function handleSaveCustomExpenseCategory(spreadsheet, payload) {
+  const sheet = ensureCustomExpenseCategoriesSheet(spreadsheet);
+  const catId = String(payload.CategoryID || payload.id || generateUniqueId('EXPCAT')).trim();
+  const label = String(payload.Label || payload.label || '').trim();
+  if (!label) return { success: false, message: 'ক্যাটাগরির নাম দিন।' };
+  const record = { CategoryID: catId, Label: label, CreatedAt: new Date().toISOString() };
+  upsertSheetRowById(sheet, ['CategoryID', 'id'], catId, record);
+  SpreadsheetApp.flush();
+  return { success: true, message: 'কাস্টম খরচের খাত সংরক্ষিত হয়েছে।', data: record };
+}
+
+function handleDeleteCustomExpenseCategory(spreadsheet, payload) {
+  const sheet = ensureCustomExpenseCategoriesSheet(spreadsheet);
+  const catId = String(payload.categoryId || payload.CategoryID || payload.id || '').trim();
+  const deleted = deleteSheetRowById(sheet, ['CategoryID', 'id'], catId);
+  SpreadsheetApp.flush();
+  return { success: deleted };
+}
+
+function handleSaveCampaign(spreadsheet, payload) {
+  const sheet = ensureCampaignsSheet(spreadsheet);
+  const campId = String(payload.CampaignID || payload.campaignId || generateUniqueId('CAMP')).trim();
+  const record = {
+    CampaignID: campId,
+    Title: String(payload.Title || payload.title || 'SMS Campaign'),
+    TargetSegment: String(payload.TargetSegment || payload.targetSegment || payload.segment || 'All'),
+    MessageTemplate: String(payload.MessageTemplate || payload.messageTemplate || ''),
+    VoucherCode: String(payload.VoucherCode || payload.voucherCode || ''),
+    RecipientCount: Number(payload.RecipientCount || payload.recipientCount || 0) || 0,
+    SuccessCount: Number(payload.SuccessCount || payload.successCount || 0) || 0,
+    FailCount: Number(payload.FailCount || payload.failCount || 0) || 0,
+    Status: String(payload.Status || payload.status || 'Sent'),
+    SentBy: String(payload.SentBy || payload.sentBy || 'Admin'),
+    SentAt: String(payload.SentAt || new Date().toISOString())
+  };
+  upsertSheetRowById(sheet, ['CampaignID', 'ID'], campId, record);
+  SpreadsheetApp.flush();
+  return { success: true, data: record };
+}
+
+function handleSetupInitialAdmin(spreadsheet, payload) {
+  ensureUsersSheet(spreadsheet);
+  const existingUsers = getSheetRowsAsObjects(SHEETS.USERS);
+  if (existingUsers.length > 0) {
+    return {
+      success: false,
+      message: 'সিস্টেমে ইতিমধ্যে ইউজার রয়েছে। অনুগ্রহ করে অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।'
+    };
+  }
+  payload.role = 'Admin';
+  payload.Role = 'Admin';
+  payload.status = 'Active';
+  payload.Status = 'Active';
+  payload.permissions = [
+    'canGiveDiscount', 'canViewBuyingPrice', 'canDeleteOrders',
+    'canTransferStock', 'canManageExpenses', 'canViewReports'
+  ];
+  return handleAddUser(spreadsheet, payload);
 }
 
 

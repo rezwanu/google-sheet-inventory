@@ -21,7 +21,7 @@ function SingleStickerItem({
   productName,
   price,
   currencySymbol = '৳',
-  storeName = 'Pabna Bostraloy',
+  storeName = 'Enterprise POS',
   showStoreName = true,
   showProductName = true,
   showPrice = true,
@@ -129,7 +129,7 @@ export default function BarcodePrintModal({
   embedded = false,
   products = [],
   currencySymbol = '৳',
-  storeName = 'Pabna Bostraloy'
+  storeName = 'Enterprise POS'
 }) {
   // মোড: 'single' (একক পণ্য দ্রুত প্রিন্ট) | 'batch' (একাধিক পণ্য ব্যাচ প্রিন্ট)
   const [activeTab, setActiveTab] = useState('single');
@@ -147,7 +147,7 @@ export default function BarcodePrintModal({
   const [format, setFormat] = useState('thermal-50x30'); // 'thermal-50x30' | 'thermal-40x25' | 'thermal-38x25' | 'a4-sheet'
 
   // Customization Toggles
-  const [customStoreName, setCustomStoreName] = useState(storeName || 'Pabna Bostraloy');
+  const [customStoreName, setCustomStoreName] = useState(storeName || 'Enterprise POS');
   const [showStoreName, setShowStoreName] = useState(true);
   const [showProductName, setShowProductName] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
@@ -160,7 +160,7 @@ export default function BarcodePrintModal({
         setSingleProductId(products[0].ProductID);
         setSingleQuantity(Math.max(1, Number(products[0].StockQuantity) || 10));
       }
-      setCustomStoreName(storeName || 'Pabna Bostraloy');
+      setCustomStoreName(storeName || 'Enterprise POS');
     }
   }, [isOpen, products, storeName]);
 

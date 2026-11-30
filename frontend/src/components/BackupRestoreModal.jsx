@@ -46,7 +46,7 @@ export default function BackupRestoreModal({
 
   if (!isOpen) return null;
 
-  const storeName = storeSettings.StoreName || 'Pabna Bostraloy';
+  const storeName = storeSettings.StoreName || 'Enterprise POS';
 
   // সম্পূর্ণ ব্যাকআপ ডাউনলোড হ্যান্ডলার
   const handleDownloadFullBackup = () => {
@@ -304,7 +304,7 @@ export default function BackupRestoreModal({
               {parsedPreview && (
                 <div className="flex-1 bg-[#F5F5F5] p-3 rounded-lg border border-neutral-200/80 text-xs space-y-1">
                   <p className="font-semibold text-[#111111]">
-                    ফাইলের দোকান: <span className="text-[#0F172A]">{parsedPreview.storeName || 'Pabna Bostraloy'}</span>
+                    ফাইলের দোকান: <span className="text-[#0F172A]">{parsedPreview.storeName || 'Enterprise POS'}</span>
                   </p>
                   <p className="text-[11px] text-[#525252] font-mono tabular-nums">
                     ব্যাকআপের তারিখ: {new Date(parsedPreview.exportedAt).toLocaleString('bn-BD')}

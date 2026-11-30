@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
   Truck,
@@ -2433,10 +2433,10 @@ export default function StockTransferModal({
               <div className="space-y-6 text-slate-800 text-xs">
                 <div className="text-center pb-4 border-b-2 border-slate-900">
                   <h3 className="text-xl font-black text-slate-900 tracking-tight">
-                    {storeSettings?.StoreName || 'Pabna Bostraloy'}
+                    {storeSettings?.StoreName || 'Enterprise POS'}
                   </h3>
-                  <p className="text-xs text-slate-500">{storeSettings?.Address || 'Bosila, Mohammadpur, Dhaka'}</p>
-                  <p className="text-xs text-slate-500">ফোন: {storeSettings?.Phone || '01675934919'}</p>
+                  <p className="text-xs text-slate-500">{storeSettings?.Address || ''}</p>
+                  <p className="text-xs text-slate-500">{storeSettings?.Phone ? `ফোন: ${storeSettings.Phone}` : ''}</p>
                   <div className="inline-block mt-2 px-4 py-1 bg-slate-900 text-white rounded-full text-xs font-black uppercase tracking-wider">
                     পণ্য স্থানান্তর ডেলিভারি চালান ও গেটপাস
                   </div>
@@ -2569,10 +2569,10 @@ export default function StockTransferModal({
                 {/* শপ হেডার */}
                 <div className="text-center pb-4 border-b-2 border-slate-900">
                   <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-                    {storeSettings?.StoreName || 'Pabna Bostraloy'}
+                    {storeSettings?.StoreName || 'Enterprise POS'}
                   </h2>
-                  <p className="text-xs text-slate-600 mt-0.5">{storeSettings?.Address || 'Bosila, Mohammadpur, Dhaka'}</p>
-                  <p className="text-xs text-slate-500">ফোন: {storeSettings?.Phone || '01675934919'}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">{storeSettings?.Address || ''}</p>
+                  <p className="text-xs text-slate-500">{storeSettings?.Phone ? `ফোন: ${storeSettings.Phone}` : ''}</p>
                   
                   <div className="inline-block mt-3 px-5 py-1.5 bg-slate-900 text-white rounded-full text-xs font-black uppercase tracking-wider">
                     গোডাউন ভ্যারিয়েন্ট অনুযায়ী স্টক হ্রাস / কমার খতিয়ান ও অডিট রিপোর্ট
@@ -2756,10 +2756,10 @@ export default function StockTransferModal({
                 {/* শপ হেডার */}
                 <div className="text-center pb-4 border-b-2 border-slate-900">
                   <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-                    {storeSettings?.StoreName || 'Pabna Bostraloy'}
+                    {storeSettings?.StoreName || 'Enterprise POS'}
                   </h2>
-                  <p className="text-xs text-slate-600 mt-0.5">{storeSettings?.Address || 'Bosila, Mohammadpur, Dhaka'}</p>
-                  <p className="text-xs text-slate-500">ফোন: {storeSettings?.Phone || '01675934919'}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">{storeSettings?.Address || ''}</p>
+                  <p className="text-xs text-slate-500">{storeSettings?.Phone ? `ফোন: ${storeSettings.Phone}` : ''}</p>
                   
                   <div className="inline-block mt-3 px-5 py-1.5 bg-slate-900 text-white rounded-full text-xs font-black uppercase tracking-wider">
                     দোকান ফ্লোর ও কাউন্টার ফিজিক্যাল স্টক অডিট ও গণনা খতিয়ান
@@ -8094,7 +8094,7 @@ export default function StockTransferModal({
             onClose={() => setPrintStickerProduct(null)}
             product={printStickerProduct}
             currencySymbol={currencySymbol}
-            storeName={storeSettings?.StoreName || 'Pabna Bostraloy'}
+            storeName={storeSettings?.StoreName || 'Enterprise POS'}
           />
         )}
 

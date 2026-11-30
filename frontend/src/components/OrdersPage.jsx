@@ -128,7 +128,7 @@ function exportCourierBulkCsv(orders, courierName = 'All') {
 /**
  * সরাসরি ১-ক্লিক হোয়াটসঅ্যাপ মেসেজ হেল্পার
  */
-function openOrderWhatsApp(order, storeName = 'Pabna Bostraloy', currencySymbol = '৳') {
+function openOrderWhatsApp(order, storeName = 'Enterprise POS', currencySymbol = '৳') {
   if (!order || !order.CustomerPhone) return;
   let phone = String(order.CustomerPhone).replace(/\D/g, '');
   if (phone.startsWith('01')) {
@@ -143,7 +143,7 @@ function openOrderWhatsApp(order, storeName = 'Pabna Bostraloy', currencySymbol 
     .join('\n');
 
   const message = `আসসালামু আলাইকুম ${order.CustomerName || 'সম্মানিত গ্রাহক'},
-${storeName || 'Pabna Bostraloy'}-এ আপনার অর্ডারটি (${order.OrderID}) গ্রহণ করা হয়েছে। 
+${storeName || 'Enterprise POS'}-এ আপনার অর্ডারটি (${order.OrderID}) গ্রহণ করা হয়েছে। 
 
 📦 পণ্যের বিবরণ:
 ${itemsText}
@@ -2680,7 +2680,7 @@ function OrderDetailsModal({
                 </a>
                 <button
                   type="button"
-                  onClick={() => openOrderWhatsApp(order, 'Pabna Bostraloy', currencySymbol)}
+                  onClick={() => openOrderWhatsApp(order, settings.StoreName || 'Enterprise POS', currencySymbol)}
                   className="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-[#15803D] border border-emerald-200/80 rounded-md text-[10px] font-medium flex items-center space-x-1 cursor-pointer transition-colors"
                   title="হোয়াটসঅ্যাপে সরাসরি মেসেজ পাঠান"
                 >
@@ -2929,10 +2929,10 @@ function ShippingLabelModal({ order, settings = {}, onClose, currencySymbol = '�
             <div className="flex items-center justify-between border-b-2 border-[#0F172A] pb-2.5">
               <div>
                 <span className="text-sm font-semibold text-[#111111] block uppercase tracking-tight">
-                  {settings.StoreName || 'Pabna Bostraloy'}
+                  {settings.StoreName || 'Enterprise POS'}
                 </span>
                 <span className="text-[10px] text-[#525252] font-mono tabular-nums block mt-0.5">
-                  মোবাইল: {settings.Phone || '01675934919'}
+                  {settings.Phone ? `মোবাইল: ${settings.Phone}` : ''}
                 </span>
               </div>
               <div className="text-right">
@@ -3034,7 +3034,7 @@ function DeliveryChallanModal({ order, settings = {}, onClose, currencySymbol = 
           {/* হেডার */}
           <div className="text-center border-b-2 border-[#0F172A] pb-3">
             <h2 className="text-xl font-semibold tracking-tight text-[#111111] uppercase">
-              {settings.StoreName || 'Pabna Bostraloy'}
+              {settings.StoreName || 'Enterprise POS'}
             </h2>
             <p className="text-xs text-[#525252] mt-0.5">{settings.Address}</p>
             <p className="text-xs text-[#525252] font-mono tabular-nums">মোবাইল: {settings.Phone} | ইমেইল: {settings.Email}</p>
@@ -3213,8 +3213,8 @@ function BulkShippingLabelsModal({
                   <div className="flex items-center justify-between border-b-2 border-[#0F172A] pb-2">
                     <div>
                       <span className="text-[9px] font-medium text-[#525252] uppercase block tracking-wider">প্রেরক / FROM:</span>
-                      <strong className="text-xs font-semibold block">{settings.StoreName || 'Pabna Bostraloy'}</strong>
-                      <span className="text-[10px] text-[#525252] font-mono tabular-nums block">{settings.Phone || '01712345678'}</span>
+                      <strong className="text-xs font-semibold block">{settings.StoreName || 'Enterprise POS'}</strong>
+                      <span className="text-[10px] text-[#525252] font-mono tabular-nums block">{settings.Phone || ''}</span>
                     </div>
                     <div className="text-right">
                       <span className="inline-block px-2.5 py-0.5 bg-[#0F172A] text-white rounded-md text-[10px] font-medium uppercase">

@@ -1135,8 +1135,20 @@ export default function AnalyticsDashboard({
   // অ্যাডমিন পিন দিয়ে লাভ-ক্ষতি আনলক হ্যান্ডলার (Tier 7: RBAC Privacy Protection)
   const handlePinUnlock = (e) => {
     if (e) e.preventDefault();
-    const correctPin = String(activeUser?.PIN || storeSettings?.AdminPIN || '1234').trim();
-    if (String(pinInput).trim() === correctPin || String(pinInput).trim() === '1234') {
+    const adminPins = (Array.isArray(users) ? users : [])
+      .filter((u) => ['admin', 'superadmin', 'owner'].includes(String(u.Role || u.role || '').toLowerCase()))
+      .map((u) => String(u.PIN || u.pin || '').trim())
+      .filter(Boolean);
+    const activePin = String(activeUser?.PIN || '').trim();
+    const storePin = String(storeSettings?.AdminPIN || storeSettings?.adminPin || '').trim();
+    const validPins = new Set([...adminPins, ...(activePin ? [activePin] : []), ...(storePin ? [storePin] : [])]);
+
+    if (validPins.size === 0) {
+      setPinError('কোনো অ্যাডমিন পিন কনফিগার করা নেই! অনুগ্রহ করে Users মডিউলে পিন সেট করুন।');
+      return;
+    }
+
+    if (validPins.has(String(pinInput).trim())) {
       setIsUnlockedPin(true);
       setShowPinModal(false);
       setPinInput('');
@@ -1154,7 +1166,7 @@ export default function AnalyticsDashboard({
 
       // হেডার সেকশন
       csvContent += `PROFIT & LOSS (P&L) FINANCIAL REPORT\n`;
-      csvContent += `প্রতিষ্ঠানের নাম,${storeSettings.StoreName || 'Super Shop POS'}\n`;
+      csvContent += `প্রতিষ্ঠানের নাম,${storeSettings.StoreName || 'Enterprise POS'}\n`;
       csvContent += `প্রতিবেদনের সময়কাল,${filterRange} (${customStartDate || 'Start'} to ${customEndDate || 'End'})\n`;
       csvContent += `নির্বাচিত বিক্রয় চ্যানেল,${channelFilter === 'all' ? 'সকল চ্যানেল (All Omnichannel)' : channelFilter === 'offline' ? 'ইন-স্টোর পিওএস (In-Store POS)' : 'অনলাইন ডেলিভারি (Online Delivery)'}\n`;
       csvContent += `রিপোর্ট তৈরির তারিখ,${new Date().toLocaleString('bn-BD')}\n\n`;
@@ -2490,7 +2502,7 @@ export default function AnalyticsDashboard({
               
               <div className="text-center pb-5 border-b border-neutral-200/80">
                 <h3 className="text-base sm:text-lg font-semibold text-[#111111] tracking-tight">
-                  {storeSettings.StoreName || 'Super Shop POS'}
+                  {storeSettings.StoreName || 'Enterprise POS'}
                 </h3>
                 <h4 className="text-xs font-semibold text-[#525252] uppercase tracking-wider mt-0.5">
                   Profit & Loss (Income) Financial Statement
@@ -3211,7 +3223,7 @@ export default function AnalyticsDashboard({
       <div className="hidden print:block p-8 bg-white text-black font-sans w-full max-w-4xl mx-auto">
         <div className="text-center pb-4 border-b-2 border-black mb-4">
           <h1 className="text-2xl font-black tracking-tight">
-            {storeSettings.StoreName || 'Super Shop POS'}
+            {storeSettings.StoreName || 'Enterprise POS'}
           </h1>
           <p className="text-xs text-gray-600 mt-0.5">
             {storeSettings.Address || ''} {storeSettings.Phone ? `• ফোন: ${storeSettings.Phone}` : ''} {storeSettings.Email ? `• ইমেইল: ${storeSettings.Email}` : ''}

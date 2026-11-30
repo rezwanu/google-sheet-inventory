@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
   PackagePlus,
@@ -348,16 +348,16 @@ export default function AddProductModal({
   const [formData, setFormData] = useState({
     barcode: '',
     productName: '',
-    category: 'Grocery',
-    subCategory: 'Rice & Grain',
+    category: '',
+    subCategory: '',
     costPrice: '',
     wholesalePrice: '',
     minSellingPrice: '',
     sellingPrice: '',
     initialStock: '0',
-    initialGodownStock: '10',
+    initialGodownStock: '0',
     minStockAlert: '5',
-    unit: 'থান',
+    unit: 'Pcs',
     yardsPerThan: '25',
     initialShopFullThans: '0',
     initialShopCutGoj: '0',
@@ -3925,7 +3925,7 @@ export default function AddProductModal({
                           src={formData.imageUrl}
                           alt="Preview"
                           className="w-full h-full object-cover"
-                          onError={(e) => { e.target.src = 'https://via.placeholder.com/60?text=Error'; }}
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         />
                       </div>
                     ) : (
@@ -4378,7 +4378,7 @@ export default function AddProductModal({
           }}
           initialQuantity={stickerPrintQuantity}
           currencySymbol={currencySymbol}
-          storeName={settings?.StoreName || 'Pabna Bostraloy'}
+          storeName={settings?.StoreName || 'Enterprise POS'}
         />
       )}
 

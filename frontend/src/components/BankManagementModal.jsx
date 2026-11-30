@@ -265,9 +265,9 @@ export default function BankManagementModal({
       if (onAddBankAccount) {
         await onAddBankAccount({
           bankName: newBankName.trim(),
-          accountName: newAccountName.trim() || storeSettings?.StoreName || 'Pabna Bostraloy',
-          accountNumber: newAccountNumber.trim() || '0000',
-          branch: newBranch.trim() || 'Main Branch',
+          accountName: newAccountName.trim() || storeSettings?.StoreName || '',
+          accountNumber: newAccountNumber.trim() || '',
+          branch: newBranch.trim() || '',
           accountType: newAccountType,
           openingBalance: Number(newOpeningBalance) || 0,
           status: 'Active'
@@ -958,7 +958,7 @@ export default function BankManagementModal({
                     <label className="block text-xs font-medium text-[#111111] mb-1">হিসাবধারীর নাম</label>
                     <input
                       type="text"
-                      placeholder="Pabna Bostraloy"
+                      placeholder="হিসাবধারীর নাম"
                       value={newAccountName}
                       onChange={(e) => setNewAccountName(e.target.value)}
                       className="w-full px-3 py-1.5 bg-white border border-neutral-200/80 rounded-md text-xs text-[#111111] focus:outline-none focus:border-[#0F172A] min-h-[44px] sm:min-h-[36px]"

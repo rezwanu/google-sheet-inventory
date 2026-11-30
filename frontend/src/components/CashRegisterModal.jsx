@@ -450,7 +450,7 @@ export default function CashRegisterModal({
     const s = session || activeRegister;
     if (!s) return;
 
-    const storeName = storeSettings.StoreName || 'পাবনা বস্ত্রালয়';
+    const storeName = storeSettings.StoreName || 'Enterprise POS';
     const dateStr = new Date(s.ClosingDate || s.Timestamp || Date.now()).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
     const cashierName = s.ClosedBy || activeUser?.FullName || 'ক্যাশিয়ার';
     const openCash = (Number(s.OpeningBalance) || 0).toLocaleString('en-IN');
@@ -1274,7 +1274,7 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
       {/* ========================================================================= */}
       {previewSlipSession && (() => {
         const s = previewSlipSession;
-        const storeName = storeSettings.StoreName || 'পাবনা বস্ত্রালয়';
+        const storeName = storeSettings.StoreName || 'Enterprise POS';
         const storeAddress = storeSettings.Address || '';
         const storePhone = storeSettings.Phone || '';
         const dateStr = s.ClosingDate ? new Date(s.ClosingDate).toLocaleString('bn-BD') : new Date().toLocaleString('bn-BD');

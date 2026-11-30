@@ -2302,7 +2302,7 @@ export default function AddStockModal({
           product={pendingPrintProduct || selectedProduct}
           initialQuantity={Number(incomingQty) || 10}
           currencySymbol={currencySymbol}
-          storeName={settings?.StoreName || 'Pabna Bostraloy'}
+          storeName={settings?.StoreName || 'Enterprise POS'}
         />
       )}
 

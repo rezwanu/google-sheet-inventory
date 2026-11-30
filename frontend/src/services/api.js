@@ -1085,12 +1085,14 @@ export async function postCreateOrder(apiUrl, orderData) {
       redirect: 'follow',
     });
 
-    return await response.json();
+    const result = await response.json();
+    if (result && result.success) invalidateApiCache();
+    return result;
   } catch (err) {
     return {
-      success: true,
+      success: false,
       offline: true,
-      message: 'নেটওয়ার্ক সমস্যা: অর্ডার লোকাল স্টোরেজে সংরক্ষিত হয়েছে (অফলাইন)।',
+      message: `নেটওয়ার্ক সমস্যা (${err.message}): অর্ডার লোকাল স্টোরেজে সংরক্ষিত হয়েছে।`,
       data: orderData,
     };
   }
@@ -1125,12 +1127,14 @@ export async function postUpdateOrderStatus(apiUrl, updateData) {
       redirect: 'follow',
     });
 
-    return await response.json();
+    const result = await response.json();
+    if (result && result.success) invalidateApiCache();
+    return result;
   } catch (err) {
     return {
-      success: true,
+      success: false,
       offline: true,
-      message: 'নেটওয়ার্ক সমস্যা: স্ট্যাটাস লোকালভাবে আপডেট হয়েছে।',
+      message: `নেটওয়ার্ক সমস্যা (${err.message}): স্ট্যাটাস লোকালভাবে আপডেট হয়েছে।`,
     };
   }
 }
@@ -2377,4 +2381,86 @@ export async function fetchMonthlyPnL(apiUrl) {
     };
   }
 }
+
+/**
+ * ডাইনামিক অ্যাকশন পোস্ট করার শেয়ার্ড হেল্পার
+ */
+export async function postGasAction(apiUrl, action, data = {}) {
+  if (!apiUrl || !apiUrl.trim()) {
+    return {
+      success: false,
+      offline: true,
+      message: 'অফলাইন মোড: API URL কনফিগার করা নেই।',
+    };
+  }
+
+  try {
+    const response = await fetch(apiUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, ...data }),
+      redirect: 'follow',
+    });
+    const result = await response.json();
+    if (result && result.success) {
+      invalidateApiCache();
+    }
+    return result;
+  } catch (err) {
+    return {
+      success: false,
+      offline: true,
+      message: err.message || 'নেটওয়ার্ক সংযোগ ব্যর্থ হয়েছে।',
+    };
+  }
+}
+
+export const postAddBankAccount = (apiUrl, accountData) =>
+  postGasAction(apiUrl, 'addBankAccount', accountData);
+
+export const postUpdateBankAccount = (apiUrl, accountId, updateData) =>
+  postGasAction(apiUrl, 'updateBankAccount', { accountId, ...updateData });
+
+export const postSaveBankTransaction = (apiUrl, txData) =>
+  postGasAction(apiUrl, 'saveBankTransaction', txData);
+
+export const postDeleteOrder = (apiUrl, orderId) =>
+  postGasAction(apiUrl, 'deleteOrder', { orderId });
+
+export const postSaveTailoringOrder = (apiUrl, orderData) =>
+  postGasAction(apiUrl, 'saveTailoringOrder', orderData);
+
+export const postDeleteTailoringOrder = (apiUrl, orderId) =>
+  postGasAction(apiUrl, 'deleteTailoringOrder', { orderId });
+
+export const postSaveTailorMaster = (apiUrl, masterData) =>
+  postGasAction(apiUrl, 'saveTailorMaster', masterData);
+
+export const postSaveFabricWastage = (apiUrl, wastageData) =>
+  postGasAction(apiUrl, 'saveFabricWastage', wastageData);
+
+export const postDeleteFabricWastage = (apiUrl, wastageId) =>
+  postGasAction(apiUrl, 'deleteFabricWastage', { wastageId });
+
+export const postSaveRecurringBills = (apiUrl, bills, replaceAll = false) =>
+  postGasAction(apiUrl, 'saveRecurringBills', { bills, replaceAll });
+
+export const postDeleteRecurringBill = (apiUrl, billId) =>
+  postGasAction(apiUrl, 'deleteRecurringBill', { billId });
+
+export const postSaveExpenseBudgets = (apiUrl, budgets) =>
+  postGasAction(apiUrl, 'saveExpenseBudgets', { budgets });
+
+export const postSaveCustomExpenseCategory = (apiUrl, categoryData) =>
+  postGasAction(apiUrl, 'saveCustomExpenseCategory', categoryData);
+
+export const postDeleteCustomExpenseCategory = (apiUrl, categoryId) =>
+  postGasAction(apiUrl, 'deleteCustomExpenseCategory', { categoryId });
+
+export const postSaveCampaign = (apiUrl, campaignData) =>
+  postGasAction(apiUrl, 'saveCampaign', campaignData);
+
+export const postSetupInitialAdmin = (apiUrl, adminData) =>
+  postGasAction(apiUrl, 'setupInitialAdmin', adminData);
+
 

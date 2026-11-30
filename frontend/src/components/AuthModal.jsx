@@ -26,6 +26,8 @@ export default function AuthModal({
   onClose,
   activeUser,
   settings = {},
+  isInitialSetup = false,
+  onSetupInitialAdmin,
   onLoginSuccess,
   onRegisterSuccess,
   onLogout,
@@ -154,7 +156,18 @@ export default function AuthModal({
 
     setIsLoading(true);
     try {
-      if (onRegisterSuccess) {
+      if (isInitialSetup && onSetupInitialAdmin) {
+        await onSetupInitialAdmin({
+          FullName: regFullName.trim(),
+          Phone: regPhone.trim(),
+          Email: regEmail.trim(),
+          PIN: regPin.trim(),
+          Address: regAddress.trim(),
+          AvatarUrl: regAvatarPreview,
+          imageBase64: regAvatarBase64,
+          imageMimeType: regAvatarMimeType,
+        });
+      } else if (onRegisterSuccess) {
         await onRegisterSuccess({
           FullName: regFullName.trim(),
           Phone: regPhone.trim(),
@@ -214,12 +227,16 @@ export default function AuthModal({
           )}
 
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-            {activeTab === 'login' ? 'অ্যাকাউন্টে লগইন' : 'নতুন অ্যাকাউন্ট তৈরি'}
+            {isInitialSetup
+              ? 'প্রথম অ্যাডমিন অ্যাকাউন্ট সেটআপ'
+              : (activeTab === 'login' ? 'অ্যাকাউন্টে লগইন' : 'নতুন অ্যাকাউন্ট তৈরি')}
           </h2>
           <p className="text-xs text-slate-300 mt-1 max-w-xs mx-auto font-medium">
-            {activeTab === 'login'
-              ? 'মোবাইল নম্বর অথবা ইমেইল দিয়ে সহজে লগইন করুন'
-              : 'কয়েক সেকেন্ডে রেজিস্ট্রেশন করে সহজে অর্ডার ও ট্র্যাকিং করুন'}
+            {isInitialSetup
+              ? 'সিস্টেমে এখনো কোনো ইউজার নেই — আপনার নিজস্ব অ্যাডমিন অ্যাকাউন্ট ও PIN তৈরি করুন'
+              : (activeTab === 'login'
+                  ? 'মোবাইল নম্বর অথবা ইমেইল দিয়ে সহজে লগইন করুন'
+                  : 'কয়েক সেকেন্ডে রেজিস্ট্রেশন করে সহজে অর্ডার ও ট্র্যাকিং করুন')}
           </p>
 
           {/* ট্যাব সুইচ: লগইন বনাম সাইন-আপ */}
@@ -252,7 +269,7 @@ export default function AuthModal({
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              <span>নতুন সাইন-আপ</span>
+              <span>{isInitialSetup ? 'অ্যাডমিন সেটআপ' : 'নতুন সাইন-আপ'}</span>
             </button>
           </div>
         </div>
@@ -612,7 +629,7 @@ export default function AuthModal({
                   </>
                 ) : (
                   <>
-                    <span>অ্যাকাউন্ট তৈরি করুন ও লগইন হোন</span>
+                    <span>{isInitialSetup ? 'অ্যাডমিন অ্যাকাউন্ট তৈরি করুন' : 'অ্যাকাউন্ট তৈরি করুন ও লগইন হোন'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

@@ -99,7 +99,7 @@ export default function BulkSmsDispatchModal({
             newLogs[order.OrderID] = res?.message ? `Failed: ${res.message}` : 'Failed';
           }
         } else {
-          newLogs[order.OrderID] = 'Sent (Mock)';
+          newLogs[order.OrderID] = 'Failed (SMS হ্যান্ডলার সংযুক্ত নয়)';
         }
       } catch (err) {
         newLogs[order.OrderID] = `Failed: ${err.message}`;

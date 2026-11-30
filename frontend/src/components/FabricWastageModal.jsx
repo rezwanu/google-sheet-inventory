@@ -1905,7 +1905,7 @@ export default function FabricWastageModal({
             onClose={() => setPrintStickerProduct(null)}
             product={printStickerProduct}
             currencySymbol={currencySymbol}
-            storeName={storeSettings?.StoreName || 'Pabna Bostraloy'}
+            storeName={storeSettings?.StoreName || 'Enterprise POS'}
           />
         )}
       </div>
