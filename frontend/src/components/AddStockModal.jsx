@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { notifyToast } from '../utils/uxFeedback';
 import {
   X,
   PlusCircle,
@@ -351,7 +352,7 @@ export default function AddStockModal({
     const contact = newSupplierContact.trim();
     const phone = newSupplierPhone.trim();
     if (!comp && !contact) {
-      alert('অনুগ্রহ করে সাপ্লায়ার বা প্রতিষ্ঠানের নাম লিখুন!');
+      notifyToast('অনুগ্রহ করে সাপ্লায়ার বা প্রতিষ্ঠানের নাম লিখুন!', 'error');
       return;
     }
 
@@ -406,7 +407,7 @@ export default function AddStockModal({
     if (e) e.preventDefault();
     const cleanName = String(newColorName || '').trim();
     if (!cleanName) {
-      alert(`অনুগ্রহ করে ${newColorType === 'Color' ? 'কালার / রঙের' : 'ভ্যারিয়েন্টের'} নাম লিখুন!`);
+      notifyToast(`অনুগ্রহ করে ${newColorType === 'Color' ? 'কালার / রঙের' : 'ভ্যারিয়েন্টের'} নাম লিখুন!`, 'error');
       return;
     }
 
@@ -416,7 +417,7 @@ export default function AddStockModal({
     });
 
     if (exists) {
-      alert(`'${cleanName}' নামের একটি ভ্যারিয়েন্ট ইতিমধ্যে এই তালিকায় বিদ্যমান!`);
+      notifyToast(`'${cleanName}' নামের একটি ভ্যারিয়েন্ট ইতিমধ্যে এই তালিকায় বিদ্যমান!`, 'error');
       return;
     }
 
@@ -502,7 +503,7 @@ export default function AddStockModal({
   const handleApplyBulkQtyToAllVariants = () => {
     const val = Number(bulkVariantQty) || 0;
     if (val <= 0) {
-      alert('অনুগ্রহ করে ১ বা তার বেশি কোনো সংখ্যা প্রদান করুন।');
+      notifyToast('অনুগ্রহ করে ১ বা তার বেশি কোনো সংখ্যা প্রদান করুন।', 'error');
       return;
     }
     const nextMap = {};
@@ -567,7 +568,7 @@ export default function AddStockModal({
       if (partialMatch) {
         handleProductSelect(partialMatch.ProductID);
       } else {
-        alert(`'${barcodeSearchQuery}' বারকোড বা নামের কোনো পণ্য পাওয়া যায়নি!`);
+        notifyToast(`'${barcodeSearchQuery}' বারকোড বা নামের কোনো পণ্য পাওয়া যায়নি!`, 'error');
       }
     }
   };
@@ -584,7 +585,7 @@ export default function AddStockModal({
     if (exactMatch) {
       handleProductSelect(exactMatch.ProductID);
     } else {
-      alert(`'${query}' বারকোডের কোনো পণ্য পাওয়া যায়নি!`);
+      notifyToast(`'${query}' বারকোডের কোনো পণ্য পাওয়া যায়নি!`, 'error');
     }
   };
 
@@ -642,15 +643,16 @@ export default function AddStockModal({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedProductId) {
-      alert('অনুগ্রহ করে একটি পণ্য নির্বাচন করুন।');
+      notifyToast('অনুগ্রহ করে একটি পণ্য নির্বাচন করুন।', 'error');
       return;
     }
 
     const qtyNumber = effectiveIncomingQty;
     if (!qtyNumber || qtyNumber <= 0) {
-      alert(hasVariants 
+      notifyToast(hasVariants 
         ? 'অনুগ্রহ করে অন্তত একটি ভ্যারিয়েন্টে নতুন স্টকের পরিমাণ প্রদান করুন (১ বা তার বেশি)।' 
-        : 'সঠিক নতুন স্টকের পরিমাণ প্রদান করুন (১ বা তার বেশি)।'
+        : 'সঠিক নতুন স্টকের পরিমাণ প্রদান করুন (১ বা তার বেশি)।',
+        'error'
       );
       return;
     }
@@ -738,7 +740,7 @@ export default function AddStockModal({
         onClose();
       }
     } catch (err) {
-      alert(`স্টক আপডেট ব্যর্থ হয়েছে: ${err.message}`);
+      notifyToast(`স্টক আপডেট ব্যর্থ হয়েছে: ${err.message}`, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -1705,7 +1707,7 @@ export default function AddStockModal({
                         type="button"
                         onClick={() => {
                           if (!selectedProduct.Barcode) {
-                            alert('এই পণ্যের কোনো বারকোড নম্বর নির্ধারণ করা নেই।');
+                            notifyToast('এই পণ্যের কোনো বারকোড নম্বর নির্ধারণ করা নেই।', 'error');
                             return;
                           }
                           setPendingPrintProduct({

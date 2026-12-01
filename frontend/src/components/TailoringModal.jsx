@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { notifyToast, askConfirm } from '../utils/uxFeedback';
 import {
   X,
   Scissors,
@@ -300,7 +301,7 @@ export default function TailoringModal({
   // নির্বাচিত কাস্টমারের পূর্ববর্তী অর্ডারের মাপ রিকল করার অপশন
   const handleRecallPreviousMeasurements = () => {
     if (!customerPhone && !customerName) {
-      alert('অনুগ্রহ করে প্রথমে গ্রাহকের নাম বা মোবাইল নম্বর দিন।');
+      notifyToast('অনুগ্রহ করে প্রথমে গ্রাহকের নাম বা মোবাইল নম্বর দিন।', 'error');
       return;
     }
     const pastOrder = tailoringOrders.find(
@@ -314,9 +315,9 @@ export default function TailoringModal({
         setGarmentType(pastOrder.GarmentType);
       }
       playCashChime();
-      alert(`পূর্ববর্তী অর্ডার (${pastOrder.OrderID}) থেকে মাপ লোড করা হয়েছে!`);
+      notifyToast(`পূর্ববর্তী অর্ডার (${pastOrder.OrderID}) থেকে মাপ লোড করা হয়েছে!`, 'success');
     } else {
-      alert('এই গ্রাহকের কোনো পূর্ববর্তী সেলাই অর্ডারের রেকর্ড পাওয়া যায়নি।');
+      notifyToast('এই গ্রাহকের কোনো পূর্ববর্তী সেলাই অর্ডারের রেকর্ড পাওয়া যায়নি।', 'info');
     }
   };
 
@@ -334,7 +335,7 @@ export default function TailoringModal({
   const handleSubmitNewOrder = (e) => {
     e.preventDefault();
     if (!customerName.trim()) {
-      alert('অনুগ্রহ করে গ্রাহকের নাম দিন!');
+      notifyToast('অনুগ্রহ করে গ্রাহকের নাম দিন!', 'error');
       return;
     }
 
@@ -403,7 +404,7 @@ export default function TailoringModal({
     if (!dueCollectOrder) return;
     const amt = Number(collectAmount) || 0;
     if (amt <= 0) {
-      alert('সঠিক টাকার অংক লিখুন!');
+      notifyToast('সঠিক টাকার অংক লিখুন!', 'error');
       return;
     }
 
@@ -424,7 +425,7 @@ export default function TailoringModal({
     const rawPhone = order.CustomerPhone || '';
     const phone = formatBdPhoneForWhatsApp(rawPhone);
     if (!phone) {
-      alert('গ্রাহকের সঠিক মোবাইল নম্বর দেওয়া নেই!');
+      notifyToast('গ্রাহকের সঠিক মোবাইল নম্বর দেওয়া নেই!', 'error');
       return;
     }
 
@@ -896,8 +897,14 @@ ${order.DesignDetails ? `📌 *ডিজাইন:* ${order.DesignDetails}\n` : 
                             {/* ডিলিট অপশন */}
                             {onDeleteOrder && (
                               <button
-                                onClick={() => {
-                                  if (confirm(`আপনি কি নিশ্চিত যে "${order.OrderID}" অর্ডারটি মুছে ফেলতে চান?`)) {
+                                onClick={async () => {
+                                  const confirmed = await askConfirm({
+                                    title: 'সেলাই অর্ডার মুছে ফেলুন',
+                                    message: `আপনি কি নিশ্চিত যে "${order.OrderID}" অর্ডারটি মুছে ফেলতে চান?`,
+                                    confirmLabel: 'মুছে ফেলুন',
+                                    isDestructive: true,
+                                  });
+                                  if (confirmed) {
                                     onDeleteOrder(order.OrderID);
                                   }
                                 }}

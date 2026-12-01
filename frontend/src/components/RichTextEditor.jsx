@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
+import { askPrompt } from '../utils/uxFeedback';
 import { 
   Bold, 
   Italic, 
@@ -137,12 +138,20 @@ export default function RichTextEditor({
   };
 
   // হাইপারলিংক যুক্ত করার ডায়ালগ
-  const handleInsertLink = () => {
+  const handleInsertLink = async () => {
     if (!editorRef.current) return;
     editorRef.current.focus();
     
-    const url = window.prompt('লিংক URL লিখুন (যেমন: https://example.com):', 'https://');
+    const url = await askPrompt({
+      title: 'হাইপারলিংক যুক্ত করুন',
+      label: 'লিংক URL (যেমন: https://example.com)',
+      placeholder: 'https://example.com',
+      defaultValue: 'https://',
+      inputType: 'url',
+      confirmLabel: 'লিংক যুক্ত করুন',
+    });
     if (url && url.trim() && url.trim() !== 'https://') {
+      editorRef.current.focus();
       executeCommand('createLink', url.trim());
 
       const links = editorRef.current.getElementsByTagName('a');

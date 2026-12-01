@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { calculateTotalYards, parseGojGira } from '../utils/fabricUtils';
 import { playCashChime } from '../utils/soundEffects';
+import { askConfirm } from '../utils/uxFeedback';
 
 export default function QuickCalculatorModal({
   isOpen = false,
@@ -130,9 +131,15 @@ export default function QuickCalculatorModal({
   };
 
   // ৮. সম্পূর্ণ তালিকা খালি করা (নতুন কাস্টমার)
-  const handleClearAllItems = () => {
+  const handleClearAllItems = async () => {
     if (savedItems.length === 0) return;
-    if (confirm('আপনি কি সম্পূর্ণ সংরক্ষিত তালিকা খালি করে নতুন কাস্টমারের হিসাব শুরু করতে চান?')) {
+    const confirmed = await askConfirm({
+      title: 'তালিকা খালি করতে চান?',
+      message: 'আপনি কি সম্পূর্ণ সংরক্ষিত তালিকা খালি করে নতুন কাস্টমারের হিসাব শুরু করতে চান?',
+      confirmLabel: 'তালিকা খালি করুন',
+      isDestructive: true,
+    });
+    if (confirmed) {
       setSavedItems([]);
     }
   };

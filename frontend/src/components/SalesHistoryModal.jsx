@@ -44,7 +44,9 @@ export default function SalesHistoryModal({
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="বিক্রয় তালিকা বন্ধ করুন"
             className="text-[#737373] hover:text-[#111111] p-1.5 rounded-md hover:bg-[#F5F5F5] border border-transparent hover:border-neutral-200/80 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5" />

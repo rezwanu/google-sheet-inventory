@@ -17,6 +17,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { formatFabricQuantity } from '../utils/fabricUtils';
+import { askConfirm } from '../utils/uxFeedback';
 
 /**
  * হোল্ডকৃত অর্ডার ব্যবস্থাপনা ও মাল্টি-কাস্টমার কাউন্টার কিউ মডাল
@@ -265,8 +266,13 @@ export default function HeldCartsModal({
                           {onMoveToAbandonedCart && (
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm(`আপনি কি '${held.token || 'এই হোল্ড অর্ডারটি'}' অসম্পূর্ণ কার্ট (Abandoned Cart) তালিকায় স্থানান্তর করতে চান?`)) {
+                              onClick={async () => {
+                                const confirmed = await askConfirm({
+                                  title: 'অসম্পূর্ণ কার্টে স্থানান্তর',
+                                  message: `আপনি কি '${held.token || 'এই হোল্ড অর্ডারটি'}' অসম্পূর্ণ কার্ট (Abandoned Cart) তালিকায় স্থানান্তর করতে চান?`,
+                                  confirmLabel: 'স্থানান্তর করুন',
+                                });
+                                if (confirmed) {
                                   onMoveToAbandonedCart(held.id);
                                 }
                               }}
@@ -280,8 +286,14 @@ export default function HeldCartsModal({
 
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`আপনি কি '${held.token || 'এই হোল্ড অর্ডারটি'}' মুছে ফেলতে চান?`)) {
+                            onClick={async () => {
+                              const confirmed = await askConfirm({
+                                title: 'হোল্ড অর্ডার মুছে ফেলুন',
+                                message: `আপনি কি '${held.token || 'এই হোল্ড অর্ডারটি'}' স্থায়ীভাবে মুছে ফেলতে চান?`,
+                                confirmLabel: 'মুছে ফেলুন',
+                                isDestructive: true,
+                              });
+                              if (confirmed) {
                                 if (onDeleteHeldCart) onDeleteHeldCart(held.id);
                               }
                             }}

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { isFabricUnit, parseGojGira, calculateTotalYards } from '../utils/fabricUtils';
+import { askConfirm, askPrompt } from '../utils/uxFeedback';
 import {
   ShoppingCart,
   Trash2,
@@ -385,8 +386,14 @@ export default function CartPage({
             {cartItems.length > 0 && onHoldCart && (
               <button
                 type="button"
-                onClick={() => {
-                  const note = window.prompt('কাস্টমারের নাম বা টোকেন নম্বর লিখুন (ঐচ্ছিক):', `কাস্টমার #${heldCarts.length + 1}`);
+                onClick={async () => {
+                  const note = await askPrompt({
+                    title: 'অর্ডার হোল্ড করুন',
+                    label: 'কাস্টমারের নাম বা টোকেন নম্বর (ঐচ্ছিক)',
+                    defaultValue: `কাস্টমার #${heldCarts.length + 1}`,
+                    confirmLabel: 'হোল্ড করুন',
+                    required: false,
+                  });
                   if (note !== null) {
                     onHoldCart(note.trim() || undefined);
                   }
@@ -502,8 +509,14 @@ export default function CartPage({
                 {onHoldCart && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const note = window.prompt('কাস্টমারের নাম বা টোকেন নম্বর লিখুন (ঐচ্ছিক):', `কাস্টমার #${heldCarts.length + 1}`);
+                    onClick={async () => {
+                      const note = await askPrompt({
+                        title: 'অর্ডার হোল্ড করুন',
+                        label: 'কাস্টমারের নাম বা টোকেন নম্বর (ঐচ্ছিক)',
+                        defaultValue: `কাস্টমার #${heldCarts.length + 1}`,
+                        confirmLabel: 'হোল্ড করুন',
+                        required: false,
+                      });
                       if (note !== null) {
                         onHoldCart(note.trim() || undefined);
                       }
@@ -519,8 +532,14 @@ export default function CartPage({
                 {/* পুরো কার্ট খালি করার বাটন */}
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm('আপনি কি নিশ্চিত যে সম্পূর্ণ কার্ট খালি করতে চান?')) {
+                  onClick={async () => {
+                    const confirmed = await askConfirm({
+                      title: 'সম্পূর্ণ কার্ট খালি করতে চান?',
+                      message: 'কার্ট থেকে সকল পণ্য সরানো হবে (সরিয়ে ফেললে ৫ সেকেন্ডের মধ্যে Undo করা যাবে)।',
+                      confirmLabel: 'কার্ট খালি করুন',
+                      isDestructive: true,
+                    });
+                    if (confirmed) {
                       onClearCart();
                     }
                   }}
@@ -1226,9 +1245,13 @@ export default function CartPage({
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (isDiscountBreachingFloor) {
-                      const confirmProceed = window.confirm(`সতর্কতা: বর্তমান মোট ছাড় পণ্যের নূন্যতম ফ্লোর প্রাইস সীমা (${formatCurrency(maxAllowableDiscount)}) অতিক্রম করেছে!\n\nআপনি কি নিশ্চিত যে এই বিশেষ ছাড়ে চেকআউট করতে চান?`);
+                      const confirmProceed = await askConfirm({
+                        title: 'ফ্লোর প্রাইস সীমা অতিক্রম সতর্কতা',
+                        message: `বর্তমান মোট ছাড় পণ্যের নূন্যতম ফ্লোর প্রাইস সীমা (${formatCurrency(maxAllowableDiscount)}) অতিক্রম করেছে!\n\nআপনি কি নিশ্চিত যে এই বিশেষ ছাড়ে চেকআউট করতে চান?`,
+                        confirmLabel: 'তবুও চেকআউট করুন',
+                      });
                       if (!confirmProceed) return;
                     }
                     onNavigateToCheckout();

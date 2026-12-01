@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { askConfirm } from '../utils/uxFeedback';
 import {
   X,
   Users,
@@ -2122,9 +2123,9 @@ export default function UsersModal({
                       className="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 font-semibold cursor-pointer"
                     >
                       <option value="all">সকল ডিউটি স্ট্যাটাস</option>
-                      <option value="on_duty">🟢 ডিউটিতে আছেন</option>
-                      <option value="completed">⚪ শিফট সম্পন্ন</option>
-                      <option value="absent">🔴 আজ আসেননি</option>
+                      <option value="on_duty">ডিউটিতে আছেন</option>
+                      <option value="completed">শিফট সম্পন্ন</option>
+                      <option value="absent">আজ আসেননি</option>
                     </select>
                   )}
 
@@ -2178,7 +2179,7 @@ export default function UsersModal({
                       <div
                         key={user.UserID}
                         className={`bg-white rounded-lg border p-4 shadow-xs transition-all flex flex-col justify-between ${
-                          isInactive ? 'border-rose-200 bg-rose-50/20 opacity-80' : 'border-slate-200'
+                          isInactive ? 'border-red-200 bg-red-50/20 opacity-80' : 'border-slate-200'
                         }`}
                       >
                         <div>
@@ -2196,7 +2197,7 @@ export default function UsersModal({
                                 <h4 className="font-bold text-slate-900 text-sm leading-tight flex items-center space-x-1.5">
                                   <span>{user.FullName}</span>
                                   {isInactive && (
-                                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-100 text-rose-700">
+                                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-red-100 text-red-700">
                                       নিষ্ক্রিয়
                                     </span>
                                   )}
@@ -2359,12 +2360,18 @@ export default function UsersModal({
                             {/* ডিলিট বাটন */}
                             {user.Role !== 'Admin' && (
                               <button
-                                onClick={() => {
-                                  if (window.confirm(`আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`)) {
+                                onClick={async () => {
+                                  const confirmed = await askConfirm({
+                                    title: 'অ্যাকাউন্ট মুছে ফেলুন',
+                                    message: `আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`,
+                                    confirmLabel: 'মুছে ফেলুন',
+                                    isDestructive: true,
+                                  });
+                                  if (confirmed) {
                                     if (onDeleteUser) onDeleteUser(user.UserID);
                                   }
                                 }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                                 title="একাউন্ট ডিলিট করুন"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -2454,7 +2461,7 @@ export default function UsersModal({
 
                               <td className="py-3 px-3.5 text-center whitespace-nowrap">
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  user.Status !== 'Inactive' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                                  user.Status !== 'Inactive' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
                                 }`}>
                                   {user.Status !== 'Inactive' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
                                 </span>
@@ -2590,7 +2597,7 @@ export default function UsersModal({
                   {selectedStaffForIdCard.BloodGroup && (
                     <div className="flex justify-between">
                       <span className="text-slate-400">ব্লাড গ্রুপ:</span>
-                      <span className="font-bold text-rose-600">{selectedStaffForIdCard.BloodGroup}</span>
+                      <span className="font-bold text-red-600">{selectedStaffForIdCard.BloodGroup}</span>
                     </div>
                   )}
                 </div>
@@ -2905,7 +2912,7 @@ export default function UsersModal({
               {/* KYC ও জরুরি যোগাযোগ */}
               <div className="bg-white p-4 rounded-md border border-slate-200">
                 <h4 className="text-xs font-bold text-slate-800 flex items-center space-x-1.5 mb-2">
-                  <ShieldCheck className="w-4 h-4 text-blue-600" />
+                  <ShieldCheck className="w-4 h-4 text-slate-600" />
                   <span>কেওয়াইসি ও ব্যক্তিগত নিরাপত্তা তথ্য</span>
                 </h4>
                 <div className="grid grid-cols-2 gap-3 text-xs text-slate-700">
@@ -2915,7 +2922,7 @@ export default function UsersModal({
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px]">রক্তের গ্রুপ:</span>
-                    <span className="font-bold text-rose-600">{selectedStaffForProfile.BloodGroup || 'জানা নেই'}</span>
+                    <span className="font-bold text-red-600">{selectedStaffForProfile.BloodGroup || 'জানা নেই'}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px]">জরুরি কন্টাক্ট পারসন:</span>
@@ -3004,7 +3011,8 @@ export default function UsersModal({
               <button
                 type="button"
                 onClick={handleCloseAdjustModal}
-                className="p-1 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
+                aria-label="পপআপ বন্ধ করুন"
+                className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>

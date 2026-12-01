@@ -23,9 +23,17 @@ export default function useGlobalShortcuts({
   onGoToCheckout,
   onEmptyCheckoutWarn,
   onOpenInvoiceLookup,
+  onToggleCommandPalette,
 }) {
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
+      // Cmd+K / Ctrl+K => কমান্ড প্যালেট (UX-5)
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        onToggleCommandPalette?.();
+        return;
+      }
+
       // Shift + ? => কিবোর্ড শর্টকাট সহায়িকা মডাল
       if (e.shiftKey && (e.key === '?' || e.key === '/')) {
         e.preventDefault();

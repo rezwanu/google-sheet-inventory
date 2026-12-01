@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { EmptyState, ActionMenu } from './ui';
 import {
   X,
   Landmark,
@@ -598,23 +599,13 @@ export default function BankManagementModal({
 
               {/* ব্যাংক অ্যাকাউন্ট কার্ডস গ্রিড */}
               {bankAccounts.length === 0 ? (
-                <div className="p-8 bg-white rounded-lg border border-neutral-200/80 text-center space-y-3">
-                  <Landmark className="w-8 h-8 text-[#737373] mx-auto" />
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#111111]">কোনো ব্যাংক অ্যাকাউন্ট যুক্ত নেই</h3>
-                    <p className="text-xs text-[#525252] mt-0.5">
-                      প্রথম ব্যাংক বা MFS (বিকাশ/নগদ) অ্যাকাউন্ট যোগ করে হিসাব শুরু করুন।
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={openAddAccountModal}
-                    className="px-4 py-2 text-xs font-medium rounded-md text-white bg-[#0F172A] hover:bg-slate-800 transition-colors cursor-pointer inline-flex items-center space-x-1.5"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    <span>+ নতুন ব্যাংক অ্যাকাউন্ট যোগ করুন</span>
-                  </button>
-                </div>
+                <EmptyState
+                  icon={Landmark}
+                  title="কোনো ব্যাংক অ্যাকাউন্ট যুক্ত নেই"
+                  description="প্রথম ব্যাংক বা MFS (বিকাশ/নগদ) অ্যাকাউন্ট যোগ করে হিসাব শুরু করুন।"
+                  actionLabel="+ নতুন ব্যাংক অ্যাকাউন্ট যোগ করুন"
+                  onAction={openAddAccountModal}
+                />
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {bankAccounts.map((acc) => {
@@ -669,37 +660,35 @@ export default function BankManagementModal({
 
                         <div className="pt-2 border-t border-neutral-200/80 flex items-center justify-between gap-2 text-xs text-[#737373]">
                           <span className="truncate">{branchLabel}</span>
-                          <div className="flex items-center gap-1 shrink-0">
-                            {onUpdateBankAccount && (
-                              <button
-                                type="button"
-                                onClick={() => openEditAccountModal(acc)}
-                                className="p-1.5 rounded-md border border-neutral-200/80 text-[#525252] hover:text-[#111111] hover:bg-[#F5F5F5] transition-colors cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
-                                title="ব্যাংক তথ্য সংশোধন করুন"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {onDeleteBankAccount && (
-                              <button
-                                type="button"
-                                onClick={() => requestDeleteAccount(acc)}
-                                className="p-1.5 rounded-md border border-neutral-200/80 text-[#525252] hover:text-[#B91C1C] hover:bg-red-50 hover:border-red-200 transition-colors cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
-                                title="ব্যাংক অ্যাকাউন্ট মুছে ফেলুন"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => {
                                 setSelectedAccountId(acc.AccountID);
                                 setActiveTab('deposit');
                               }}
-                              className="pl-1.5 text-[#0F172A] hover:underline font-medium cursor-pointer min-h-[36px] flex items-center whitespace-nowrap"
+                              className="px-2 py-1 text-[#0F172A] hover:underline font-medium cursor-pointer min-h-[36px] flex items-center whitespace-nowrap"
                             >
                               ডিপোজিট করুন →
                             </button>
+                            {(onUpdateBankAccount || onDeleteBankAccount) && (
+                              <ActionMenu
+                                label="অ্যাকাউন্ট অ্যাকশন"
+                                items={[
+                                  ...(onUpdateBankAccount ? [{
+                                    label: 'তথ্য সংশোধন',
+                                    icon: Edit3,
+                                    onClick: () => openEditAccountModal(acc)
+                                  }] : []),
+                                  ...(onDeleteBankAccount ? [{
+                                    label: 'অ্যাকাউন্ট মুছুন',
+                                    icon: Trash2,
+                                    destructive: true,
+                                    onClick: () => requestDeleteAccount(acc)
+                                  }] : [])
+                                ]}
+                              />
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1069,7 +1058,7 @@ export default function BankManagementModal({
               <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr className="bg-[#F5F5F5] text-[#525252] font-medium border-b border-neutral-200/80">
                         <th className="py-2.5 px-3">তারিখ ও সময়</th>
                         <th className="py-2.5 px-3">ব্যাংক ও হিসাব নং</th>
@@ -1087,8 +1076,8 @@ export default function BankManagementModal({
                     <tbody className="divide-y divide-neutral-200/80">
                       {filteredTransactions.length === 0 ? (
                         <tr>
-                          <td colSpan={onDeleteBankTransaction ? 9 : 8} className="py-8 text-center text-[#737373]">
-                            কোনো ব্যাংক লেনদেন রেকর্ড পাওয়া যায়নি।
+                          <td colSpan={onDeleteBankTransaction ? 9 : 8} className="p-4">
+                            <EmptyState compact title="কোনো ব্যাংক লেনদেন রেকর্ড পাওয়া যায়নি।" />
                           </td>
                         </tr>
                       ) : (

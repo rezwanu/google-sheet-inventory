@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { notifyToast, askConfirm, askPrompt } from '../utils/uxFeedback';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Search,
@@ -1302,9 +1303,15 @@ export default function OrdersPage({
                                     {onDeleteOrder && (
                                       <div className="py-1">
                                         <button
-                                          onClick={() => {
+                                          onClick={async () => {
                                             setActionMenuOrderId(null);
-                                            if (window.confirm(`আপনি কি নিশ্চিতভাবে ${order.OrderID} অর্ডারটি মুছে ফেলতে চান?`)) {
+                                            const confirmed = await askConfirm({
+                                              title: 'অর্ডার মুছে ফেলুন',
+                                              message: `আপনি কি নিশ্চিতভাবে ${order.OrderID} অর্ডারটি মুছে ফেলতে চান?`,
+                                              confirmLabel: 'মুছে ফেলুন',
+                                              isDestructive: true,
+                                            });
+                                            if (confirmed) {
                                               onDeleteOrder(order.OrderID);
                                             }
                                           }}
@@ -2001,15 +2008,15 @@ function CreateOrderModal({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!customerName.trim()) {
-      alert('অনুগ্রহ করে গ্রাহকের নাম প্রদান করুন।');
+      notifyToast('অনুগ্রহ করে গ্রাহকের নাম প্রদান করুন।', 'error');
       return;
     }
     if (!customerPhone.trim()) {
-      alert('অনুগ্রহ করে গ্রাহকের মোবাইল নম্বর দিন।');
+      notifyToast('অনুগ্রহ করে গ্রাহকের মোবাইল নম্বর দিন।', 'error');
       return;
     }
     if (selectedItems.length === 0) {
-      alert('অনুগ্রহ করে কমপক্ষে একটি পণ্য নির্বাচন করুন।');
+      notifyToast('অনুগ্রহ করে কমপক্ষে একটি পণ্য নির্বাচন করুন।', 'error');
       return;
     }
 
@@ -2103,7 +2110,9 @@ function CreateOrderModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="নতুন অর্ডার ফর্ম বন্ধ করুন"
             className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] rounded-md hover:bg-neutral-200/60 text-[#525252] hover:text-[#111111] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
@@ -2557,8 +2566,14 @@ function OrderDetailsModal({
     onClose();
   };
 
-  const handleRejectRma = () => {
-    const reason = prompt('প্রত্যাখ্যান করার কারণ লিখুন:', 'যথাযথ প্রমাণ বা কারণ পাওয়া যায়নি');
+  const handleRejectRma = async () => {
+    const reason = await askPrompt({
+      title: 'রিটার্ন / রিজেক্টের কারণ লিখুন',
+      label: 'প্রত্যাখ্যান করার কারণ',
+      defaultValue: 'যথাযথ প্রমাণ বা কারণ পাওয়া যায়নি',
+      confirmLabel: 'প্রত্যাখ্যান নিশ্চিত করুন',
+      required: true,
+    });
     if (reason && onResolveRma) {
       onResolveRma(order.OrderID, 'Rejected', reason);
     }
@@ -2586,7 +2601,9 @@ function OrderDetailsModal({
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="নতুন অর্ডার ফর্ম বন্ধ করুন"
             className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] rounded-md hover:bg-neutral-200/60 text-[#525252] hover:text-[#111111] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
@@ -2917,7 +2934,7 @@ function ShippingLabelModal({ order, settings = {}, onClose, currencySymbol = '�
       <div className="bg-white rounded-lg max-w-md w-full border border-neutral-200/80 overflow-hidden animate-in fade-in zoom-in-95">
         <div className="p-4 border-b border-neutral-200/80 bg-[#FAFAFA] flex items-center justify-between no-print">
           <span className="text-xs font-semibold text-[#111111]">কুরিয়ার শিপিং লেবেল প্রিভিউ</span>
-          <button onClick={onClose} className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1 hover:bg-neutral-200/60 text-[#525252] rounded-md cursor-pointer flex items-center justify-center">
+          <button type="button" onClick={onClose} aria-label="শিপিং লেবেল প্রিভিউ বন্ধ করুন" className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1 hover:bg-neutral-200/60 text-[#525252] rounded-md cursor-pointer flex items-center justify-center">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -3024,7 +3041,7 @@ function DeliveryChallanModal({ order, settings = {}, onClose, currencySymbol = 
       <div className="bg-white rounded-lg max-w-xl w-full border border-neutral-200/80 overflow-hidden animate-in fade-in zoom-in-95">
         <div className="p-4 border-b border-neutral-200/80 bg-[#FAFAFA] flex items-center justify-between no-print">
           <span className="text-xs font-semibold text-[#111111]">ডেলিভারি চালান প্রিভিউ</span>
-          <button onClick={onClose} className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1 hover:bg-neutral-200/60 text-[#525252] rounded-md cursor-pointer flex items-center justify-center">
+          <button type="button" onClick={onClose} aria-label="ডেলিভারি চালান প্রিভিউ বন্ধ করুন" className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1 hover:bg-neutral-200/60 text-[#525252] rounded-md cursor-pointer flex items-center justify-center">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -3186,7 +3203,9 @@ function BulkShippingLabelsModal({
               <span>একসাথে প্রিন্ট করুন</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="প্রিন্ট প্রিভিউ বন্ধ করুন"
               className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 hover:bg-neutral-200/60 text-[#525252] hover:text-[#111111] rounded-md cursor-pointer flex items-center justify-center"
             >
               <X className="w-4 h-4" />

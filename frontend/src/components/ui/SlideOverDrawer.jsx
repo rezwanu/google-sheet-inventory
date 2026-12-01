@@ -38,9 +38,9 @@ export default function SlideOverDrawer({
       aria-modal="true"
       aria-label={title}
     >
-      {/* Flat dark scrim (No backdrop-blur) */}
+      {/* Subtle backdrop blur scrim */}
       <div
-        className="fixed inset-0 bg-neutral-950/35 transition-opacity"
+        className="fixed inset-0 bg-neutral-950/35 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />

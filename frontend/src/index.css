@@ -31,6 +31,19 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   background: #3f3f46;
 }
 
+:root {
+  --ux-brand-accent: #0F172A;
+  --ux-brand-accent-hover: #1E293B;
+  --ux-border: #E5E5E5;
+  --ux-text-primary: #111111;
+  --ux-text-muted: #737373;
+}
+
+html[data-accent="emerald"] {
+  --ux-brand-accent: #059669;
+  --ux-brand-accent-hover: #047857;
+}
+
 @layer base {
   body {
     @apply bg-[#FAFAFA] dark:bg-[#09090B] text-[#111111] dark:text-[#FAFAFA] font-sans antialiased;
@@ -39,6 +52,15 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   
   h1, h2, h3, h4, h5, h6 {
     @apply font-heading tracking-tight;
+  }
+
+  /* কীবোর্ড-নেভিগেশনের জন্য স্পষ্ট ও অ্যাক্সেসিবল ফোকাস রিং */
+  :is(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid #0F172A;
+    outline-offset: 2px;
+  }
+  html.dark :is(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline-color: #E2E8F0;
   }
 
   /* সংখ্যা ও টেবুলার ডাটার জন্য মনোস্পেস ডিফল্ট */
@@ -192,6 +214,22 @@ html.dark .bg-red-50 {
 html.dark .border-red-200,
 html.dark .border-red-200\/80 {
   border-color: rgba(185, 28, 28, 0.35) !important;
+}
+html.dark .bg-blue-50,
+html.dark .bg-blue-100,
+html.dark .bg-teal-50 {
+  background-color: rgba(30, 41, 59, 0.45) !important;
+}
+html.dark .bg-orange-50,
+html.dark .bg-yellow-50,
+html.dark .bg-rose-50 {
+  background-color: rgba(180, 83, 9, 0.16) !important;
+}
+html.dark .border-blue-200,
+html.dark .border-teal-200,
+html.dark .border-orange-200,
+html.dark .border-rose-200 {
+  border-color: #27272A !important;
 }
 html.dark input:not([type="checkbox"]):not([type="radio"]):not(.bg-\[\#0F172A\]),
 html.dark select,
@@ -403,4 +441,18 @@ html.dark .text-\[\#0F172A\] {
   display: block !important;
   border: 1px solid #e2e8f0 !important;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+/* ==========================================================================
+   অ্যাক্সেসিবিলিটি: রিডিউসড মোশন সাপোর্ট
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

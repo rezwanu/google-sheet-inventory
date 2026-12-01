@@ -37,7 +37,7 @@ export default function ConfirmDialog({
       aria-modal="true"
     >
       <div
-        className="fixed inset-0 bg-neutral-950/40"
+        className="fixed inset-0 bg-neutral-950/40 backdrop-blur-[2px]"
         onClick={() => !isProcessing && onClose && onClose()}
       />
       <div className="relative z-10 w-full max-w-md bg-white border border-neutral-200/80 rounded-lg overflow-hidden">
@@ -60,7 +60,9 @@ export default function ConfirmDialog({
             type="button"
             disabled={isProcessing}
             onClick={onClose}
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[#525252] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
+            aria-label="ডায়ালগ বন্ধ করুন"
+            title="বন্ধ করুন (Esc)"
+            className="min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center rounded-md text-[#525252] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

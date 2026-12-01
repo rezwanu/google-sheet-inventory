@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { notifyToast, askConfirm } from '../utils/uxFeedback';
 import {
   X,
   HardDrive,
@@ -76,7 +77,7 @@ export default function BackupRestoreModal({
     if (!file) return;
 
     if (!file.name.endsWith('.json')) {
-      alert('অনুগ্রহ করে একটি বৈধ .json ব্যাকআপ ফাইল নির্বাচন করুন!');
+      notifyToast('অনুগ্রহ করে একটি বৈধ .json ব্যাকআপ ফাইল নির্বাচন করুন!', 'error');
       return;
     }
 
@@ -89,12 +90,12 @@ export default function BackupRestoreModal({
           setParsedPreview(json);
           setStatusMessage(null);
         } else {
-          alert('অবৈধ ব্যাকআপ ফাইল! এটি এই সফটওয়্যারের ব্যাকআপ ফাইল নয়।');
+          notifyToast('অবৈধ ব্যাকআপ ফাইল! এটি এই সফটওয়্যারের ব্যাকআপ ফাইল নয়।', 'error');
           setRestoreFile(null);
           setParsedPreview(null);
         }
       } catch (err) {
-        alert('ফাইলটি পড়া সম্ভব হয়নি। সঠিক JSON ব্যাকআপ ফাইল দিন।');
+        notifyToast('ফাইলটি পড়া সম্ভব হয়নি। সঠিক JSON ব্যাকআপ ফাইল দিন।', 'error');
         setRestoreFile(null);
         setParsedPreview(null);
       }
@@ -103,25 +104,25 @@ export default function BackupRestoreModal({
   };
 
   // ব্যাকআপ রিস্টোর নিশ্চিতকরণ
-  const handleConfirmRestore = () => {
+  const handleConfirmRestore = async () => {
     if (!parsedPreview) return;
 
-    if (
-      !confirm(
-        'সতর্কবার্তা: ব্যাকআপ ফাইলটি রিস্টোর করলে বর্তমান লোকাল ডাটাবেস প্রতিস্থাপিত হবে! আপনি কি নিশ্চিতভাবে রিস্টোর সম্পন্ন করতে চান?'
-      )
-    ) {
-      return;
-    }
+    const confirmed = await askConfirm({
+      title: 'ডাটাবেস রিস্টোর সতর্কতা',
+      message: 'সতর্কবার্তা: ব্যাকআপ ফাইলটি রিস্টোর করলে বর্তমান লোকাল ডাটাবেস প্রতিস্থাপিত হবে! আপনি কি নিশ্চিতভাবে রিস্টোর সম্পন্ন করতে চান?',
+      confirmLabel: 'রিস্টোর করুন',
+      isDestructive: true,
+    });
+    if (!confirmed) return;
 
     setIsProcessing(true);
     try {
       const res = restoreDatabaseFromJSON(parsedPreview);
       if (res.success) {
         playCashChime();
-        alert('ডাটাবেস সফলভাবে রিস্টোর সম্পন্ন হয়েছে! নতুন ডাটা লোড করার জন্য সিস্টেম রিলোড হচ্ছে...');
+        notifyToast('ডাটাবেস সফলভাবে রিস্টোর সম্পন্ন হয়েছে! নতুন ডাটা লোড করার জন্য সিস্টেম রিলোড হচ্ছে...', 'success');
         if (onRestoreComplete) onRestoreComplete();
-        window.location.reload();
+        setTimeout(() => window.location.reload(), 900);
       } else {
         throw new Error(res.error || 'রিস্টোর ব্যর্থ হয়েছে');
       }

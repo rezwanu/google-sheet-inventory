@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import { askConfirm } from '../utils/uxFeedback';
+import { EmptyState } from './ui';
 import {
   Truck,
   Plus,
@@ -325,13 +327,12 @@ export default function SuppliersModal({
         {/* ৪. সাপ্লায়ার তালিকা (Scrollable) */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAFAFA]">
           {filteredSuppliers.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-lg border border-neutral-200/80">
-              <Truck className="w-12 h-12 text-neutral-300 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-[#111111]">কোনো সাপ্লায়ার পাওয়া যায়নি</p>
-              <p className="text-xs text-[#525252] mt-1">
-                {searchQuery ? 'ভিন্ন কোনো নাম বা নম্বর দিয়ে খুঁজুন' : 'নতুন সাপ্লায়ার যুক্ত করতে ওপরের বাটনে ক্লিক করুন'}
-              </p>
-            </div>
+            <EmptyState
+              compact
+              icon={Truck}
+              title="কোনো সাপ্লায়ার পাওয়া যায়নি"
+              description={searchQuery ? 'ভিন্ন কোনো নাম বা নম্বর দিয়ে খুঁজুন' : 'নতুন সাপ্লায়ার যুক্ত করতে ওপরের বাটনে ক্লিক করুন'}
+            />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {filteredSuppliers.map((sup) => {
@@ -455,8 +456,14 @@ export default function SuppliersModal({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (window.confirm(`আপনি কি '${sup.CompanyName || sup.ContactPerson}' সাপ্লায়ারকে মুছে ফেলতে চান?`)) {
+                          onClick={async () => {
+                            const confirmed = await askConfirm({
+                              title: 'সাপ্লায়ার মুছে ফেলুন',
+                              message: `আপনি কি '${sup.CompanyName || sup.ContactPerson}' সাপ্লায়ারকে স্থায়ীভাবে মুছে ফেলতে চান?`,
+                              confirmLabel: 'মুছে ফেলুন',
+                              isDestructive: true,
+                            });
+                            if (confirmed) {
                               if (onDeleteSupplier) onDeleteSupplier(sup.SupplierID);
                             }
                           }}

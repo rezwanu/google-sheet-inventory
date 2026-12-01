@@ -126,7 +126,9 @@ export default function CustomerOrderTrackingModal({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label="ট্র্যাকিং পপআপ বন্ধ করুন"
             className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] rounded-md hover:bg-neutral-200/60 text-[#525252] hover:text-[#111111] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />

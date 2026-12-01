@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { notifyToast, useUnsavedChangesGuard } from '../utils/uxFeedback';
 import {
   X,
   Truck,
@@ -181,6 +182,10 @@ export default function StockTransferModal({
   const [overviewCategory, setOverviewCategory] = useState('ALL');
   const [stockViewMode, setStockViewMode] = useState('grouped'); // 'grouped' | 'variants'
   const [expandedProductIds, setExpandedProductIds] = useState({});
+
+  useUnsavedChangesGuard(
+    Boolean((isOpen || embedded) && activeMainTab === 'transfers' && transferSubTab === 'new' && (challanItems.length > 0 || driverName.trim() || notes.trim()))
+  );
 
   // গোডাউন ও দোকান নির্গমন খাতা ফিল্টার স্টেট
   const [godownSearch, setGodownSearch] = useState('');
@@ -1723,7 +1728,7 @@ export default function StockTransferModal({
     if (!adjustTargetProduct) return;
     const qty = Number(adjustQty) || 0;
     if (qty <= 0 && adjustAction !== 'SET') {
-      alert('সঠিক পরিমাণ উল্লেখ করুন।');
+      notifyToast('সঠিক পরিমাণ উল্লেখ করুন।', 'error');
       return;
     }
 
@@ -1783,7 +1788,7 @@ export default function StockTransferModal({
     const { product, variantIdx, location, action, quantity, reason, notes } = variantRestockModal;
     const qty = Number(quantity);
     if (isNaN(qty) || qty < 0 || (qty === 0 && action !== 'SET')) {
-      alert('সঠিক পরিমাণ উল্লেখ করুন।');
+      notifyToast('সঠিক পরিমাণ উল্লেখ করুন।', 'error');
       return;
     }
 
@@ -2528,7 +2533,7 @@ export default function StockTransferModal({
               {/* অ্যাকশন কন্ট্রোল বার (প্রিন্টে লুকানো থাকবে) */}
               <div className="flex items-center justify-between pb-4 border-b border-[#E5E5E5] mb-6 print:hidden">
                 <div className="flex items-center space-x-2">
-                  <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold">
+                  <div className="w-8 h-8 rounded-lg bg-red-100 text-red-700 flex items-center justify-center font-bold">
                     <Printer className="w-4 h-4" />
                   </div>
                   <div>
@@ -2541,7 +2546,7 @@ export default function StockTransferModal({
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-md flex items-center space-x-1.5 shadow-sm cursor-pointer transition-all"
+                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-md flex items-center space-x-1.5 shadow-sm cursor-pointer transition-all"
                   >
                     <Printer className="w-4 h-4" />
                     <span>প্রিন্ট / PDF ডাউনলোড</span>
@@ -2597,7 +2602,7 @@ export default function StockTransferModal({
                   </div>
                   <div>
                     <span className="text-slate-500 block font-medium">মোট হ্রাসকৃত পরিমাণ:</span>
-                    <span className="font-black font-mono text-rose-700 text-sm">
+                    <span className="font-black font-mono text-red-700 text-sm">
                       {godownOutflowSummary.totalQty}
                     </span>
                   </div>
@@ -2613,7 +2618,7 @@ export default function StockTransferModal({
                       <th className="py-2 px-3 border border-[#E5E5E5]">ভ্যারিয়েন্ট (রং / সাইজ)</th>
                       <th className="py-2 px-3 border border-[#E5E5E5]">কমার কারণ ও চালান নং</th>
                       <th className="py-2 px-2.5 border border-[#E5E5E5] text-center">একক</th>
-                      <th className="py-2 px-3 border border-[#E5E5E5] text-right text-rose-900 bg-rose-50/50">কমেছে</th>
+                      <th className="py-2 px-3 border border-[#E5E5E5] text-right text-red-900 bg-red-50/50">কমেছে</th>
                       <th className="py-2 px-2.5 border border-[#E5E5E5] text-center">পূর্বে</th>
                       <th className="py-2 px-2.5 border border-[#E5E5E5] text-center">অবশিষ্ট</th>
                       <th className="py-2 px-3 border border-[#E5E5E5]">অনুমোদক / চালক</th>
@@ -2657,7 +2662,7 @@ export default function StockTransferModal({
                             )}
                           </td>
                           <td className="py-2 px-2.5 text-center text-slate-600 border border-[#E5E5E5]">{m.unit || 'Pcs'}</td>
-                          <td className="py-2 px-3 text-right font-black font-mono text-rose-700 text-sm bg-rose-50/30 border border-[#E5E5E5]">
+                          <td className="py-2 px-3 text-right font-black font-mono text-red-700 text-sm bg-red-50/30 border border-[#E5E5E5]">
                             -{m.quantity}
                           </td>
                           <td className="py-2 px-2.5 text-center font-mono text-slate-500 border border-[#E5E5E5]">
@@ -2680,7 +2685,7 @@ export default function StockTransferModal({
                         <td colSpan="6" className="py-2.5 px-3 text-right uppercase border border-[#E5E5E5]">
                           সর্বমোট কমার পরিমাণ:
                         </td>
-                        <td className="py-2.5 px-3 text-right font-black text-sm font-mono text-rose-800 border border-[#E5E5E5]">
+                        <td className="py-2.5 px-3 text-right font-black text-sm font-mono text-red-800 border border-[#E5E5E5]">
                           {godownOutflowSummary.totalQty}
                         </td>
                         <td colSpan="3" className="border border-[#E5E5E5]"></td>
@@ -3020,7 +3025,7 @@ export default function StockTransferModal({
                     >
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">দোকানে থান ও গজ কাপড়</span>
-                        <span className="p-1.5 rounded-lg bg-teal-50 text-teal-700 border border-teal-100">
+                        <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-100">
                           <Layers className="w-4 h-4" />
                         </span>
                       </div>
@@ -3070,30 +3075,30 @@ export default function StockTransferModal({
                       onClick={() => setOverviewFilter(stockKpis.shopZeroInGodownCount > 0 ? 'SHOP_ZERO_IN_GODOWN' : 'LOW_SHOP')}
                       className={`p-4 bg-white rounded-md border transition-all cursor-pointer shadow-none hover:shadow-none ${
                         (overviewFilter === 'LOW_SHOP' || overviewFilter === 'SHOP_ZERO_IN_GODOWN')
-                          ? 'border-rose-500 ring-2 ring-rose-500/20'
+                          ? 'border-red-500 ring-2 ring-red-500/20'
                           : 'border-[#E5E5E5] hover:border-[#D4D4D4]'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700">দোকানে ঘাটতি ও অ্যালার্ট</span>
-                        <span className="p-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-100">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-red-700">দোকানে ঘাটতি ও অ্যালার্ট</span>
+                        <span className="p-1.5 rounded-lg bg-red-50 text-red-600 border border-red-100">
                           <AlertTriangle className="w-4 h-4" />
                         </span>
                       </div>
-                      <div className="text-2xl sm:text-3xl font-extrabold text-rose-600 font-mono tracking-tight tabular-nums">
+                      <div className="text-2xl sm:text-3xl font-extrabold text-red-600 font-mono tracking-tight tabular-nums">
                         {((stockKpis.shopLowCount || 0) + (stockKpis.shopZeroInGodownCount || 0)).toLocaleString('bn-BD')}{' '}
                         <span className="text-xs font-bold text-slate-500">আইটেম</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-2.5 text-[11px]">
                         {stockKpis.shopZeroInGodownCount > 0 && (
-                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-rose-50 text-rose-800 border border-rose-200 font-mono">
-                            <AlertCircle className="w-3 h-3 text-rose-600" />
+                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-red-50 text-red-800 border border-red-200 font-mono">
+                            <AlertCircle className="w-3 h-3 text-red-600" />
                             <span>শেষ (গোডাউনে আছে): {stockKpis.shopZeroInGodownCount}</span>
                           </span>
                         )}
                         {stockKpis.fabricShopNeedsRestockCount > 0 && (
-                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 font-mono">
-                            <Truck className="w-3 h-3 text-rose-600" />
+                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-red-50 text-red-700 border border-red-200 font-mono">
+                            <Truck className="w-3 h-3 text-red-600" />
                             <span>থান প্রয়োজন: {stockKpis.fabricShopNeedsRestockCount}</span>
                           </span>
                         )}
@@ -3159,7 +3164,7 @@ export default function StockTransferModal({
                           <Warehouse className="w-3 h-3 text-slate-500 inline mr-1" />কেন্দ্রীয় গোডাউন
                         </span>
                         {stockKpis.fabricGodownYards > 0 && (
-                          <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-teal-50 text-teal-800 border border-teal-200/80">
+                          <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
                             মোট {(stockKpis.fabricGodownYards || 0).toLocaleString('bn-BD')} গজ
                           </span>
                         )}
@@ -3178,7 +3183,7 @@ export default function StockTransferModal({
                     >
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">গোডাউন মোট সম্পদ মূল্য</span>
-                        <span className="p-2 rounded-md bg-teal-50 text-teal-700 border border-teal-100/80 shadow-none">
+                        <span className="p-2 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100/80 shadow-none">
                           <Sparkles className="w-4 h-4" />
                         </span>
                       </div>
@@ -3211,7 +3216,7 @@ export default function StockTransferModal({
                             </span>
                           </>
                         ) : stockKpis.fabricGodownYards > 0 ? (
-                          <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-teal-50 text-teal-800 border border-teal-200/70 font-mono" title="গজ কাপড়ের মোট গজ অনুযায়ী ক্রয়মূল্য">
+                          <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/70 font-mono" title="গজ কাপড়ের মোট গজ অনুযায়ী ক্রয়মূল্য">
                             {(stockKpis.fabricGodownYards || 0).toLocaleString('bn-BD')} গজ কাপড় (গজ দর ভিত্তিক)
                           </span>
                         ) : stockKpis.generalGodownPcs > 0 ? (
@@ -3230,21 +3235,21 @@ export default function StockTransferModal({
                     <div
                       onClick={() => setOverviewFilter('LOW_GODOWN')}
                       className={`p-4 bg-white rounded-md border transition-all cursor-pointer shadow-none hover:shadow-none hover:-translate-y-0.5 duration-200 ${
-                        overviewFilter === 'LOW_GODOWN' ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-[#E5E5E5] hover:border-rose-300'
+                        overviewFilter === 'LOW_GODOWN' ? 'border-red-500 ring-2 ring-red-500/20' : 'border-[#E5E5E5] hover:border-red-300'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-rose-700">গোডাউনে ঘাটতি / সতর্কতা</span>
-                        <span className="p-2 rounded-md bg-rose-50 text-rose-600 border border-rose-100/80 shadow-none">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-red-700">গোডাউনে ঘাটতি / সতর্কতা</span>
+                        <span className="p-2 rounded-md bg-red-50 text-red-600 border border-red-100/80 shadow-none">
                           <AlertTriangle className="w-4 h-4" />
                         </span>
                       </div>
-                      <div className="text-2xl sm:text-3xl font-black text-rose-600 font-mono tracking-tight">
+                      <div className="text-2xl sm:text-3xl font-black text-red-600 font-mono tracking-tight">
                         {(stockKpis.godownLowCount || 0).toLocaleString('bn-BD')} <span className="text-xs font-bold text-slate-500">আইটেমে ঘাটতি</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                        <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80">
-                          <AlertCircle className="w-3 h-3 text-rose-600 inline mr-1" />রিস্টক প্রয়োজন
+                        <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-red-50 text-red-700 border border-red-200/80">
+                          <AlertCircle className="w-3 h-3 text-red-600 inline mr-1" />রিস্টক প্রয়োজন
                         </span>
                         {stockKpis.inTransitChallans > 0 && (
                           <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-[#FFFBEB] text-[#B45309] border border-[#FEF3C7]">
@@ -3328,14 +3333,14 @@ export default function StockTransferModal({
                             onClick={() => setOverviewFilter('SHOP_ZERO_IN_GODOWN')}
                             className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap ${
                               overviewFilter === 'SHOP_ZERO_IN_GODOWN'
-                                ? 'bg-white text-rose-700 shadow-none font-bold border border-rose-200/80'
+                                ? 'bg-white text-red-700 shadow-none font-bold border border-red-200/80'
                                 : 'text-slate-600 hover:text-slate-900'
                             }`}
                           >
-                            <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                            <AlertCircle className="w-3.5 h-3.5 text-red-600" />
                             <span>শেষ (গোডাউনে আছে)</span>
                             {(stockKpis.shopZeroInGodownCount || 0) > 0 && (
-                              <span className="px-1.5 py-0.2 rounded-md text-[10px] font-mono bg-rose-50 text-rose-800 border border-rose-200 font-bold">
+                              <span className="px-1.5 py-0.2 rounded-md text-[10px] font-mono bg-red-50 text-red-800 border border-red-200 font-bold">
                                 {stockKpis.shopZeroInGodownCount || 0}
                               </span>
                             )}
@@ -3368,7 +3373,7 @@ export default function StockTransferModal({
                                 : 'text-slate-600 hover:text-slate-900'
                             }`}
                           >
-                            <Layers className="w-3.5 h-3.5 text-teal-600" />
+                            <Layers className="w-3.5 h-3.5 text-emerald-600" />
                             <span>থান ও গজ কাপড়</span>
                           </button>
 
@@ -3393,11 +3398,11 @@ export default function StockTransferModal({
                               onClick={() => setOverviewFilter('SHOP_NEED_BOLT')}
                               className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap ${
                                 overviewFilter === 'SHOP_NEED_BOLT'
-                                  ? 'bg-white text-rose-700 shadow-none font-bold border border-rose-200/80'
+                                  ? 'bg-white text-red-700 shadow-none font-bold border border-red-200/80'
                                   : 'text-slate-600 hover:text-slate-900'
                               }`}
                             >
-                              <Truck className="w-3.5 h-3.5 text-rose-600" />
+                              <Truck className="w-3.5 h-3.5 text-red-600" />
                               <span>নতুন থান প্রয়োজন ({stockKpis.fabricShopNeedsRestockCount || 0})</span>
                             </button>
                           )}
@@ -3441,13 +3446,13 @@ export default function StockTransferModal({
                             onClick={() => setOverviewFilter('LOW_GODOWN')}
                             className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap ${
                               overviewFilter === 'LOW_GODOWN'
-                                ? 'bg-white text-rose-800 shadow-none font-bold border border-rose-200/80'
+                                ? 'bg-white text-red-800 shadow-none font-bold border border-red-200/80'
                                 : 'text-slate-600 hover:text-slate-900'
                             }`}
                           >
-                            <AlertCircle className="w-3.5 h-3.5 text-rose-600 inline mr-1" /><span>গোডাউনে কম</span>
+                            <AlertCircle className="w-3.5 h-3.5 text-red-600 inline mr-1" /><span>গোডাউনে কম</span>
                             {(stockKpis.godownLowCount || 0) > 0 && (
-                              <span className="px-1.5 py-0.2 rounded-md text-[10px] font-mono bg-rose-100 text-rose-800 font-bold">
+                              <span className="px-1.5 py-0.2 rounded-md text-[10px] font-mono bg-red-100 text-red-800 font-bold">
                                 {stockKpis.godownLowCount || 0}
                               </span>
                             )}
@@ -3604,9 +3609,9 @@ export default function StockTransferModal({
 
                 {/* ইনলাইন এরর ব্যানার (Error State with Retry) */}
                 {inlineError && (
-                  <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-md flex items-center justify-between gap-3 text-xs text-rose-900 animate-in fade-in duration-150 shadow-none">
+                  <div className="p-3.5 bg-red-50 border border-red-200 rounded-md flex items-center justify-between gap-3 text-xs text-red-900 animate-in fade-in duration-150 shadow-none">
                     <div className="flex items-center space-x-2.5">
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
                       <span className="font-semibold">{inlineError.message}</span>
                     </div>
                     <div className="flex items-center space-x-2 shrink-0">
@@ -3618,7 +3623,7 @@ export default function StockTransferModal({
                             setInlineError(null);
                             if (typeof fn === 'function') fn();
                           }}
-                          className="px-3 py-1 bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 rounded-lg font-bold text-[11px] cursor-pointer transition-colors"
+                          className="px-3 py-1 bg-white hover:bg-red-100 text-red-800 border border-red-300 rounded-lg font-bold text-[11px] cursor-pointer transition-colors"
                         >
                           পুনরায় চেষ্টা করুন
                         </button>
@@ -3626,7 +3631,7 @@ export default function StockTransferModal({
                       <button
                         type="button"
                         onClick={() => setInlineError(null)}
-                        className="p-1 text-rose-500 hover:text-rose-800 rounded-lg cursor-pointer transition-colors"
+                        className="p-1 text-red-500 hover:text-red-800 rounded-lg cursor-pointer transition-colors"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -3984,7 +3989,7 @@ export default function StockTransferModal({
                                                     দোকানে ০টি আস্ত থান (টেবিলে {effectiveCutText} কাটা)
                                                   </span>
                                                 ) : (
-                                                  <span className="inline-flex items-center text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-[11px] border border-rose-200 font-semibold">
+                                                  <span className="inline-flex items-center text-red-700 bg-red-50 px-2 py-0.5 rounded text-[11px] border border-red-200 font-semibold">
                                                     দোকানে থান বা গজ নেই
                                                   </span>
                                                 )}
@@ -4028,14 +4033,14 @@ export default function StockTransferModal({
                                                   </button>
                                                 )}
                                                 {zeroShopVars.length > 0 && (
-                                                  <span className="inline-flex items-center space-x-1 text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 font-semibold text-[11px]" title="দোকানে এই ভ্যারিয়েন্টের কোনো মজুত নেই, গোডাউন থেকে চালান দিন">
-                                                    <AlertCircle className="w-3 h-3 text-rose-600" />
+                                                  <span className="inline-flex items-center space-x-1 text-red-800 bg-red-50 px-2 py-0.5 rounded border border-red-200 font-semibold text-[11px]" title="দোকানে এই ভ্যারিয়েন্টের কোনো মজুত নেই, গোডাউন থেকে চালান দিন">
+                                                    <AlertCircle className="w-3 h-3 text-red-600" />
                                                     <span>{zeroShopVars.map(v => v.Attributes?.Color || v.Color || v.VariantName || 'ভ্যারিয়েন্ট').join(', ')} শেষ (গোডাউনে আছে)</span>
                                                   </span>
                                                 )}
                                                 {isEffectiveNeedsRestock && (
-                                                  <span className="inline-flex items-center space-x-1 text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 font-semibold text-[11px]">
-                                                    <Truck className="w-3 h-3 text-rose-600" />
+                                                  <span className="inline-flex items-center space-x-1 text-red-800 bg-red-50 px-2 py-0.5 rounded border border-red-200 font-semibold text-[11px]">
+                                                    <Truck className="w-3 h-3 text-red-600" />
                                                     <span>{hasVars && needsRestockVars.length > 0 ? `${needsRestockVars.map(v => v.Attributes?.Color || v.Color || v.VariantName || 'ভ্যারিয়েন্ট').join(', ')}: ` : ''}নতুন থান চালান প্রয়োজন</span>
                                                   </span>
                                                 )}
@@ -4053,7 +4058,7 @@ export default function StockTransferModal({
                                           <div className="flex flex-col items-center">
                                             <div className={`text-sm font-bold font-mono tracking-tight tabular-nums ${
                                               isZeroShop
-                                                ? 'text-rose-600 font-black'
+                                                ? 'text-red-600 font-black'
                                                 : isLowShop
                                                 ? 'text-amber-700 font-black'
                                                 : 'text-slate-900'
@@ -4129,7 +4134,7 @@ export default function StockTransferModal({
                                         <td className="py-3 px-4 text-center bg-[#FAFAFA]">
                                           <div className="flex flex-col items-center">
                                             <span className={`text-xs font-mono font-bold tabular-nums ${
-                                              isZeroShop ? 'text-rose-600' : isLowShop ? 'text-amber-700' : 'text-slate-800'
+                                              isZeroShop ? 'text-red-600' : isLowShop ? 'text-amber-700' : 'text-slate-800'
                                             }`}>
                                               {isThan ? (
                                                 effectiveSStock <= 0 ? '০ গজ' : (
@@ -4207,8 +4212,8 @@ export default function StockTransferModal({
                                           <span>দোকানে আনুন</span>
                                         </span>
                                       ) : isZeroShop && effectiveGStock <= 0 ? (
-                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                           <span>স্টক শেষ</span>
                                         </span>
                                       ) : isLowShop && effectiveGStock > 0 ? (
@@ -4221,8 +4226,8 @@ export default function StockTransferModal({
                                         const vG = Number(v.GodownStock !== undefined ? v.GodownStock : (v.godownStock || 0)) || 0;
                                         return vS <= 0 && vG > 0;
                                       }) ? (
-                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200" title="দোকানে কিছু ভ্যারিয়েন্ট শেষ হলেও গোডাউনে মজুত আছে">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-800 border border-red-200" title="দোকানে কিছু ভ্যারিয়েন্ট শেষ হলেও গোডাউনে মজুত আছে">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                           <span>ভ্যারিয়েন্ট শেষ</span>
                                         </span>
                                       ) : hasVars && vars.some(v => {
@@ -4232,18 +4237,18 @@ export default function StockTransferModal({
                                         const remTh = Number(p.RemnantThreshold || p.remnantThreshold || 1);
                                         return isThan && calculateThanBreakdown(vS, ypt, remTh).needsRestock && vG > 0;
                                       }) ? (
-                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200" title="কিছু ভ্যারিয়েন্টে নতুন থান চালান প্রয়োজন">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-800 border border-red-200" title="কিছু ভ্যারিয়েন্টে নতুন থান চালান প্রয়োজন">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                           <span>থান প্রয়োজন</span>
                                         </span>
                                       ) : hasVars && vars.some(v => (Number(v.GodownStock !== undefined ? v.GodownStock : (v.godownStock || 0)) || 0) <= 2) ? (
-                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200" title="কিছু ভ্যারিয়েন্টে গোডাউন স্টক কম রয়েছে">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-800 border border-red-200" title="কিছু ভ্যারিয়েন্টে গোডাউন স্টক কম রয়েছে">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                           <span>ভ্যারিয়েন্টে কম</span>
                                         </span>
                                       ) : effectiveGStock <= minAlert ? (
-                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-800 border border-red-200">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                           <span>গোডাউনে কম</span>
                                         </span>
                                       ) : (
@@ -4358,7 +4363,7 @@ export default function StockTransferModal({
                                                   }
                                                 });
                                               }}
-                                              className="p-1.5 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded-lg text-xs transition-colors cursor-pointer"
+                                              className="p-1.5 hover:bg-red-50 hover:text-red-600 text-slate-400 rounded-lg text-xs transition-colors cursor-pointer"
                                               title="পণ্যটি সম্পূর্ণ মুছে ফেলুন (Delete)"
                                             >
                                               <Trash2 className="w-3.5 h-3.5" />
@@ -4533,7 +4538,7 @@ export default function StockTransferModal({
                                                                </span>
                                                             )}
                                                             {vSize && (
-                                                              <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                                              <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-slate-50 text-slate-700 border border-slate-200">
                                                                 সাইজ: {vSize}
                                                               </span>
                                                             )}
@@ -4558,7 +4563,7 @@ export default function StockTransferModal({
                                                               <div className="flex flex-col items-center">
                                                                 <span className={`text-xs font-mono font-bold tabular-nums ${
                                                                   isVZero
-                                                                    ? 'text-rose-600 font-black'
+                                                                    ? 'text-red-600 font-black'
                                                                     : isVLow
                                                                     ? 'text-amber-700 font-black'
                                                                     : 'text-slate-900'
@@ -4629,7 +4634,7 @@ export default function StockTransferModal({
                                                             <td className="py-2.5 px-3 text-center bg-[#FAFAFA]/40">
                                                               <div className="inline-flex flex-col items-center">
                                                                 <span className={`text-xs font-mono font-bold tabular-nums ${
-                                                                  isVZero ? 'text-rose-600' : isVLow ? 'text-amber-700' : 'text-slate-800'
+                                                                  isVZero ? 'text-red-600' : isVLow ? 'text-amber-700' : 'text-slate-800'
                                                                 }`}>
                                                                   {isThan ? (
                                                                     vSStock <= 0 ? '০ গজ' : (
@@ -4691,13 +4696,13 @@ export default function StockTransferModal({
                                                               <span>দোকানে নেই</span>
                                                             </span>
                                                           ) : isVZero && vGStock <= 0 ? (
-                                                            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80">
-                                                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                                            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200/80">
+                                                              <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                                               <span>শেষ</span>
                                                             </span>
                                                           ) : isThan && vBd?.needsRestock && vGStock > 0 ? (
-                                                            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-800 border border-rose-200/80 shadow-none" title="টেবিলে কাপড়ের শেষ কাটা গজ চলছে, গোডাউন থেকে নতুন থান আনুন">
-                                                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                                            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-800 border border-red-200/80 shadow-none" title="টেবিলে কাপড়ের শেষ কাটা গজ চলছে, গোডাউন থেকে নতুন থান আনুন">
+                                                              <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                                               <span>থান প্রয়োজন</span>
                                                             </span>
                                                           ) : (
@@ -4806,7 +4811,7 @@ export default function StockTransferModal({
                                                                 <button
                                                                   type="button"
                                                                   onClick={() => handleRemoveVariant(p, v, vIdx)}
-                                                                  className="p-1 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg text-xs transition-all cursor-pointer"
+                                                                  className="p-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-xs transition-all cursor-pointer"
                                                                   title="ভ্যারিয়েন্ট মুছে ফেলুন"
                                                                 >
                                                                   <Trash2 className="w-3 h-3" />
@@ -4921,7 +4926,7 @@ export default function StockTransferModal({
                                         </span>
                                       )}
                                       {item.size && (
-                                        <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                        <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-slate-50 text-slate-700 border border-slate-200">
                                           সাইজ: {item.size}
                                         </span>
                                       )}
@@ -4985,7 +4990,7 @@ export default function StockTransferModal({
                                                   দোকানে ০টি আস্ত থান (টেবিলে {bd.runningCutText} কাটা)
                                                 </span>
                                               ) : (
-                                                <span className="inline-flex items-center text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-[11px] border border-rose-200 font-semibold">
+                                                <span className="inline-flex items-center text-red-700 bg-red-50 px-2 py-0.5 rounded text-[11px] border border-red-200 font-semibold">
                                                   দোকানে থান বা গজ নেই
                                                 </span>
                                               )}
@@ -5006,8 +5011,8 @@ export default function StockTransferModal({
                                                 </button>
                                               )}
                                               {bd.needsRestock && item.godownStock > 0 && (
-                                                <span className="inline-flex items-center space-x-1 text-rose-800 bg-rose-50 px-2 py-0.5 rounded text-[10px] border border-rose-200 font-semibold">
-                                                  <Truck className="w-2.5 h-2.5 text-rose-600" />
+                                                <span className="inline-flex items-center space-x-1 text-red-800 bg-red-50 px-2 py-0.5 rounded text-[10px] border border-red-200 font-semibold">
+                                                  <Truck className="w-2.5 h-2.5 text-red-600" />
                                                   <span>নতুন থান প্রয়োজন</span>
                                                 </span>
                                               )}
@@ -5039,7 +5044,7 @@ export default function StockTransferModal({
                                         <div className="flex flex-col items-center">
                                           <div className={`text-sm font-bold font-mono tracking-tight tabular-nums ${
                                             isZeroShop
-                                              ? 'text-rose-600 font-black'
+                                              ? 'text-red-600 font-black'
                                               : isLowShop
                                               ? 'text-amber-700 font-black'
                                               : 'text-slate-900'
@@ -5107,7 +5112,7 @@ export default function StockTransferModal({
                                       <td className="py-3 px-4 text-center bg-[#FAFAFA]">
                                         <div className="flex flex-col items-center">
                                           <span className={`text-xs font-mono font-bold tabular-nums ${
-                                            isZeroShop ? 'text-rose-600' : isLowShop ? 'text-amber-700' : 'text-slate-800'
+                                            isZeroShop ? 'text-red-600' : isLowShop ? 'text-amber-700' : 'text-slate-800'
                                           }`}>
                                             {item.isThanUnit ? (
                                               item.shopStock <= 0 ? '০ গজ' : (
@@ -5167,8 +5172,8 @@ export default function StockTransferModal({
                                         <span>দোকানে আনুন</span>
                                       </span>
                                     ) : isZeroShop && item.godownStock <= 0 ? (
-                                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                         <span>স্টক শেষ</span>
                                       </span>
                                     ) : isLowShop && item.godownStock > 0 ? (
@@ -5177,8 +5182,8 @@ export default function StockTransferModal({
                                         <span>দোকানে কম</span>
                                       </span>
                                     ) : item.isThanUnit && item.thanBreakdown?.needsRestock && item.godownStock > 0 ? (
-                                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200" title="কিছু ভ্যারিয়েন্টে নতুন থান চালান প্রয়োজন">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-800 border border-red-200" title="কিছু ভ্যারিয়েন্টে নতুন থান চালান প্রয়োজন">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                         <span>থান প্রয়োজন</span>
                                       </span>
                                     ) : (
@@ -5301,7 +5306,7 @@ export default function StockTransferModal({
                                               <button
                                                 type="button"
                                                 onClick={() => handleRemoveVariant(item.parentProduct, item.variant, item.variantIndex)}
-                                                className="p-1.5 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded-lg text-xs transition-colors cursor-pointer"
+                                                className="p-1.5 hover:bg-red-50 hover:text-red-600 text-slate-400 rounded-lg text-xs transition-colors cursor-pointer"
                                                 title="ভ্যারিয়েন্ট মুছে ফেলুন"
                                               >
                                                 <Trash2 className="w-3.5 h-3.5" />
@@ -5603,7 +5608,7 @@ export default function StockTransferModal({
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveChallanItem(i)}
-                                    className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
+                                    className="text-red-500 hover:text-red-700 p-1 cursor-pointer"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -5766,7 +5771,7 @@ export default function StockTransferModal({
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteChallan(ch)}
-                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
+                                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all cursor-pointer"
                                     title="চালানটি ডাটাবেস থেকে মুছে ফেলুন (Delete Challan)"
                                   >
                                     <Trash2 className="w-4 h-4" />
@@ -5864,7 +5869,7 @@ export default function StockTransferModal({
                                     <button
                                       type="button"
                                       onClick={() => handleCancelChallan(ch)}
-                                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-all"
+                                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-all"
                                       title="চালান বাতিল (গোডাউনে স্টক ফেরত)"
                                     >
                                       <X className="w-4 h-4" />
@@ -5912,7 +5917,7 @@ export default function StockTransferModal({
                     <button
                       type="button"
                       onClick={() => setIsPrintableGodownOutflow(true)}
-                      className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-md flex items-center space-x-1.5 shadow-none cursor-pointer transition-all"
+                      className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-md flex items-center space-x-1.5 shadow-none cursor-pointer transition-all"
                     >
                       <Printer className="w-4 h-4" />
                       <span>পিডিএফ ডাউনলোড / প্রিন্ট</span>
@@ -5939,11 +5944,11 @@ export default function StockTransferModal({
                     </div>
                   </div>
 
-                  <div className="p-3.5 bg-rose-50/60 rounded-md border border-rose-200/80 shadow-none">
-                    <span className="text-[11px] font-bold text-rose-800 block mb-0.5">মোট হ্রাসকৃত স্টক</span>
+                  <div className="p-3.5 bg-red-50/60 rounded-md border border-red-200/80 shadow-none">
+                    <span className="text-[11px] font-bold text-red-800 block mb-0.5">মোট হ্রাসকৃত স্টক</span>
                     <div className="flex items-baseline space-x-1">
-                      <span className="text-lg font-black font-mono text-rose-700">-{godownOutflowSummary.totalQty}</span>
-                      <span className="text-xs text-rose-600 font-medium">(থান/গজ/পিস)</span>
+                      <span className="text-lg font-black font-mono text-red-700">-{godownOutflowSummary.totalQty}</span>
+                      <span className="text-xs text-red-600 font-medium">(থান/গজ/পিস)</span>
                     </div>
                   </div>
 
@@ -6014,7 +6019,7 @@ export default function StockTransferModal({
                           <th className="py-3 px-4">পণ্যের বিবরণ</th>
                           <th className="py-3 px-4">ভ্যারিয়েন্ট বিবরণ (রং / সাইজ)</th>
                           <th className="py-3 px-3">কমার কারণ ও চালান নং</th>
-                          <th className="py-3 px-3 text-center text-rose-900 bg-rose-50/60 font-black">কমেছে (পরিমাণ)</th>
+                          <th className="py-3 px-3 text-center text-red-900 bg-red-50/60 font-black">কমেছে (পরিমাণ)</th>
                           <th className="py-3 px-3 text-center">পূর্বে গোডাউনে</th>
                           <th className="py-3 px-3 text-center">অবশিষ্ট গোডাউনে</th>
                           <th className="py-3 px-4">অনুমোদনকারী/চালক</th>
@@ -6079,8 +6084,8 @@ export default function StockTransferModal({
                                   </span>
                                 )}
                               </td>
-                              <td className="py-3 px-3 text-center bg-rose-50/40">
-                                <span className="font-mono font-black text-rose-700 text-sm">
+                              <td className="py-3 px-3 text-center bg-red-50/40">
+                                <span className="font-mono font-black text-red-700 text-sm">
                                   -{m.quantity} {m.unit}
                                 </span>
                               </td>
@@ -6215,7 +6220,7 @@ export default function StockTransferModal({
                                 )}
                               </td>
                               <td className="py-3 px-3 text-center bg-emerald-50/30">
-                                <span className="font-mono font-black text-rose-600 text-sm">
+                                <span className="font-mono font-black text-red-600 text-sm">
                                   -{m.quantity} {m.unit}
                                 </span>
                               </td>
@@ -6347,7 +6352,7 @@ export default function StockTransferModal({
                       type="button"
                       onClick={() => setAdjustAction('DEDUCT')}
                       className={`py-2 rounded-md font-bold border transition-all cursor-pointer ${
-                        adjustAction === 'DEDUCT' ? 'bg-rose-50 text-rose-950 border-rose-300 font-black shadow-none' : 'bg-[#FAFAFA] text-slate-700 border-[#E5E5E5] hover:bg-[#F5F5F5]'
+                        adjustAction === 'DEDUCT' ? 'bg-red-50 text-red-950 border-red-300 font-black shadow-none' : 'bg-[#FAFAFA] text-slate-700 border-[#E5E5E5] hover:bg-[#F5F5F5]'
                       }`}
                     >
                       হ্রাস (DEDUCT)
@@ -6356,7 +6361,7 @@ export default function StockTransferModal({
                       type="button"
                       onClick={() => setAdjustAction('SET')}
                       className={`py-2 rounded-md font-bold border transition-all cursor-pointer ${
-                        adjustAction === 'SET' ? 'bg-blue-50 text-blue-950 border-blue-300 font-black shadow-none' : 'bg-[#FAFAFA] text-slate-700 border-[#E5E5E5] hover:bg-[#F5F5F5]'
+                        adjustAction === 'SET' ? 'bg-slate-50 text-slate-950 border-slate-300 font-black shadow-none' : 'bg-[#FAFAFA] text-slate-700 border-[#E5E5E5] hover:bg-[#F5F5F5]'
                       }`}
                     >
                       নতুন মান (SET)
@@ -6609,7 +6614,7 @@ export default function StockTransferModal({
                         onClick={() => setVariantRestockModal(prev => ({ ...prev, action: 'DEDUCT' }))}
                         className={`py-2 rounded-md font-bold border transition-all cursor-pointer ${
                           variantRestockModal.action === 'DEDUCT'
-                            ? 'bg-rose-50 text-rose-950 border-rose-300 font-black shadow-none'
+                            ? 'bg-red-50 text-red-950 border-red-300 font-black shadow-none'
                             : 'bg-[#FAFAFA] text-slate-700 border-[#E5E5E5] hover:bg-[#F5F5F5]'
                         }`}
                       >
@@ -6620,7 +6625,7 @@ export default function StockTransferModal({
                         onClick={() => setVariantRestockModal(prev => ({ ...prev, action: 'SET' }))}
                         className={`py-2 rounded-md font-bold border transition-all cursor-pointer ${
                           variantRestockModal.action === 'SET'
-                            ? 'bg-blue-50 text-blue-950 border-blue-300 font-black shadow-none'
+                            ? 'bg-slate-50 text-slate-950 border-slate-300 font-black shadow-none'
                             : 'bg-[#FAFAFA] text-slate-700 border-[#E5E5E5] hover:bg-[#F5F5F5]'
                         }`}
                       >
@@ -6882,7 +6887,7 @@ export default function StockTransferModal({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        ১. ভ্যারিয়েন্টের ধরণ নির্বাচন করুন <span className="text-rose-500">*</span>
+                        ১. ভ্যারিয়েন্টের ধরণ নির্বাচন করুন <span className="text-red-500">*</span>
                       </label>
                       <select
                         value={currentType}
@@ -6926,7 +6931,7 @@ export default function StockTransferModal({
                   {/* ৩. ভ্যারিয়েন্টের নাম ইনপুট */}
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      ৩. {currentType === 'Color' ? 'রঙের' : currentType === 'Size' ? 'সাইজের' : 'ভ্যারিয়েন্টের'} নাম <span className="text-rose-500">*</span>
+                      ৩. {currentType === 'Color' ? 'রঙের' : currentType === 'Size' ? 'সাইজের' : 'ভ্যারিয়েন্টের'} নাম <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -7164,7 +7169,7 @@ export default function StockTransferModal({
                   {/* রঙের নাম */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      ভ্যারিয়েন্টের নাম / রং <span className="text-rose-500">*</span>
+                      ভ্যারিয়েন্টের নাম / রং <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -7625,7 +7630,7 @@ export default function StockTransferModal({
                         <div className="space-y-3">
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
-                              কোন ভ্যারিয়েন্টটি আনতে চান? <span className="text-rose-500">*</span>
+                              কোন ভ্যারিয়েন্টটি আনতে চান? <span className="text-red-500">*</span>
                             </label>
 
                             {vars.length <= 8 ? (
@@ -7705,7 +7710,7 @@ export default function StockTransferModal({
                           <div className="bg-[#FAFAFA] p-4 rounded-md border border-[#E5E5E5]/90 space-y-3">
                             <div className="flex items-center justify-between">
                               <label className="text-xs font-bold text-slate-800">
-                                দোকানে কত {unitLabel} আনতে চান? <span className="text-rose-500">*</span>
+                                দোকানে কত {unitLabel} আনতে চান? <span className="text-red-500">*</span>
                               </label>
                               <span className="text-[11px] font-medium text-slate-500">
                                 গোডাউনে আছে: <strong className="font-mono text-emerald-700 font-black">{currentAvailableGodown}</strong> {unitLabel}
@@ -7923,7 +7928,7 @@ export default function StockTransferModal({
                       <div className="bg-[#FAFAFA] p-4 rounded-md border border-[#E5E5E5]/90 space-y-3">
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-bold text-slate-800">
-                            দোকানে কত {unitLabel} আনতে চান? <span className="text-rose-500">*</span>
+                            দোকানে কত {unitLabel} আনতে চান? <span className="text-red-500">*</span>
                           </label>
                           <span className="text-[11px] font-medium text-slate-500">
                             গোডাউনে আছে: <strong className="font-mono text-emerald-700 font-black">{currentAvailableGodown}</strong> {unitLabel}
@@ -8106,7 +8111,7 @@ export default function StockTransferModal({
             <div className="relative w-full max-w-md bg-white rounded-md shadow-none border border-[#E5E5E5] overflow-hidden animate-in zoom-in-95 duration-200">
               <div className="p-5 space-y-3.5">
                 <div className="flex items-start space-x-3">
-                  <div className={`p-2.5 rounded-md shrink-0 ${confirmDialog.isDestructive ? 'bg-rose-50 text-rose-600 border border-rose-100' : 'bg-[#FFFBEB] text-amber-700 border border-amber-100'}`}>
+                  <div className={`p-2.5 rounded-md shrink-0 ${confirmDialog.isDestructive ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-[#FFFBEB] text-amber-700 border border-amber-100'}`}>
                     <AlertTriangle className="w-5 h-5" />
                   </div>
                   <div>
@@ -8132,7 +8137,7 @@ export default function StockTransferModal({
                     }}
                     className={`px-4 py-2 rounded-md text-xs font-bold text-white transition-all shadow-none cursor-pointer ${
                       confirmDialog.isDestructive
-                        ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20'
+                        ? 'bg-red-600 hover:bg-red-700 shadow-red-600/20'
                         : 'bg-slate-900 hover:bg-slate-800'
                     }`}
                   >
@@ -8151,16 +8156,16 @@ export default function StockTransferModal({
           <div className="fixed bottom-6 right-6 z-[100] max-w-md animate-in slide-in-from-bottom-5 fade-in duration-200">
             <div className={`p-4 rounded-md shadow-none border flex items-start space-x-3 ${
               toast.type === 'error'
-                ? 'bg-white border-rose-200 text-rose-900 shadow-rose-500/10'
+                ? 'bg-white border-red-200 text-red-900 shadow-red-500/10'
                 : toast.type === 'info'
-                ? 'bg-white border-blue-200 text-blue-900 shadow-blue-500/10'
+                ? 'bg-white border-slate-200 text-slate-900 shadow-slate-500/10'
                 : 'bg-white border-emerald-200 text-emerald-950 shadow-emerald-500/10'
             }`}>
               <span className="shrink-0 mt-0.5">
                 {toast.type === 'error' ? (
-                  <AlertCircle className="w-5 h-5 text-rose-600" />
+                  <AlertCircle className="w-5 h-5 text-red-600" />
                 ) : toast.type === 'info' ? (
-                  <Info className="w-5 h-5 text-blue-600" />
+                  <Info className="w-5 h-5 text-slate-600" />
                 ) : (
                   <CheckCircle2 className="w-5 h-5 text-[#0F172A]" />
                 )}

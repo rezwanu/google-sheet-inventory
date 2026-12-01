@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { formatFabricQuantity } from '../utils/fabricUtils';
+import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
 import {
   User,
   Phone,
@@ -122,6 +123,10 @@ export default function CheckoutPage({
 
   const customerCurrentDue = Number(selectedCustomerObj?.CurrentDue || 0);
   const customerCreditLimit = Number(selectedCustomerObj?.CreditLimit || 0);
+
+  useUnsavedChangesGuard(
+    Boolean(cartItems.length > 0 && (customerName.trim() || customerPhone.trim() || orderNotes.trim() || receivedCash))
+  );
   const availableLoyaltyPoints = Number(selectedCustomerObj?.LoyaltyPoints || 0);
 
   // মোট আইটেম সংখ্যা এবং ইউনিট হিসাব
@@ -292,7 +297,7 @@ export default function CheckoutPage({
   };
 
   // বিক্রয় সম্পন্ন করার চূড়ান্ত হ্যান্ডলার
-  const handleFinalSubmit = (shouldPrint = false) => {
+  const handleFinalSubmit = async (shouldPrint = false) => {
     if (cartItems.length === 0 || isProcessing) return;
 
     const finalCustomerName = customerName.trim() || 'Walk-in Customer';
@@ -307,20 +312,27 @@ export default function CheckoutPage({
       finalPaidAmount = splitTotalPaid;
       finalDueAmount = splitDue;
       if (Math.abs(splitSum - grandTotal) > 0.05) {
-        alert(`স্প্লিট পেমেন্টের হিসাব মেলেনি!\nমোট পরিশোধ: ৳${splitTotalPaid}\nমোট বাকি: ৳${splitDue}\nযোগফল: ৳${splitSum}\nমোট বিল: ৳${grandTotal}\n\nঅনুগ্রহ করে যোগফল বিলের সাথে সমান করুন।`);
+        notifyToast(
+          `স্প্লিট পেমেন্টের হিসাব মেলেনি (পরিশোধ ৳${splitTotalPaid} + বাকি ৳${splitDue} = ৳${splitSum}, মোট বিল ৳${grandTotal})`,
+          'error'
+        );
         return;
       }
     }
 
     // বাকী থাকলে কাস্টমার নাম ও মোবাইল নম্বর যাচাই
     if (finalDueAmount > 0 && !customerPhone.trim() && (!customerName.trim() || customerName.trim().toLowerCase() === 'walk-in customer')) {
-      alert('সতর্কতা: বাকী বা আংশিক বাকীতে বিক্রয় সম্পন্ন করতে গ্রাহকের নাম এবং মোবাইল নম্বর প্রদান করা আবশ্যক।');
+      notifyToast('বাকী বা আংশিক বাকীতে বিক্রয় সম্পন্ন করতে গ্রাহকের নাম এবং মোবাইল নম্বর প্রদান করুন।', 'warning');
       return;
     }
 
     // ক্রেডিট লিমিট গার্ড (Credit Limit Guard)
     if (finalDueAmount > 0 && customerCreditLimit > 0 && (customerCurrentDue + finalDueAmount > customerCreditLimit)) {
-      const proceed = window.confirm(`সতর্কতা: এই গ্রাহকের বর্তমান বাকি ৳${customerCurrentDue} + নতুন বাকি ৳${finalDueAmount} = মোট ৳${customerCurrentDue + finalDueAmount}, যা নির্ধারিত ক্রেডিট লিমিট (৳${customerCreditLimit}) ছাড়িয়ে গেছে!\n\nআপনি কি তবুও এই বিক্রয়টি অনুমোদন করতে চান?`);
+      const proceed = await askConfirm({
+        title: 'ক্রেডিট লিমিট অতিক্রম সতর্কতা',
+        message: `এই গ্রাহকের বর্তমান বাকি ৳${customerCurrentDue} + নতুন বাকি ৳${finalDueAmount} = মোট ৳${customerCurrentDue + finalDueAmount}, যা নির্ধারিত ক্রেডিট লিমিট (৳${customerCreditLimit}) ছাড়িয়ে গেছে!\n\nআপনি কি তবুও এই বিক্রয়টি অনুমোদন করতে চান?`,
+        confirmLabel: 'বিক্রয় অনুমোদন করুন',
+      });
       if (!proceed) return;
     }
 

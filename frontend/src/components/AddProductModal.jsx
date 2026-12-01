@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
 import {
   X,
   PackagePlus,
@@ -418,9 +419,35 @@ export default function AddProductModal({
 
   // Phase 6: পণ্য ধরন, ভ্যারিয়েন্ট, ব্যাচ ও কম্বো বান্ডেল স্টেট
   const [productType, setProductType] = useState('simple'); // 'simple' | 'variable' | 'bundle'
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [batchNumber, setBatchNumber] = useState('');
   const [mfgDate, setMfgDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
+
+  // Unsaved Changes / Dirty Form Guard
+  const isDirtyProductForm = Boolean(
+    (isOpen || embedded) &&
+    (formData.productName.trim() ||
+      formData.sellingPrice ||
+      formData.costPrice ||
+      formData.barcode.trim() ||
+      variants.length > 0 ||
+      imageBase64)
+  );
+  useUnsavedChangesGuard(isDirtyProductForm);
+
+  const handleGuardedClose = async () => {
+    if (isDirtyProductForm && !isSubmitting) {
+      const ok = await askConfirm({
+        title: 'অসংরক্ষিত তথ্য বাতিল করবেন?',
+        message: 'আপনার পণ্যের ফর্মে অসংরক্ষিত তথ্য রয়েছে। বন্ধ করলে লেখাগুলো মুছে যাবে।',
+        confirmLabel: 'হ্যাঁ, বন্ধ করুন',
+        isDestructive: true,
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
 
   // ভ্যারিয়েন্ট স্টেট
   const [variants, setVariants] = useState([]);
@@ -523,7 +550,7 @@ export default function AddProductModal({
     });
 
     if (isDuplicate) {
-      alert(`'${cleanName}' ভ্যারিয়েন্টটি ইতিমধ্যে এই পণ্যে যোগ করা হয়েছে!`);
+      notifyToast(`'${cleanName}' ভ্যারিয়েন্টটি ইতিমধ্যে এই পণ্যে যোগ করা হয়েছে!`, 'error');
       return;
     }
 
@@ -562,7 +589,7 @@ export default function AddProductModal({
     if (e) e.preventDefault();
     const cleanName = String(newVariantInput || '').trim();
     if (!cleanName) {
-      alert(`দয়া করে নতুন ${selectedAttributeType === 'Color' ? 'রঙের' : 'সাইজের'} নাম লিখুন!`);
+      notifyToast(`দয়া করে নতুন ${selectedAttributeType === 'Color' ? 'রঙের' : 'সাইজের'} নাম লিখুন!`, 'error');
       return;
     }
 
@@ -790,7 +817,7 @@ export default function AddProductModal({
     const p = products.find((prod) => prod.ProductID === selectedBundleProduct);
     if (!p) return;
     if (bundleItems.some((bi) => bi.ProductID === p.ProductID)) {
-      alert('এই পণ্যটি ইতিমধ্যে বান্ডেলে যুক্ত করা হয়েছে!');
+      notifyToast('এই পণ্যটি ইতিমধ্যে বান্ডেলে যুক্ত করা হয়েছে!', 'error');
       return;
     }
 
@@ -933,7 +960,7 @@ export default function AddProductModal({
     const contact = newSupplierContact.trim();
     const phone = newSupplierPhone.trim();
     if (!comp && !contact) {
-      alert('সাপ্লায়ার বা প্রতিষ্ঠানের নাম লিখুন');
+      notifyToast('সাপ্লায়ার বা প্রতিষ্ঠানের নাম লিখুন', 'error');
       return;
     }
 
@@ -1067,7 +1094,7 @@ export default function AddProductModal({
         ...prev,
         barcode: uniqueBarcode
       }));
-      setScannedNotification('✓ কনফ্লিক্ট-মুক্ত অনন্য বারকোড তৈরি হয়েছে!');
+      setScannedNotification('কনফ্লিক্ট-মুক্ত অনন্য বারকোড তৈরি হয়েছে!');
       setTimeout(() => setScannedNotification(''), 3000);
     }
   };
@@ -1078,7 +1105,7 @@ export default function AddProductModal({
       ...prev,
       barcode: scannedCode
     }));
-    setScannedNotification(`✓ ক্যামেরা থেকে কোড স্ক্যান সম্পন্ন: ${scannedCode}`);
+    setScannedNotification(`ক্যামেরা থেকে কোড স্ক্যান সম্পন্ন: ${scannedCode}`);
     setTimeout(() => setScannedNotification(''), 3000);
   };
 
@@ -1086,7 +1113,7 @@ export default function AddProductModal({
   const handleBarcodeKeyDown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      setScannedNotification('✓ বারকোড স্ক্যানার ইনপুট গৃহীত হয়েছে!');
+      setScannedNotification('বারকোড স্ক্যানার ইনপুট গৃহীত হয়েছে!');
       setTimeout(() => setScannedNotification(''), 2500);
     }
   };
@@ -1096,7 +1123,7 @@ export default function AddProductModal({
     if (e && e.preventDefault) e.preventDefault();
     const parentName = newCategoryName.trim();
     if (!parentName) {
-      alert('অনুগ্রহ করে প্যারেন্ট ক্যাটাগরির নাম লিখুন।');
+      notifyToast('অনুগ্রহ করে প্যারেন্ট ক্যাটাগরির নাম লিখুন।', 'error');
       return;
     }
 
@@ -1134,7 +1161,7 @@ export default function AddProductModal({
       setIsChildCategoryEnabled(false);
       setIsAddingNewCategory(false);
     } catch (err) {
-      alert(`ক্যাটাগরি যুক্ত করা যায়নি: ${err.message}`);
+      notifyToast(`ক্যাটাগরি যুক্ত করা যায়নি: ${err.message}`, 'error');
     }
   };
 
@@ -1142,7 +1169,7 @@ export default function AddProductModal({
   const handleCreateUnit = async (e) => {
     e.preventDefault();
     if (!newUnitName.trim()) {
-      alert('অনুগ্রহ করে পরিমাপক এককের নাম লিখুন (যেমন: বস্তা, ডজন, কেজি)।');
+      notifyToast('অনুগ্রহ করে পরিমাপক এককের নাম লিখুন (যেমন: বস্তা, ডজন, কেজি)।', 'error');
       return;
     }
 
@@ -1165,7 +1192,7 @@ export default function AddProductModal({
       setNewUnitShortName('');
       setIsAddingNewUnit(false);
     } catch (err) {
-      alert(`একক যুক্ত করা যায়নি: ${err.message}`);
+      notifyToast(`একক যুক্ত করা যায়নি: ${err.message}`, 'error');
     }
   };
 
@@ -1195,7 +1222,7 @@ export default function AddProductModal({
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('অনুগ্রহ করে শুধুমাত্র ছবি ফাইল নির্বাচন করুন (JPG, PNG, WebP)');
+      notifyToast('অনুগ্রহ করে শুধুমাত্র ছবি ফাইল নির্বাচন করুন (JPG, PNG, WebP)', 'error');
       return;
     }
 
@@ -1214,7 +1241,7 @@ export default function AddProductModal({
         }));
       }
     } catch (err) {
-      alert(`ছবি প্রস্তুত করতে সমস্যা হয়েছে: ${err.message}`);
+      notifyToast(`ছবি প্রস্তুত করতে সমস্যা হয়েছে: ${err.message}`, 'error');
     } finally {
       setIsProcessingImage(false);
     }
@@ -1224,12 +1251,12 @@ export default function AddProductModal({
     e.preventDefault();
     if (!formData.productName.trim()) {
       setActiveFormTab('basic');
-      alert('অনুগ্রহ করে পণ্যের পূর্ণ নাম লিখুন।');
+      notifyToast('অনুগ্রহ করে পণ্যের পূর্ণ নাম লিখুন।', 'error');
       return;
     }
     if (!formData.sellingPrice) {
       setActiveFormTab('pricing');
-      alert('অনুগ্রহ করে পণ্যের বিক্রয়মূল্য (MRP) নির্ধারণ করুন।');
+      notifyToast('অনুগ্রহ করে পণ্যের বিক্রয়মূল্য (MRP) নির্ধারণ করুন।', 'error');
       return;
     }
 
@@ -1238,17 +1265,21 @@ export default function AddProductModal({
     const minSellNum = formData.minSellingPrice !== '' ? Number(formData.minSellingPrice) : costNum;
 
     if (formData.minSellingPrice !== '' && minSellNum > sellNum) {
-      alert(`নূন্যতম বিক্রয়মূল্য বা ফ্লোর প্রাইস (${currencySymbol}${minSellNum}) সাধারণ বিক্রয়মূল্যের (${currencySymbol}${sellNum}) চেয়ে বেশি হতে পারে না!`);
+      notifyToast(`নূন্যতম বিক্রয়মূল্য বা ফ্লোর প্রাইস (${currencySymbol}${minSellNum}) সাধারণ বিক্রয়মূল্যের (${currencySymbol}${sellNum}) চেয়ে বেশি হতে পারে না!`, 'error');
       return;
     }
 
     if (formData.minSellingPrice !== '' && costNum > 0 && minSellNum < costNum) {
-      const confirmLow = window.confirm(`সতর্কতা: নূন্যতম বিক্রয়মূল্য (${currencySymbol}${minSellNum}) কেনা দামের (${currencySymbol}${costNum}) চেয়ে কম! আপনি কি নিশ্চিতভাবে লোকসানে বিক্রির ফ্লোর প্রাইস রাখতে চান?`);
+      const confirmLow = await askConfirm({
+        title: 'ফ্লোর প্রাইস সতর্কতা',
+        message: `সতর্কতা: নূন্যতম বিক্রয়মূল্য (${currencySymbol}${minSellNum}) কেনা দামের (${currencySymbol}${costNum}) চেয়ে কম! আপনি কি নিশ্চিতভাবে লোকসানে বিক্রির ফ্লোর প্রাইস রাখতে চান?`,
+        confirmLabel: 'নিশ্চিত করুন',
+      });
       if (!confirmLow) return;
     }
 
     if (barcodeConflictProduct) {
-      alert(`সতর্কতা: এই বারকোডটি (${formData.barcode}) ইতিমধ্যে "${barcodeConflictProduct.ProductName}" পণ্যে ব্যবহৃত হয়েছে! দয়া করে অনন্য বারকোড দিন বা স্বয়ংক্রিয়ভাবে তৈরি করুন।`);
+      notifyToast(`সতর্কতা: এই বারকোডটি (${formData.barcode}) ইতিমধ্যে "${barcodeConflictProduct.ProductName}" পণ্যে ব্যবহৃত হয়েছে! দয়া করে অনন্য বারকোড দিন বা স্বয়ংক্রিয়ভাবে তৈরি করুন।`, 'error');
       return;
     }
 
@@ -1386,7 +1417,7 @@ export default function AddProductModal({
         onClose();
       }
     } catch (err) {
-      alert(`পণ্য যোগ করতে সমস্যা হয়েছে: ${err.message}`);
+      notifyToast(`পণ্য যোগ করতে সমস্যা হয়েছে: ${err.message}`, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -1467,7 +1498,8 @@ export default function AddProductModal({
             </div>
 
             <button
-              onClick={onClose}
+              type="button"
+              onClick={handleGuardedClose}
               className={`p-2 rounded-md transition-all cursor-pointer flex items-center space-x-1 ${
                 embedded
                   ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-3 py-1.5 border border-slate-200 shadow-xs'
@@ -1746,7 +1778,7 @@ export default function AddProductModal({
                                     setChildCategoryList(updated);
                                   }
                                 }}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                                 title="মুছে ফেলুন"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1936,7 +1968,7 @@ export default function AddProductModal({
                               <span className="font-bold">{formData.supplierName}</span>
                               {(() => {
                                 const selSup = localSuppliersList.find(s => String(s.SupplierID) === String(formData.supplierId));
-                                if (selSup?.Phone) return <span className="text-[11px] text-neutral-600 font-mono ml-2">📞 {selSup.Phone}</span>;
+                                if (selSup?.Phone) return <span className="text-[11px] text-neutral-600 font-mono ml-2">ফোন: {selSup.Phone}</span>;
                                 return null;
                               })()}
                             </div>
@@ -1944,7 +1976,7 @@ export default function AddProductModal({
                           <button
                             type="button"
                             onClick={() => setFormData(prev => ({ ...prev, supplierId: '', supplierName: '' }))}
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition-colors cursor-pointer"
+                            className="p-1 text-slate-400 hover:text-red-600 rounded-lg hover:bg-white transition-colors cursor-pointer"
                             title="সাপ্লায়ার নির্বাচন বাদ দিন"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -2015,7 +2047,7 @@ export default function AddProductModal({
                       onKeyDown={handleBarcodeKeyDown}
                       className={`w-full pl-9 pr-9 py-2.5 bg-white border rounded-md text-xs font-mono font-bold placeholder-slate-400 focus:outline-none focus:ring-4 transition-all shadow-2xs ${
                         barcodeConflictProduct
-                          ? 'border-rose-400 text-rose-900 focus:ring-rose-500/10 focus:border-rose-500 bg-rose-50/20'
+                          ? 'border-red-400 text-red-900 focus:ring-red-500/10 focus:border-red-500 bg-red-50/20'
                           : formData.barcode.trim()
                           ? 'border-emerald-400 text-emerald-900 focus:ring-emerald-500/10 focus:border-emerald-500 bg-emerald-50/20'
                           : 'border-slate-300 text-slate-800 focus:ring-emerald-500/10 focus:border-emerald-500'
@@ -2043,8 +2075,8 @@ export default function AddProductModal({
 
                   {/* বারকোড কনফ্লিক্ট সতর্কতা ব্যানার */}
                   {barcodeConflictProduct && (
-                    <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-md flex items-start space-x-2 text-rose-900 text-xs animate-in shake duration-200">
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="p-2.5 bg-red-50 border border-red-200 rounded-md flex items-start space-x-2 text-red-900 text-xs animate-in shake duration-200">
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                       <div>
                         <strong className="block font-bold">কনফ্লিক্ট সতর্কতা: বারকোড ডুপ্লিকেট!</strong>
                         <span>
@@ -2080,7 +2112,7 @@ export default function AddProductModal({
                         type="button"
                         onClick={() => {
                           if (!formData.barcode.trim()) {
-                            alert('স্টিকার প্রিন্ট করার পূর্বে একটি বারকোড নির্ধারণ করুন বা অটো জেনারেট চাপুন।');
+                            notifyToast('স্টিকার প্রিন্ট করার পূর্বে একটি বারকোড নির্ধারণ করুন বা অটো জেনারেট চাপুন।', 'error');
                             return;
                           }
                           setPendingPrintProduct({
@@ -2183,7 +2215,7 @@ export default function AddProductModal({
                       <span>পণ্যের ধরণ নির্বাচন করুন (Product Type):</span>
                     </span>
                     <span className="text-[11px] font-bold text-slate-500">
-                      {productType === 'simple' ? '📦 সাধারণ পণ্য' : productType === 'variable' ? '🗂️ ভ্যারিয়েন্ট পণ্য' : '✨ কম্বো বান্ডেল'}
+                      {productType === 'simple' ? 'সাধারণ পণ্য' : productType === 'variable' ? 'ভ্যারিয়েন্ট পণ্য' : 'কম্বো বান্ডেল'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -2259,7 +2291,7 @@ export default function AddProductModal({
                 <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg p-4 sm:p-5 space-y-4 shadow-2xs">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
                     <span className="text-xs font-bold text-slate-800 flex items-center space-x-2">
-                      <span className="w-2 h-2 rounded-full bg-teal-500"></span>
+                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                       <span>
                         {productType === 'variable'
                           ? '২. বেস মূল্য ও ডিফল্ট দর (ভ্যারিয়েন্টগুলোর জন্য)'
@@ -2354,9 +2386,9 @@ export default function AddProductModal({
                         onChange={handleChange}
                         className={`w-full pl-7 pr-3 py-2 bg-amber-50/50 border rounded-md text-sm font-black text-amber-950 focus:outline-none focus:ring-4 transition-all shadow-2xs ${
                           isFloorBelowCost 
-                            ? 'border-rose-400 focus:ring-rose-500/10 focus:border-rose-500' 
+                            ? 'border-red-400 focus:ring-red-500/10 focus:border-red-500' 
                             : isFloorAboveSell 
-                              ? 'border-rose-400 focus:ring-rose-500/10 focus:border-rose-500' 
+                              ? 'border-red-400 focus:ring-red-500/10 focus:border-red-500' 
                               : 'border-amber-300 focus:ring-amber-500/10 focus:border-amber-500'
                         }`}
                         title="কাস্টমার দামাদামি করলেও এর নিচে বিক্রি করা যাবে না"
@@ -2390,14 +2422,14 @@ export default function AddProductModal({
 
                 {/* সতর্কবার্তা যদি ফ্লোর প্রাইস কেনা দামের নিচে বা বিক্রয়মূল্যের উপরে যায় */}
                 {isFloorBelowCost && (
-                  <div className="p-2.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center space-x-2">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <div className="p-2.5 rounded-md bg-red-50 border border-red-200 text-red-800 text-xs font-bold flex items-center space-x-2">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
                     <span>সতর্কতা: নূন্যতম বিক্রয়মূল্য ({currencySymbol}{minSell}) কেনা দামের ({currencySymbol}{cost}) নিচে নির্ধারণ করা হয়েছে (লোকসান হতে পারে)।</span>
                   </div>
                 )}
                 {isFloorAboveSell && (
-                  <div className="p-2.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center space-x-2">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <div className="p-2.5 rounded-md bg-red-50 border border-red-200 text-red-800 text-xs font-bold flex items-center space-x-2">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
                     <span>ত্রুটি: নূন্যতম বিক্রয়মূল্য ({currencySymbol}{minSell}) সাধারণ বিক্রয়মূল্যের ({currencySymbol}{sell}) চেয়ে বেশি হতে পারে না।</span>
                   </div>
                 )}
@@ -2408,10 +2440,10 @@ export default function AddProductModal({
                     <div className={`p-2.5 rounded-lg border flex items-center justify-between text-xs font-semibold transition-all ${
                       isProfitable 
                         ? 'bg-emerald-50/90 border-emerald-200 text-emerald-900' 
-                        : 'bg-rose-50/90 border-rose-200 text-rose-900'
+                        : 'bg-red-50/90 border-red-200 text-red-900'
                     }`}>
                       <div className="flex items-center space-x-2">
-                        <TrendingUp className={`w-4 h-4 ${isProfitable ? 'text-emerald-600' : 'text-rose-600'}`} />
+                        <TrendingUp className={`w-4 h-4 ${isProfitable ? 'text-emerald-600' : 'text-red-600'}`} />
                         <span>
                           স্বাভাবিক লাভ (MRP-তে): <strong className="font-black">{currencySymbol}{netProfit.toFixed(2)}</strong>
                         </span>
@@ -2419,7 +2451,7 @@ export default function AddProductModal({
                       <div className="flex items-center space-x-1.5">
                         <span className="text-[11px] text-slate-500">প্রফিট মার্জিন:</span>
                         <span className={`px-2 py-0.5 rounded-full font-black text-xs ${
-                          isProfitable ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                          isProfitable ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
                         }`}>
                           {isProfitable ? `+${profitMarginPercent}%` : `${profitMarginPercent}%`}
                         </span>
@@ -2466,7 +2498,7 @@ export default function AddProductModal({
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center justify-between">
-                      <span>🏬 দোকান স্টক</span>
+                      <span>দোকান স্টক</span>
                       <span className="text-[10px] text-slate-400 font-normal">({formData.unit || 'পিস'})</span>
                     </label>
                     <input
@@ -2483,7 +2515,7 @@ export default function AddProductModal({
 
                   <div>
                     <label className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center justify-between">
-                      <span>🏭 গোডাউন স্টক</span>
+                      <span>গোডাউন স্টক</span>
                       <span className={`text-[10px] font-bold ${variants.length > 0 ? 'text-neutral-600' : 'text-slate-400'}`}>
                         {variants.length > 0 ? '(ভ্যারিয়েন্ট যোগফল)' : `(${formData.unit || 'পিস'})`}
                       </span>
@@ -2603,7 +2635,7 @@ export default function AddProductModal({
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <label className="block text-[11px] font-bold text-amber-950">
-                            🏭 গোডাউনে মোট থান
+                            গোডাউনে মোট থান
                           </label>
                           {variants.length > 0 && (
                             <span className="text-[9px] font-bold bg-amber-200 text-amber-900 px-1.5 py-0.2 rounded border border-amber-300">
@@ -2625,13 +2657,13 @@ export default function AddProductModal({
                           title={variants.length > 0 ? "কালার ভ্যারিয়েন্ট থাকায় নিচের কালার থানগুলোর যোগফল স্বয়ংক্রিয়ভাবে এখানে আসছে" : "মোট থান সংখ্যা লিখুন"}
                         />
                         <span className="text-[10px] text-amber-700">
-                          {variants.length > 0 ? '✓ কালার ভ্যারিয়েন্ট থেকে অটো আপডেট হচ্ছে' : 'গোডাউনে প্রাথমিক আস্ত থান সংখ্যা'}
+                          {variants.length > 0 ? 'কালার ভ্যারিয়েন্ট থেকে অটো আপডেট হচ্ছে' : 'গোডাউনে প্রাথমিক আস্ত থান সংখ্যা'}
                         </span>
                       </div>
 
                       <div>
                         <label className="block text-[11px] font-bold text-amber-950 mb-1">
-                          📏 প্রতি থানে কত গজ?
+                          প্রতি থানে কত গজ?
                         </label>
                         <input
                           type="number"
@@ -2648,8 +2680,8 @@ export default function AddProductModal({
 
                       <div>
                         <label className="block text-[11px] font-bold text-amber-950 mb-1 flex items-center justify-between">
-                          <span>✂️ শেষ ছাঁট সীমা (গজ)</span>
-                          <span className="text-[9px] text-rose-700 font-bold bg-rose-100 px-1.5 py-0.2 rounded">অটো-অ্যালার্ট</span>
+                          <span>শেষ ছাঁট সীমা (গজ)</span>
+                          <span className="text-[9px] text-red-700 font-bold bg-red-100 px-1.5 py-0.2 rounded">অটো-অ্যালার্ট</span>
                         </label>
                         <input
                           type="number"
@@ -2659,7 +2691,7 @@ export default function AddProductModal({
                           value={formData.remnantThreshold}
                           onChange={handleChange}
                           placeholder="যেমন: ১ (খালি রাখলে ১ গজ ডিফল্ট)"
-                          className="w-full px-3 py-2 bg-white border border-rose-300 rounded-md text-xs font-black text-rose-950 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs"
+                          className="w-full px-3 py-2 bg-white border border-red-300 rounded-md text-xs font-black text-red-950 focus:outline-none focus:ring-2 focus:ring-red-500 shadow-2xs"
                         />
                         <span className="text-[10px] text-amber-700">১ গজ বা এর নিচে নামলে ছাঁট ট্র্যাকার ও রিস্টক অ্যালার্ট</span>
                       </div>
@@ -2671,7 +2703,7 @@ export default function AddProductModal({
                         <div className="flex items-center space-x-1.5">
                           <Store className="w-3.5 h-3.5 text-amber-800" />
                           <span className="text-xs font-black text-amber-950">
-                            🏬 দোকানে পূর্বের মজুত (কাউন্টার ও ডিসপ্লে ফ্লোর কাপড়)
+                            দোকানে পূর্বের মজুত (কাউন্টার ও ডিসপ্লে ফ্লোর কাপড়)
                           </span>
                         </div>
                         <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-lg border border-amber-200">
@@ -2745,7 +2777,7 @@ export default function AddProductModal({
                         return (
                           <div className="mt-2 pt-2 border-t border-amber-200/80 flex flex-wrap items-center justify-between text-xs gap-2">
                             <span className="text-amber-950 font-bold">
-                              🏬 দোকানে মোট শুরুর মজুত:{' '}
+                              দোকানে মোট শুরুর মজুত:{' '}
                               <strong className="text-emerald-700 font-mono font-black">
                                 {totalShopYds.toLocaleString('bn-BD')} গজ
                               </strong>{' '}
@@ -2754,7 +2786,7 @@ export default function AddProductModal({
                               </span>
                             </span>
                             <span className="text-slate-600 font-medium">
-                              🌐 মোট কাপড়: <strong className="text-neutral-950 font-bold font-mono">{totalCombinedYds.toLocaleString('bn-BD')} গজ</strong> ({gThans} থান গোডাউন + {sThans} থান দোকান)
+                              মোট কাপড়: <strong className="text-neutral-950 font-bold font-mono">{totalCombinedYds.toLocaleString('bn-BD')} গজ</strong> ({gThans} থান গোডাউন + {sThans} থান দোকান)
                             </span>
                           </div>
                         );
@@ -2771,11 +2803,11 @@ export default function AddProductModal({
                       subtitle: 'মোট বস্তা/ব্যাগ এবং প্রতিটির ওজন থেকে মোট মজুত হিসাব করুন',
                       badge: 'ওজন কনভার্টার',
                       countKey: 'weightBags',
-                      countLabel: '📦 মোট বস্তা / ব্যাগ সংখ্যা',
+                      countLabel: 'মোট বস্তা / ব্যাগ সংখ্যা',
                       countPlaceholder: 'যেমন: ১০',
                       countHint: 'গোডাউনে আগত বস্তা/প্যাক সংখ্যা',
                       perKey: 'weightPerBag',
-                      perLabel: `⚖️ প্রতি বস্তায় কত ${formData.unit}?`,
+                      perLabel: `প্রতি বস্তায় কত ${formData.unit}?`,
                       perMin: '0.1',
                       perStep: 'any',
                       perPlaceholder: 'যেমন: ৫০',
@@ -2790,11 +2822,11 @@ export default function AddProductModal({
                       subtitle: `মোট ${formData.unit} থেকে মোট পিস সংখ্যা হিসাব করুন`,
                       badge: 'পিস কনভার্টার',
                       countKey: 'dozenCount',
-                      countLabel: `📦 মোট ${formData.unit} সংখ্যা`,
+                      countLabel: `মোট ${formData.unit} সংখ্যা`,
                       countPlaceholder: 'যেমন: ৫',
                       countHint: `গোডাউনে আগত ${formData.unit} সংখ্যা`,
                       perKey: 'dozenPerPack',
-                      perLabel: `🔢 প্রতি ${formData.unit}-এ কত পিস?`,
+                      perLabel: `প্রতি ${formData.unit}-এ কত পিস?`,
                       perMin: '1',
                       perStep: '1',
                       perPlaceholder: 'যেমন: ১২',
@@ -2809,11 +2841,11 @@ export default function AddProductModal({
                       subtitle: 'মোট কার্টুন/বক্স এবং প্রতি বক্সে পিস সংখ্যা থেকে মোট মজুত হিসাব করুন',
                       badge: 'বক্স কনভার্টার',
                       countKey: 'boxCount',
-                      countLabel: `📦 মোট ${formData.unit} সংখ্যা`,
+                      countLabel: `মোট ${formData.unit} সংখ্যা`,
                       countPlaceholder: 'যেমন: ৫',
                       countHint: 'গোডাউনে আগত কার্টুন/বক্স সংখ্যা',
                       perKey: 'boxPerPack',
-                      perLabel: `🔢 প্রতি ${formData.unit}-এ কত পিস?`,
+                      perLabel: `প্রতি ${formData.unit}-এ কত পিস?`,
                       perMin: '1',
                       perStep: '1',
                       perPlaceholder: 'যেমন: ২৪',
@@ -2828,11 +2860,11 @@ export default function AddProductModal({
                       subtitle: 'মোট রোল বা বান্ডিল ও প্রতি রোলের দৈর্ঘ্য থেকে মোট পরিমাপ হিসাব করুন',
                       badge: 'দৈর্ঘ্য কনভার্টার',
                       countKey: 'lengthRolls',
-                      countLabel: '📜 মোট রোল / বান্ডিল সংখ্যা',
+                      countLabel: 'মোট রোল / বান্ডিল সংখ্যা',
                       countPlaceholder: 'যেমন: ৫',
                       countHint: 'গোডাউনে আগত রোল বা বান্ডিল সংখ্যা',
                       perKey: 'lengthPerRoll',
-                      perLabel: `📏 প্রতি রোলে কত ${formData.unit}?`,
+                      perLabel: `প্রতি রোলে কত ${formData.unit}?`,
                       perMin: '0.1',
                       perStep: 'any',
                       perPlaceholder: 'যেমন: ৫০',
@@ -2847,11 +2879,11 @@ export default function AddProductModal({
                       subtitle: 'মোট কেস বা পেটি ও প্রতি কেসে বোতল সংখ্যা থেকে মোট মজুত হিসাব করুন',
                       badge: 'তরল পরিমাপক',
                       countKey: 'liquidCases',
-                      countLabel: '🍾 মোট কেস / পেটি সংখ্যা',
+                      countLabel: 'মোট কেস / পেটি সংখ্যা',
                       countPlaceholder: 'যেমন: ৫',
                       countHint: 'গোডাউনে আগত কেস বা পেটি',
                       perKey: 'liquidPerCase',
-                      perLabel: '🥛 প্রতি কেসে কত বোতল?',
+                      perLabel: 'প্রতি কেসে কত বোতল?',
                       perMin: '1',
                       perStep: '1',
                       perPlaceholder: 'যেমন: ১২',
@@ -2980,7 +3012,7 @@ export default function AddProductModal({
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="p-2.5 bg-white rounded-md border border-slate-200 flex items-center justify-between">
                         <div>
-                          <span className="text-[10.5px] text-slate-500 font-semibold block">🏬 দোকান মজুত</span>
+                          <span className="text-[10.5px] text-slate-500 font-semibold block">দোকান মজুত</span>
                           <span className="text-sm font-black text-slate-800">{formData.initialStock || 0} {formData.unit || 'টি'}</span>
                         </div>
                         <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">শুরুতে ০</span>
@@ -2988,7 +3020,7 @@ export default function AddProductModal({
 
                       <div className="p-2.5 bg-white rounded-md border border-slate-200 flex items-center justify-between">
                         <div>
-                          <span className="text-[10.5px] text-neutral-600 font-semibold block">🏭 গোডাউন মজুত</span>
+                          <span className="text-[10.5px] text-neutral-600 font-semibold block">গোডাউন মজুত</span>
                           <span className="text-sm font-black text-neutral-950">{formData.initialGodownStock || 0} {formData.unit || 'টি'}</span>
                         </div>
                         <span className="text-[10px] px-2 py-0.5 rounded bg-neutral-50 text-neutral-700 font-bold">
@@ -2998,7 +3030,7 @@ export default function AddProductModal({
 
                       <div className="p-2.5 bg-emerald-50/80 rounded-md border border-emerald-200 flex items-center justify-between">
                         <div>
-                          <span className="text-[10.5px] text-emerald-800 font-bold block">📦 সর্বমোট মজুত</span>
+                          <span className="text-[10.5px] text-emerald-800 font-bold block">সর্বমোট মজুত</span>
                           <span className="text-sm font-black text-emerald-950">{totalCombinedStock} {formData.unit || 'টি'}</span>
                         </div>
                         <div className="flex items-center space-x-1">
@@ -3056,9 +3088,9 @@ export default function AddProductModal({
                             setSelectedOptionDropdown('');
                           }}
                           options={[
-                            { value: 'Color', label: '🎨 রঙ / কালার (Color)' },
-                            { value: 'Size', label: '📏 সাইজ / মাপ (Size)' },
-                            { value: 'Weight', label: '⚖️ ওজন / পরিমাপ (Weight)' }
+                            { value: 'Color', label: 'রঙ / কালার (Color)' },
+                            { value: 'Size', label: 'সাইজ / মাপ (Size)' },
+                            { value: 'Weight', label: 'ওজন / পরিমাপ (Weight)' }
                           ]}
                           placeholder="ভ্যারিয়েন্ট ধরণ নির্বাচন করুন"
                         />
@@ -3206,22 +3238,22 @@ export default function AddProductModal({
                       <div className="p-3 bg-[#FAFAFA] rounded-md border border-neutral-200/80 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-neutral-950 shadow-2xs mb-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="px-2.5 py-1 bg-white rounded-lg border border-neutral-200 text-neutral-900 shadow-2xs">
-                            🏭 গোডাউন মোট: <strong className="font-mono text-neutral-950 font-black">{totalGStock}</strong> {formData.unit || (isThanUnit ? 'থান' : 'Pcs')}
+                            গোডাউন মোট: <strong className="font-mono text-neutral-950 font-black">{totalGStock}</strong> {formData.unit || (isThanUnit ? 'থান' : 'Pcs')}
                           </span>
                           {isThanUnit && Number(formData.yardsPerThan) > 0 && (
                             <span className="px-2.5 py-1 bg-amber-50 rounded-lg border border-amber-300 text-amber-900">
-                              📏 মোট গজ: <strong className="font-mono font-black">{totalGoj}</strong> গজ ({totalGStock} থান × {Number(formData.yardsPerThan)} গজ/থান)
+                              মোট গজ: <strong className="font-mono font-black">{totalGoj}</strong> গজ ({totalGStock} থান × {Number(formData.yardsPerThan)} গজ/থান)
                             </span>
                           )}
                           {!isThanUnit && /গজ|yard/i.test(formData.unit) && (
                             <span className="px-2.5 py-1 bg-amber-50 rounded-lg border border-amber-300 text-amber-900">
-                              📏 মোট গজ: <strong className="font-mono font-black">{totalGStock}</strong> গজ
+                              মোট গজ: <strong className="font-mono font-black">{totalGStock}</strong> গজ
                             </span>
                           )}
                         </div>
                         <div className="flex items-center space-x-2">
                           <span className="px-2.5 py-1 bg-emerald-50 rounded-lg border border-emerald-300 text-emerald-950 font-black">
-                            💰 মোট পণ্য ক্রয়মূল্য: {currencySymbol}{Math.round(totalCostVal).toLocaleString('bn-BD')} {isThanUnit && <span className="text-[10px] font-normal text-emerald-800">({totalGoj} গজ এর হিসাব)</span>}
+                            মোট পণ্য ক্রয়মূল্য: {currencySymbol}{Math.round(totalCostVal).toLocaleString('bn-BD')} {isThanUnit && <span className="text-[10px] font-normal text-emerald-800">({totalGoj} গজ এর হিসাব)</span>}
                           </span>
                         </div>
                       </div>
@@ -3385,7 +3417,7 @@ export default function AddProductModal({
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveVariant(idx)}
-                                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                                    className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
                                     title="মুছুন"
                                   >
                                     <Trash2 className="w-4 h-4" />
@@ -3510,7 +3542,7 @@ export default function AddProductModal({
                             <button
                               type="button"
                               onClick={() => handleRemoveBundleItem(bi.ProductID)}
-                              className="text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                              className="text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -3522,56 +3554,66 @@ export default function AddProductModal({
                 </div>
               )}
 
-              {/* Phase 6: ব্যাচ নম্বর ও মেয়াদ ট্র্যাকিং (সকল পণ্যের জন্য প্রযোজ্য) */}
-              <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg p-4 sm:p-5 space-y-4 shadow-2xs">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
+              {/* Phase 6: প্রগ্রেসিভ ডিসক্লোজার - উন্নত অপশন: ব্যাচ নম্বর ও মেয়াদ ট্র্যাকিং */}
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedOptions((prev) => !prev)}
+                  aria-expanded={showAdvancedOptions}
+                  className="w-full px-4 sm:px-5 py-3 flex items-center justify-between text-left hover:bg-slate-100/80 transition-colors cursor-pointer"
+                >
                   <span className="text-xs font-bold text-slate-800 flex items-center space-x-2">
-                    <CalendarClock className="w-4 h-4 text-rose-600" />
-                    <span>ব্যাচ নম্বর ও মেয়াদ ট্র্যাকিং (অপশনাল)</span>
+                    <CalendarClock className="w-4 h-4 text-red-600" />
+                    <span>উন্নত অপশন: ব্যাচ নম্বর ও মেয়াদ ট্র্যাকিং (অপশনাল)</span>
+                    {(batchNumber || mfgDate || expiryDate) && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">যুক্ত</span>
+                    )}
                   </span>
-                  <span className="text-[10px] text-slate-400 font-medium">
-                    অটো মেয়াদ সতর্কতা ও ক্লিয়ারেন্স
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    {showAdvancedOptions ? 'সংকুচিত করুন' : 'বিস্তারিত দেখুন'}
                   </span>
-                </div>
+                </button>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      ব্যাচ নম্বর (Batch No.)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="যেমন: BATCH-2026-A1"
-                      value={batchNumber}
-                      onChange={(e) => setBatchNumber(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-xs font-mono font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs"
-                    />
-                  </div>
+                {showAdvancedOptions && (
+                  <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-slate-200/60 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        ব্যাচ নম্বর (Batch No.)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="যেমন: BATCH-2026-A1"
+                        value={batchNumber}
+                        onChange={(e) => setBatchNumber(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-xs font-mono font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500 shadow-2xs"
+                      />
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      উৎপাদনের তারিখ (Mfg Date)
-                    </label>
-                    <input
-                      type="date"
-                      value={mfgDate}
-                      onChange={(e) => setMfgDate(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs"
-                    />
-                  </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        উৎপাদনের তারিখ (Mfg Date)
+                      </label>
+                      <input
+                        type="date"
+                        value={mfgDate}
+                        onChange={(e) => setMfgDate(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500 shadow-2xs"
+                      />
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      মেয়াদোত্তীর্ণের তারিখ (Expiry Date)
-                    </label>
-                    <input
-                      type="date"
-                      value={expiryDate}
-                      onChange={(e) => setExpiryDate(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-xs font-bold text-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs"
-                    />
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        মেয়াদোত্তীর্ণের তারিখ (Expiry Date)
+                      </label>
+                      <input
+                        type="date"
+                        value={expiryDate}
+                        onChange={(e) => setExpiryDate(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-xs font-bold text-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 shadow-2xs"
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* ধাপ ২ নেভিগেশন বাটন */}
@@ -3682,7 +3724,7 @@ export default function AddProductModal({
                             setLocalImagePreview('');
                             setImageBase64('');
                           }}
-                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"
+                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-all"
                           title="ছবি মুছে ফেলুন"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -3843,7 +3885,7 @@ export default function AddProductModal({
                           <button
                             type="button"
                             onClick={() => handleRemoveFeature(idx)}
-                            className="ml-2 text-emerald-400 hover:text-rose-600 transition-colors"
+                            className="ml-2 text-emerald-400 hover:text-red-600 transition-colors"
                             title="মুছে ফেলুন"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -3912,7 +3954,7 @@ export default function AddProductModal({
                   {/* ফ্লোটিং স্টক ব্যাজ (অনলাইন কাস্টমারদের জন্য গোডাউন স্টক থাকলেও মজুদ আছে দেখাবে) */}
                   <div className="absolute top-6 left-6 z-10">
                     {totalCombinedStock <= 0 ? (
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-500 text-white shadow-xs">
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-500 text-white shadow-xs">
                         স্টক নেই
                       </span>
                     ) : (
@@ -3976,7 +4018,7 @@ export default function AddProductModal({
                     <div className="flex flex-wrap gap-1 mt-2">
                       {features.slice(0, 3).map((f, i) => (
                         <span key={i} className="text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
-                          ✓ {f}
+                          {f}
                         </span>
                       ))}
                       {features.length > 3 && (
@@ -4019,7 +4061,7 @@ export default function AddProductModal({
                   {variants.length > 0 && (
                     <div className="mt-2.5 pt-2 border-t border-slate-100 text-[10px]">
                       <span className="font-bold text-slate-700 block mb-1">
-                        🎨 ভ্যারিয়েন্ট মজুত ({variants.length} টি ভ্যারিয়েন্ট):
+                        ভ্যারিয়েন্ট মজুত ({variants.length} টি ভ্যারিয়েন্ট):
                       </span>
                       <div className="flex flex-wrap gap-1">
                         {variants.map((v, i) => {
@@ -4066,7 +4108,7 @@ export default function AddProductModal({
                   <div className="p-3 bg-slate-800/50 rounded-lg border border-slate-700/60 flex items-center justify-between">
                     <div>
                       <span className="text-[10px] text-slate-400 block">সম্ভাব্য মোট প্রফিট (মজুদ শেষ হলে)</span>
-                      <span className={`text-base font-black ${totalPotentialProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      <span className={`text-base font-black ${totalPotentialProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                         {currencySymbol}{totalPotentialProfit.toFixed(2)}
                       </span>
                     </div>
@@ -4120,9 +4162,9 @@ export default function AddProductModal({
             <div className="flex items-center space-x-3 w-full sm:w-auto justify-end">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleGuardedClose}
                 disabled={isSubmitting}
-                className="px-5 py-2.5 border border-slate-300 text-slate-700 text-xs font-bold rounded-md hover:bg-slate-100 transition-all active:scale-95 disabled:opacity-50"
+                className="min-h-[44px] sm:min-h-[38px] px-5 py-2.5 border border-slate-300 text-slate-700 text-xs font-bold rounded-md hover:bg-slate-100 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
               >
                 বাতিল করুন
               </button>

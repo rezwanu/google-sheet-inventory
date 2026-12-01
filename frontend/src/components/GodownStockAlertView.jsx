@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { notifyToast } from '../utils/uxFeedback';
 import {
   AlertTriangle,
   Search,
@@ -336,7 +337,7 @@ export default function GodownStockAlertView({
   // এক্সেল/সিএসভি ডাউনলোড
   const handleExportCSV = () => {
     if (filteredProducts.length === 0) {
-      alert('এক্সপোর্ট করার মতো কোনো ডাটা নেই!');
+      notifyToast('এক্সপোর্ট করার মতো কোনো ডাটা নেই!', 'error');
       return;
     }
     const headers = ['ক্রমিক', 'মূল পণ্যের নাম', 'পণ্যের ধরন', 'ভ্যারিয়েন্ট বিবরণ', 'বারকোড', 'বর্তমান গোডাউন পরিমাণ', 'অবস্থা', 'প্রয়োজনীয় রিস্টক'];
@@ -384,12 +385,12 @@ export default function GodownStockAlertView({
   // সরাসরি পপআপ উইন্ডো খুলে নিখুঁত A4 সাইজের PDF জেনারেট ও প্রিন্ট
   const handleDirectPDFWindow = () => {
     if (filteredProducts.length === 0) {
-      alert('পিডিএফ তৈরির জন্য কোনো ডাটা নেই!');
+      notifyToast('পিডিএফ তৈরির জন্য কোনো ডাটা নেই!', 'error');
       return;
     }
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('পপআপ উইন্ডো ব্লক করা রয়েছে। অনুগ্রহ করে ব্রাউজারের পপআপ অ্যালাউ করুন।');
+      notifyToast('পপআপ উইন্ডো ব্লক করা রয়েছে। অনুগ্রহ করে ব্রাউজারের পপআপ অ্যালাউ করুন।', 'error');
       return;
     }
 

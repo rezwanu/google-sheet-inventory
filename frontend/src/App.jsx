@@ -5,9 +5,13 @@ import OverviewDashboard from './components/OverviewDashboard';
 import Sidebar from './components/Sidebar';
 import CartDrawer from './components/CartDrawer';
 import PosCartPanel from './components/PosCartPanel';
+import GlobalUxHost from './components/GlobalUxHost';
+import CommandPaletteModal from './components/CommandPaletteModal';
+import { ErrorState } from './components/ui';
 import useTheme from './hooks/useTheme';
 import useGlobalShortcuts from './hooks/useGlobalShortcuts';
 import lazyWithRetry from './utils/lazyWithRetry';
+import { notifyToast } from './utils/uxFeedback';
 
 // Code-Split Heavy Views & Enterprise Modals (lazyWithRetry - chunk error resilient)
 const InventoryView = lazyWithRetry(() => import('./components/InventoryView'));
@@ -57,7 +61,7 @@ const QuickCalculatorModal = lazyWithRetry(() => import('./components/QuickCalcu
 const PosQuickExpenseModal = lazyWithRetry(() => import('./components/PosQuickExpenseModal'));
 import { isAdminUser } from './utils/permissionUtils';
 import { isFabricUnit, calculateThanBreakdown, formatFabricQuantity } from './utils/fabricUtils';
-import { Clock, CheckCircle2, AlertCircle, X, ChevronRight } from 'lucide-react';
+import { Clock, CheckCircle2, AlertCircle, X, ChevronRight, RefreshCw, CloudOff } from 'lucide-react';
 import {
   playBarcodeBeep,
   playCashChime,
@@ -632,6 +636,15 @@ export default function App() {
 
   // অথেনটিকেশন ও কাস্টমার পোর্টাল মডাল স্টেট
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [offlinePendingCount, setOfflinePendingCount] = useState(() => {
+    try {
+      const q = getOfflineQueue();
+      return Array.isArray(q) ? q.length : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [isCustomerOrdersOpen, setIsCustomerOrdersOpen] = useState(false);
   const [isLogoutConfirmModalOpen, setIsLogoutConfirmModalOpen] = useState(false);
   const [pendingLogoutShift, setPendingLogoutShift] = useState(null);
@@ -797,10 +810,9 @@ export default function App() {
     setIsStockModalOpen(true);
   };
 
-  // নোটিফিকেশন টোস্ট প্রদর্শন
-  const showToast = (message, type = 'success') => {
-    setToastMessage({ message, type });
-    setTimeout(() => setToastMessage(null), 3500);
+  // স্ট্যাকড নোটিফিকেশন টোস্ট প্রদর্শন (Undo ও aria-live সাপোর্টসহ)
+  const showToast = (message, type = 'success', options = {}) => {
+    notifyToast(message, type, options);
   };
 
   // ইউজার অথেনটিকেশন ও রোল হ্যান্ডলারসমূহ
@@ -1681,11 +1693,22 @@ export default function App() {
     }
   };
 
+  // অফলাইন কিউ গণনা আপডেট রাখা
+  useEffect(() => {
+    try {
+      const q = getOfflineQueue();
+      setOfflinePendingCount(Array.isArray(q) ? q.length : 0);
+    } catch {
+      setOfflinePendingCount(0);
+    }
+  }, [syncStatus, products, orders, salesHistory, expenses]);
+
   // ফেজ ১: গ্লোবাল পিওএস কিবোর্ড শর্টকাট ইঞ্জিন (hooks/useGlobalShortcuts.js)
   useGlobalShortcuts({
     currentView,
     cart,
     modalClosers: [
+      { isOpen: isCommandPaletteOpen, close: () => setIsCommandPaletteOpen(false) },
       { isOpen: isShortcutsModalOpen, close: () => setIsShortcutsModalOpen(false) },
       { isOpen: isHeldCartsModalOpen, close: () => setIsHeldCartsModalOpen(false) },
       { isOpen: isInvoiceModalOpen, close: () => setIsInvoiceModalOpen(false) },
@@ -1762,6 +1785,7 @@ export default function App() {
       playWarningBeep();
     },
     onOpenInvoiceLookup: () => handleOpenInvoiceLookup(''),
+    onToggleCommandPalette: () => setIsCommandPaletteOpen((prev) => !prev),
   });
 
   // ৪. কার্ট অপারেশনসমূহ (সাপোর্টস সিম্পল পণ্য, সাইজ/রং ভ্যারিয়েন্ট, গজ কাপড় থান এবং কম্বো বান্ডেল)
@@ -1870,14 +1894,43 @@ export default function App() {
   };
 
   const handleRemoveItem = (itemIdentifier) => {
-    setCart(cart.filter((item) => {
+    const removedItem = cart.find((item) => {
       const currentId = item.cartItemId || (item.variantId ? `${item.productId}__${item.variantId}` : item.productId);
-      return currentId !== itemIdentifier && item.productId !== itemIdentifier;
-    }));
+      return currentId === itemIdentifier || item.productId === itemIdentifier;
+    });
+    setCart((prev) =>
+      prev.filter((item) => {
+        const currentId = item.cartItemId || (item.variantId ? `${item.productId}__${item.variantId}` : item.productId);
+        return currentId !== itemIdentifier && item.productId !== itemIdentifier;
+      })
+    );
+    if (removedItem) {
+      showToast(`"${removedItem.productName || 'পণ্য'}" কার্ট থেকে সরানো হয়েছে`, 'info', {
+        duration: 5000,
+        actionLabel: 'Undo',
+        onAction: () => {
+          setCart((prev) => {
+            const exists = prev.some((it) => {
+              const cid = it.cartItemId || (it.variantId ? `${it.productId}__${it.variantId}` : it.productId);
+              return cid === itemIdentifier || it.productId === itemIdentifier;
+            });
+            return exists ? prev : [...prev, removedItem];
+          });
+        },
+      });
+    }
   };
 
   const handleClearCart = () => {
+    const prevSnapshot = [...cart];
     setCart([]);
+    if (prevSnapshot.length > 0) {
+      showToast('কার্ট খালি করা হয়েছে', 'info', {
+        duration: 5000,
+        actionLabel: 'Undo',
+        onAction: () => setCart(prevSnapshot),
+      });
+    }
   };
 
   // কাউন্টার অর্ডার হোল্ড হ্যান্ডলার (সিরিয়ালের পরবর্তী কাস্টমারকে বিদায় দেওয়ার জন্য)
@@ -6659,6 +6712,7 @@ export default function App() {
         onOpenInvoiceLookup={handleOpenInvoiceLookup}
         isDark={isDark}
         onToggleTheme={toggleTheme}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* মূল বডি লেআউট: স্থায়ী সাইডবার প্যানেল (শুধুমাত্র এডমিনের জন্য) এবং মূল অ্যাপ্লিকেশন কন্টেন্ট */}
@@ -6746,7 +6800,38 @@ export default function App() {
 
         {/* প্রধান লেআউট ভিউ: ক্যাটালগ | কার্ট পেজ | চেকআউট পেজ | অর্ডার পেজ */}
         <main className={`flex-1 min-w-0 p-3 sm:p-4 lg:p-6 flex flex-col ${!isAdmin ? 'max-w-7xl mx-auto w-full' : ''}`}>
-          
+
+          {/* অফলাইন সিঙ্ক কিউ ও ত্রুটি স্ট্যাটাস ব্যানার (UX-4) */}
+          {syncStatus === 'error' ? (
+            <div className="mb-3.5">
+              <ErrorState
+                compact
+                title="ক্লাউড সিঙ্ক ব্যর্থ হয়েছে"
+                message="গুগল শিট API-এর সাথে যোগাযোগ করা যায়নি। আপনার লোকাল ডাটা নিরাপদ রয়েছে।"
+                onRetry={() => handleSync(true)}
+              />
+            </div>
+          ) : (offlinePendingCount > 0 || (syncStatus === 'offline' && isAdmin)) && (
+            <div className="mb-3.5 bg-amber-50 border border-amber-200/80 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-[#B45309] font-medium">
+                <CloudOff className="w-4 h-4 shrink-0" />
+                <span>
+                  {offlinePendingCount > 0
+                    ? `অফলাইন কিউতে ${offlinePendingCount}টি পেন্ডিং ডাটা ক্লাউডে সিঙ্কের অপেক্ষায় রয়েছে।`
+                    : 'অফলাইন মোড: গুগল শিট সিঙ্ক আপাতত বিচ্ছিন্ন রয়েছে।'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSync(true)}
+                className="min-h-[36px] px-3 py-1 rounded-md bg-white border border-amber-300 hover:bg-amber-100/70 text-[#111111] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>এখনই সিঙ্ক করুন</span>
+              </button>
+            </div>
+          )}
+
           {/* স্টোরফ্রন্ট প্রমোশনাল অফার ব্যানার */}
           {settings?.StorefrontBannerText && settings?.StorefrontEnabled !== false && (
             <div className="mb-3.5 bg-white border border-neutral-200/80 text-[#111111] text-xs font-medium py-2 px-4 rounded-md text-center">
@@ -6760,6 +6845,7 @@ export default function App() {
               salesHistory={salesHistory}
               orders={orders}
               expenses={expenses}
+              settings={settings}
               currencySymbol={settings.CurrencySymbol || '৳'}
               activeUser={activeUser}
               isPinAuthorized={isPinAuthorizedSession}
@@ -8248,22 +8334,37 @@ export default function App() {
         </div>
       )}
 
-      {/* লাইভ টোস্ট নোটিফিকেশন */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50">
-          <div
-            className={`px-4 py-2.5 rounded-md border text-xs font-medium flex items-center space-x-2 text-white ${
-              toastMessage.type === 'error'
-                ? 'bg-[#B91C1C] border-[#B91C1C]'
-                : toastMessage.type === 'warning'
-                ? 'bg-[#B45309] border-[#B45309]'
-                : 'bg-[#0F172A] border-[#0F172A]'
-            }`}
-          >
-            <span>{toastMessage.message}</span>
-          </div>
-        </div>
-      )}
+      {/* Cmd+K / Ctrl+K গ্লোবাল কমান্ড প্যালেট (UX-5) */}
+      <CommandPaletteModal
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        onNavigate={handleSecureNavigate}
+        onOpenModal={(key) => {
+          if (key === 'addProduct') setIsProductModalOpen(true);
+          else if (key === 'expenses') setIsExpensesModalOpen(true);
+          else if (key === 'ledger') setIsCustomerLedgerModalOpen(true);
+          else if (key === 'bank') setIsBankModalOpen(true);
+          else if (key === 'tailoring') {
+            setTailoringPreloadData(null);
+            setCurrentView('tailoring');
+          }
+        }}
+        onSync={() => handleSync(true)}
+        onToggleTheme={toggleTheme}
+        isDark={isDark}
+        isAdmin={isAdmin}
+        products={products}
+        salesHistory={salesHistory}
+        currencySymbol={settings.CurrencySymbol || '৳'}
+        onAddToCart={handleAddToCart}
+        onSelectInvoice={(invNo) => handleOpenInvoiceLookup(invNo)}
+      />
+
+      {/* স্ট্যাকড লাইভ টোস্ট কিউ ও গ্লোবাল Confirm/Prompt ডায়ালগ হোস্ট */}
+      <GlobalUxHost
+        externalToast={toastMessage}
+        onClearExternalToast={() => setToastMessage(null)}
+      />
 
     </div>
   );

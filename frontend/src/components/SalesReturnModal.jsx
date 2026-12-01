@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { notifyToast, askConfirm } from '../utils/uxFeedback';
 import {
   X,
   RotateCcw,
@@ -166,7 +167,7 @@ export default function SalesReturnModal({
   // রিটার্ন সাবমিট হ্যান্ডলার
   const handleSubmitReturn = async (shouldPrint = true) => {
     if (returnSummary.totalItems === 0) {
-      alert('অনুগ্রহ করে অন্তত ১টি পণ্যের রিটার্ন পরিমাণ নির্ধারণ করুন।');
+      notifyToast('অনুগ্রহ করে অন্তত ১টি পণ্যের রিটার্ন পরিমাণ নির্ধারণ করুন।', 'error');
       return;
     }
 
@@ -211,12 +212,12 @@ export default function SalesReturnModal({
           setPrintableRecord(result.record);
           setPrintDocType(refundMethod === 'StoreCredit' ? 'voucher' : 'memo');
         } else {
-          alert('পণ্য বিক্রয় রিটার্ন সফলভাবে সম্পন্ন হয়েছে!');
+          notifyToast('পণ্য বিক্রয় রিটার্ন সফলভাবে সম্পন্ন হয়েছে!', 'success');
           handleResetForm();
         }
       }
     } catch (err) {
-      alert(`রিটার্ন প্রক্রিয়ায় সমস্যা হয়েছে: ${err.message}`);
+      notifyToast(`রিটার্ন প্রক্রিয়ায় সমস্যা হয়েছে: ${err.message}`, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -251,12 +252,17 @@ export default function SalesReturnModal({
 
   // স্টোর ক্রেডিট রিডিম হ্যান্ডলার (হিস্ট্রি ট্যাব থেকে ম্যানুয়াল বা টেস্ট)
   const handleQuickRedeem = async (code) => {
-    if (!window.confirm(`আপনি কি নিশ্চিত যে ভাউচার '${code}' রিডিম / ব্যবহার করতে চান?`)) return;
+    const confirmed = await askConfirm({
+      title: 'ভাউচার রিডিম নিশ্চিতকরণ',
+      message: `আপনি কি নিশ্চিত যে ভাউচার '${code}' রিডিম / ব্যবহার করতে চান?`,
+      confirmLabel: 'রিডিম করুন',
+    });
+    if (!confirmed) return;
     try {
       await onRedeemStoreCredit(code);
-      alert(`ভাউচার '${code}' সফলভাবে রিডিম করা হয়েছে!`);
+      notifyToast(`ভাউচার '${code}' সফলভাবে রিডিম করা হয়েছে!`, 'success');
     } catch (e) {
-      alert(`ভাউচার রিডিম ব্যর্থ: ${e.message}`);
+      notifyToast(`ভাউচার রিডিম ব্যর্থ: ${e.message}`, 'error');
     }
   };
 
@@ -582,7 +588,7 @@ export default function SalesReturnModal({
                             <span className="text-xs font-semibold text-[#111111] font-mono tabular-nums">
                               {currencySymbol}{total.toFixed(2)}
                             </span>
-                            <span className="text-[10px] text-[#0F172A] block font-semibold">সিলেক্ট করুন ➔</span>
+                            <span className="text-[10px] text-[#0F172A] block font-semibold">সিলেক্ট করুন</span>
                           </div>
                         </button>
                       );

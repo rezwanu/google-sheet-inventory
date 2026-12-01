@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { notifyToast, askConfirm } from '../utils/uxFeedback';
+import { EmptyState } from './ui';
 import {
   X,
   Receipt,
@@ -340,7 +342,7 @@ export default function ExpensesModal({
       if (typeof onSaveExpense === 'function') {
         await onSaveExpense(payload);
       }
-      setStatusMessage({ type: 'success', text: `✓ ${preset.title} সফলভাবে ক্যাশ ড্রয়ার ও খরচে সংরক্ষিত হয়েছে!` });
+      setStatusMessage({ type: 'success', text: `${preset.title} সফলভাবে ক্যাশ ড্রয়ার ও খরচে সংরক্ষিত হয়েছে!` });
       setTimeout(() => setStatusMessage(null), 2500);
     } catch (err) {
       setStatusMessage({ type: 'error', text: `সংরক্ষণে ত্রুটি: ${err.message}` });
@@ -388,7 +390,7 @@ export default function ExpensesModal({
   const handleApplySmartInput = () => {
     const parsed = parseSmartExpense(smartInputText);
     if (!parsed || !parsed.amount) {
-      alert('অনুগ্রহ করে খরচের টাকার পরিমাণ সহ লিখুন (যেমন: "চা নাস্তা ৬০" বা "ডেসকো ৪৫০০ বিকাশ")');
+      notifyToast('অনুগ্রহ করে খরচের টাকার পরিমাণ সহ লিখুন (যেমন: "চা নাস্তা ৬০" বা "ডেসকো ৪৫০০ বিকাশ")', 'error');
       return;
     }
     setFormData(prev => ({
@@ -468,7 +470,7 @@ export default function ExpensesModal({
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert('ছবির আকার সর্বোচ্চ ২ মেগাবাইট (2MB) হতে পারবে।');
+      notifyToast('ছবির আকার সর্বোচ্চ ২ মেগাবাইট (2MB) হতে পারবে।', 'error');
       return;
     }
 
@@ -574,7 +576,7 @@ export default function ExpensesModal({
     if (e) e.preventDefault();
     const num = Number(directAmount);
     if (!num || num <= 0) {
-      alert('অনুগ্রহ করে খরচের সঠিক টাকার পরিমাণ লিখুন।');
+      notifyToast('অনুগ্রহ করে খরচের সঠিক টাকার পরিমাণ লিখুন।', 'error');
       return;
     }
     setIsSubmitting(true);
@@ -597,7 +599,7 @@ export default function ExpensesModal({
       }
       setDirectAmount('');
       setDirectNote('');
-      setStatusMessage({ type: 'success', text: `✓ ৳${num.toLocaleString('en-IN')} খরচ সফলভাবে সংরক্ষিত ও ড্রয়ারে সমন্বয় হয়েছে!` });
+      setStatusMessage({ type: 'success', text: `৳${num.toLocaleString('en-IN')} খরচ সফলভাবে সংরক্ষিত ও ড্রয়ারে সমন্বয় হয়েছে!` });
       setTimeout(() => setStatusMessage(null), 3000);
     } catch (err) {
       setStatusMessage({ type: 'error', text: `সংরক্ষণে ত্রুটি: ${err.message}` });
@@ -606,13 +608,19 @@ export default function ExpensesModal({
     }
   };
 
-  const handleDelete = (expense) => {
+  const handleDelete = async (expense) => {
     const expId = typeof expense === 'object' ? (expense.ExpenseID || expense.expenseId) : expense;
     const expObj = typeof expense === 'object' ? expense : expenses.find(e => (e.ExpenseID || e.expenseId) === expId);
     const amountTxt = expObj ? `৳${Number(expObj.Amount || expObj.amount || 0).toLocaleString('en-IN')}` : '';
     const catTxt = expObj ? ` (${expObj.Category || expObj.category || ''})` : '';
 
-    if (window.confirm(`আপনি কি নিশ্চিত যে ভাউচার #${expId}${catTxt} ${amountTxt} মুছে ফেলতে চান?\n\nসতর্কতা: এটি আপনার ডিভাইস এবং ক্লাউড গুগল শিট ডাটাবেস উভয় স্থান থেকেই মুছে ফেলা হবে।`)) {
+    const confirmed = await askConfirm({
+      title: 'খরচের ভাউচার মুছে ফেলুন',
+      message: `আপনি কি নিশ্চিত যে ভাউচার #${expId}${catTxt} ${amountTxt} মুছে ফেলতে চান?\n\nসতর্কতা: এটি আপনার ডিভাইস এবং ক্লাউড গুগল শিট ডাটাবেস উভয় স্থান থেকেই মুছে ফেলা হবে।`,
+      confirmLabel: 'মুছে ফেলুন',
+      isDestructive: true,
+    });
+    if (confirmed) {
       if (typeof onDeleteExpense === 'function') {
         onDeleteExpense(expId);
       }
@@ -622,7 +630,7 @@ export default function ExpensesModal({
   // CSV এক্সপোর্ট ফাংশন
   const handleExportCSV = () => {
     if (filteredExpenses.length === 0) {
-      alert('এক্সপোর্ট করার মতো কোনো খরচের রেকর্ড পাওয়া যায়নি।');
+      notifyToast('এক্সপোর্ট করার মতো কোনো খরচের রেকর্ড পাওয়া যায়নি।', 'error');
       return;
     }
 
@@ -1173,30 +1181,21 @@ export default function ExpensesModal({
 
               {/* খরচের টেবিল */}
               {filteredExpenses.length === 0 ? (
-                <div className="bg-white rounded-lg border border-dashed border-neutral-200/80 p-10 text-center">
-                  <div className="w-12 h-12 mx-auto rounded-md bg-[#F5F5F5] border border-neutral-200/80 text-[#0F172A] flex items-center justify-center mb-3">
-                    <Receipt className="w-6 h-6" />
-                  </div>
-                  <h3 className="text-base font-semibold tracking-tight text-[#111111]">কোনো খরচের রেকর্ড পাওয়া যায়নি</h3>
-                  <p className="text-xs text-[#525252] mt-1 max-w-sm mx-auto">
-                    নির্বাচিত ফিল্টারে কোনো খরচ নেই অথবা নতুন খরচ এন্ট্রি করা হয়নি।
-                  </p>
-                  <button
-                    onClick={() => {
-                      handleCancelEdit();
-                      setActiveTab('add');
-                    }}
-                    className="mt-4 px-4 py-2 bg-[#0F172A] hover:bg-slate-800 text-white rounded-md text-xs font-medium transition-colors cursor-pointer inline-flex items-center space-x-1.5 min-h-[44px] sm:min-h-[36px]"
-                  >
-                    <PlusCircle className="w-4 h-4" />
-                    <span>নতুন খরচ এন্ট্রি করুন</span>
-                  </button>
-                </div>
+                <EmptyState
+                  icon={Receipt}
+                  title="কোনো খরচের রেকর্ড পাওয়া যায়নি"
+                  description="নির্বাচিত ফিল্টারে কোনো খরচ নেই অথবা নতুন খরচ এন্ট্রি করা হয়নি।"
+                  actionLabel="নতুন খরচ এন্ট্রি করুন"
+                  onAction={() => {
+                    handleCancelEdit();
+                    setActiveTab('add');
+                  }}
+                />
               ) : (
                 <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                      <thead>
+                      <thead className="sticky top-0 z-10">
                         <tr className="bg-[#F5F5F5] text-[#525252] font-semibold border-b border-neutral-200/80 text-xs">
                           <th className="py-3 px-3.5 whitespace-nowrap">তারিখ ও ভাউচার</th>
                           <th className="py-3 px-3.5 whitespace-nowrap">ক্যাটাগরি</th>

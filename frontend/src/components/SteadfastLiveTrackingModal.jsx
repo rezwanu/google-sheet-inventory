@@ -100,7 +100,9 @@ export default function SteadfastLiveTrackingModal({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label="কুরিয়ার ট্র্যাকিং বন্ধ করুন"
             className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-2 text-[#525252] hover:text-[#111111] hover:bg-neutral-200/60 rounded-md transition-colors cursor-pointer flex items-center justify-center"
           >
             <X className="w-5 h-5" />

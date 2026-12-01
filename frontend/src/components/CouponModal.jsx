@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { askConfirm } from '../utils/uxFeedback';
 import {
   Ticket,
   Search,
@@ -778,8 +779,14 @@ export default function CouponModal({
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm(`আপনি কি নিশ্চিত যে '${coupon.CouponCode}' কুপনটি মুছে ফেলতে চান?`)) {
+                              onClick={async () => {
+                                const confirmed = await askConfirm({
+                                  title: 'কুপন মুছে ফেলুন',
+                                  message: `আপনি কি নিশ্চিত যে '${coupon.CouponCode}' কুপনটি মুছে ফেলতে চান?`,
+                                  confirmLabel: 'মুছে ফেলুন',
+                                  isDestructive: true,
+                                });
+                                if (confirmed) {
                                   onDeleteCoupon(coupon.CouponID, coupon.CouponCode);
                                 }
                               }}

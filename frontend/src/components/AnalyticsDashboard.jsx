@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { notifyToast } from '../utils/uxFeedback';
 import {
   X,
   TrendingUp,
@@ -1240,7 +1241,7 @@ export default function AnalyticsDashboard({
       document.body.removeChild(link);
       setShowExportMenu(false);
     } catch (err) {
-      alert(`CSV তৈরি ব্যর্থ হয়েছে: ${err.message}`);
+      notifyToast(`CSV তৈরি ব্যর্থ হয়েছে: ${err.message}`, 'error');
     }
   };
 

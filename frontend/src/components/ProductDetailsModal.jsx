@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { notifyToast } from '../utils/uxFeedback';
 import {
   X,
   Package,
@@ -155,7 +156,7 @@ export default function ProductDetailsModal({
       setShowDeleteConfirm(false);
       onClose();
     } catch (err) {
-      alert(`পণ্য মুছতে সমস্যা হয়েছে: ${err.message}`);
+      notifyToast(`পণ্য মুছতে সমস্যা হয়েছে: ${err.message}`, 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -231,7 +232,9 @@ export default function ProductDetailsModal({
 
             {/* ক্লোজ বাটন */}
             <button
+              type="button"
               onClick={onClose}
+              aria-label="পণ্যের বিবরণ বন্ধ করুন"
               className="min-h-[44px] sm:min-h-[36px] px-2 rounded-md text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -796,6 +799,7 @@ export default function ProductDetailsModal({
                 <button
                   type="button"
                   onClick={handleDecrement}
+                  aria-label="পরিমাণ কমান"
                   disabled={quantity <= 1}
                   className="min-h-[44px] sm:min-h-[36px] px-3 text-[#525252] hover:bg-[#F5F5F5] disabled:opacity-30 disabled:hover:bg-white transition-colors cursor-pointer"
                 >

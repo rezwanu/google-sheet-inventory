@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { notifyToast, askConfirm } from '../utils/uxFeedback';
 import {
   X,
   Layers,
@@ -297,28 +298,34 @@ export default function FabricWastageModal({
   }, [selectedProduct, selectedVariant, location, yardsPerThan]);
 
   // ফর্ম সাবমিট
-  const handleSubmitWastage = (e) => {
+  const handleSubmitWastage = async (e) => {
     e.preventDefault();
     if (!selectedProduct) {
-      alert('অনুগ্রহ করে একটি থান কাপড় নির্বাচন করুন!');
+      notifyToast('অনুগ্রহ করে একটি থান কাপড় নির্বাচন করুন!', 'error');
       return;
     }
     if (totalYards <= 0) {
-      alert('গজ বা গিরার সঠিক পরিমাণ দিন!');
+      notifyToast('গজ বা গিরার সঠিক পরিমাণ দিন!', 'error');
       return;
     }
 
     if (location === 'Godown') {
       if (thans > currentStockInfo.amount) {
-        if (!confirm(`সতর্কতা: গোডাউন ড্যামেজ থানের পরিমাণ (${thans} থান) বর্তমান গোডাউন মজুতের (${currentStockInfo.amount} থান) চেয়ে বেশি! আপনি কি নিশ্চিতভাবে স্টক সমন্বয় করতে চান?`)) {
-          return;
-        }
+        const confirmed = await askConfirm({
+          title: 'গোডাউন স্টক সতর্কতা',
+          message: `সতর্কতা: গোডাউন ড্যামেজ থানের পরিমাণ (${thans} থান) বর্তমান গোডাউন মজুতের (${currentStockInfo.amount} থান) চেয়ে বেশি! আপনি কি নিশ্চিতভাবে স্টক সমন্বয় করতে চান?`,
+          confirmLabel: 'সমন্বয় করুন',
+        });
+        if (!confirmed) return;
       }
     } else {
       if (totalYards > currentStockInfo.amount) {
-        if (!confirm(`সতর্কতা: নষ্ট/ছাঁট কাপড়ের পরিমাণ (${totalYards} গজ) বর্তমান দোকান মজুতের (${currentStockInfo.amount} গজ) চেয়ে বেশি! আপনি কি নিশ্চিতভাবে স্টক সমন্বয় করতে চান?`)) {
-          return;
-        }
+        const confirmed = await askConfirm({
+          title: 'দোকান স্টক সতর্কতা',
+          message: `সতর্কতা: নষ্ট/ছাঁট কাপড়ের পরিমাণ (${totalYards} গজ) বর্তমান দোকান মজুতের (${currentStockInfo.amount} গজ) চেয়ে বেশি! আপনি কি নিশ্চিতভাবে স্টক সমন্বয় করতে চান?`,
+          confirmLabel: 'সমন্বয় করুন',
+        });
+        if (!confirmed) return;
       }
     }
 
@@ -1333,8 +1340,14 @@ export default function FabricWastageModal({
 
                                     {onDeleteWastageRecord && (
                                       <button
-                                        onClick={() => {
-                                          if (confirm('আপনি কি নিশ্চিত যে এই রেকর্ডটি মুছে ফেলতে চান? এটি মুছে দিলে কাপড়ের স্টক পূর্বের অবস্থায় পুনরুদ্ধার হবে।')) {
+                                        onClick={async () => {
+                                          const confirmed = await askConfirm({
+                                            title: 'রেকর্ড মুছে ফেলুন',
+                                            message: 'আপনি কি নিশ্চিত যে এই রেকর্ডটি মুছে ফেলতে চান? এটি মুছে দিলে কাপড়ের স্টক পূর্বের অবস্থায় পুনরুদ্ধার হবে।',
+                                            confirmLabel: 'মুছে ফেলুন',
+                                            isDestructive: true,
+                                          });
+                                          if (confirmed) {
                                             onDeleteWastageRecord(item.WastageID);
                                           }
                                         }}
@@ -1476,8 +1489,14 @@ export default function FabricWastageModal({
 
                                 {onDeleteWastageRecord && (
                                   <button
-                                    onClick={() => {
-                                      if (confirm('আপনি কি নিশ্চিত যে এই রেকর্ডটি মুছে ফেলতে চান? এটি মুছে দিলে কাপড়ের স্টক পূর্বের অবস্থায় পুনরুদ্ধার হবে।')) {
+                                    onClick={async () => {
+                                      const confirmed = await askConfirm({
+                                        title: 'রেকর্ড মুছে ফেলুন',
+                                        message: 'আপনি কি নিশ্চিত যে এই রেকর্ডটি মুছে ফেলতে চান? এটি মুছে দিলে কাপড়ের স্টক পূর্বের অবস্থায় পুনরুদ্ধার হবে।',
+                                        confirmLabel: 'মুছে ফেলুন',
+                                        isDestructive: true,
+                                      });
+                                      if (confirmed) {
                                         onDeleteWastageRecord(item.WastageID);
                                       }
                                     }}

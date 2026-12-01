@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { EmptyState } from './ui';
 import {
   X,
   Search,
@@ -29,6 +30,7 @@ import {
   calculateTotalYards,
   formatFabricQuantity,
 } from '../utils/fabricUtils';
+import { askConfirm } from '../utils/uxFeedback';
 
 const ENTRY_TYPE_LABELS = {
   Payment: 'পরিশোধ',
@@ -862,7 +864,7 @@ ${storeName}`;
   };
 
   // ১-ক্লিক SMS তাগাদা
-  const handleSendSmsReminder = (customer) => {
+  const handleSendSmsReminder = async (customer) => {
     if (!customer || !customer.Phone) {
       if (showToast) showToast('গ্রাহকের মোবাইল নম্বর পাওয়া যায়নি।', 'warning');
       return;
@@ -874,7 +876,12 @@ ${storeName}`;
     const message = `Prio ${customer.CustomerName || 'Grahok'}, ${storeName}-e apnar bokeya tk ${due} porishodher onurodh roilo. Helpline: ${storePhone}`;
 
     if (onSendSms) {
-      if (window.confirm(`${customer.CustomerName}-কে কি বকেয়া তাগাদা SMS পাঠানো হবে?\n\nমেসেজ: "${message}"`)) {
+      const confirmed = await askConfirm({
+        title: 'বকেয়া তাগাদা SMS পাঠান',
+        message: `${customer.CustomerName}-কে কি বকেয়া তাগাদা SMS পাঠানো হবে?\n\nমেসেজ: "${message}"`,
+        confirmLabel: 'SMS পাঠান',
+      });
+      if (confirmed) {
         onSendSms({
           customerName: customer.CustomerName,
           customerPhone: customer.Phone,
@@ -1143,7 +1150,7 @@ ${storeName}`;
             <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
-                  <thead>
+                  <thead className="sticky top-0 z-10">
                     <tr className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium uppercase text-[10px]">
                       <th className="p-3 pl-4">তারিখ ও সময়</th>
                       <th className="p-3">গ্রাহকের নাম ও ফোন</th>
@@ -1158,8 +1165,8 @@ ${storeName}`;
                   <tbody className="divide-y divide-neutral-200/80 font-medium text-[#525252]">
                     {filteredTransactions.length === 0 ? (
                       <tr>
-                        <td colSpan="8" className="p-8 text-center text-[#737373] font-medium">
-                          কোনো লেনদেন রেকর্ড পাওয়া যায়নি।
+                        <td colSpan="8" className="p-4">
+                          <EmptyState compact title="কোনো লেনদেন রেকর্ড পাওয়া যায়নি।" />
                         </td>
                       </tr>
                     ) : (
@@ -1246,10 +1253,12 @@ ${storeName}`;
             /* ৪.২ কাস্টমার বকেয়া রেজিস্টার কার্ড তালিকা */
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredCustomers.length === 0 ? (
-                <div className="col-span-full bg-white rounded-lg p-10 text-center border border-neutral-200/80">
-                  <CheckCircle2 className="w-12 h-12 text-[#15803D] mx-auto mb-3" />
-                  <h3 className="text-base font-semibold tracking-tight text-[#111111]">কোনো বকেয়া রেকর্ড পাওয়া যায়নি!</h3>
-                  <p className="text-xs text-[#525252] mt-1">সব কাস্টমারের হিসাব পরিশোধিত রয়েছে অথবা সার্চের সাথে কোনো গ্রাহক মিলেনি।</p>
+                <div className="col-span-full">
+                  <EmptyState
+                    icon={CheckCircle2}
+                    title="কোনো বকেয়া রেকর্ড পাওয়া যায়নি!"
+                    description="সব কাস্টমারের হিসাব পরিশোধিত রয়েছে অথবা সার্চের সাথে কোনো গ্রাহক মিলেনি।"
+                  />
                 </div>
               ) : (
                 filteredCustomers.map((cust) => {
@@ -2420,7 +2429,7 @@ ${storeName}`;
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
-                  <thead>
+                  <thead className="sticky top-0 z-10">
                     <tr className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium uppercase text-[10px]">
                       <th className="p-2.5">তারিখ</th>
                       <th className="p-2.5">বিবরণ / মেমো নং</th>
@@ -2433,8 +2442,8 @@ ${storeName}`;
                   <tbody className="divide-y divide-neutral-200/80 font-medium text-[#525252]">
                     {statementTransactions.length === 0 ? (
                       <tr>
-                        <td colSpan="6" className="p-6 text-center text-[#737373]">
-                          কোনো লেনদেন পাওয়া যায়নি।
+                        <td colSpan="6" className="p-4">
+                          <EmptyState compact title="কোনো লেনদেন পাওয়া যায়নি।" />
                         </td>
                       </tr>
                     ) : (

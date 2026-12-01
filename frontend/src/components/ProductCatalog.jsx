@@ -18,7 +18,9 @@ import {
   PauseCircle,
   Edit3,
   Trash2,
-  Receipt
+  Receipt,
+  ShoppingCart,
+  ArrowRight
 } from 'lucide-react';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import { calculateExpiryStatus } from '../services/storage';
@@ -41,6 +43,7 @@ export default function ProductCatalog({
   onAddToCart,
   onUpdateCartQuantity,
   onRemoveFromCart,
+  onOpenCartDrawer,
   cartItems = [],
   onOpenProductDetails,
   onOpenInvoiceLookup,
@@ -928,7 +931,7 @@ export default function ProductCatalog({
           <div className="bg-white border border-neutral-200/80 rounded-lg overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr className="bg-[#FAFAFA] border-b border-neutral-200/80 text-[#525252] text-[11px] font-medium">
                     <th className="py-2.5 px-4">Product / SKU</th>
                     <th className="py-2.5 px-3">Category</th>
@@ -1123,6 +1126,41 @@ export default function ProductCatalog({
         isDestructive={true}
         isProcessing={isDeleting}
       />
+
+      {/* মোবাইল স্টিকি বটম থাম্ব কার্ট বার (UX-3) */}
+      {cartItems.length > 0 && typeof onOpenCartDrawer === 'function' && (
+        <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white/95 backdrop-blur-sm border-t border-neutral-200 px-3 py-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+          <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-md bg-emerald-50 border border-emerald-200/80 text-[#15803D] flex items-center justify-center shrink-0">
+                <ShoppingCart className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#111111] truncate">
+                  {cartItems.reduce((sum, ci) => sum + (Number(ci.quantity) || 1), 0)} আইটেম কার্টে
+                </div>
+                <div className="text-[11px] font-mono tabular-nums font-bold text-[#15803D]">
+                  মোট: {currencySymbol}
+                  {Math.round(
+                    cartItems.reduce(
+                      (sum, ci) => sum + (Number(ci.sellingPrice ?? ci.SellingPrice ?? 0) * (Number(ci.quantity) || 1)),
+                      0
+                    )
+                  ).toLocaleString('en-IN')}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenCartDrawer}
+              className="min-h-[44px] px-4 py-2 rounded-md bg-[#15803D] hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0 flex items-center gap-1.5"
+            >
+              <span>কার্ট ও বিল দেখুন</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ক্যামেরা বারকোড স্ক্যানার মডাল */}
       <BarcodeScannerModal

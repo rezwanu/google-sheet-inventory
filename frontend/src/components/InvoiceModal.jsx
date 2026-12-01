@@ -3,6 +3,7 @@ import { X, Printer, MessageCircle } from 'lucide-react';
 import { extractAndNormalizeItems, getDriveImageCandidates } from '../services/storage';
 import { formatFabricQuantity } from '../utils/fabricUtils';
 import { generateWhatsAppInvoiceText, openWhatsAppInvoice } from '../utils/whatsappUtils';
+import { askPrompt } from '../utils/uxFeedback';
 
 export default function InvoiceModal({
   isOpen,
@@ -61,12 +62,18 @@ export default function InvoiceModal({
     window.print();
   };
 
-  const handleSendWhatsApp = () => {
+  const handleSendWhatsApp = async () => {
     if (!saleData) return;
     const phone = saleData.CustomerPhone || saleData.customerPhone || '';
     let targetPhone = phone;
     if (!targetPhone) {
-      targetPhone = window.prompt('কাস্টমারের হোয়াটসঅ্যাপ মোবাইল নম্বর লিখুন (যেমন: 017xxxxxxxx):', '');
+      targetPhone = await askPrompt({
+        title: 'হোয়াটসঅ্যাপে ইনভয়েস পাঠান',
+        label: 'কাস্টমারের হোয়াটসঅ্যাপ মোবাইল নম্বর',
+        placeholder: 'যেমন: 017xxxxxxxx',
+        inputType: 'tel',
+        confirmLabel: 'মেসেজ তৈরি করুন',
+      });
       if (!targetPhone) return;
     }
     const text = generateWhatsAppInvoiceText({
@@ -135,7 +142,8 @@ export default function InvoiceModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#525252] hover:text-[#111111] rounded-md border border-neutral-200/80 hover:bg-neutral-100 cursor-pointer"
+              aria-label="ইনভয়েস প্রিভিউ বন্ধ করুন"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center text-[#525252] hover:text-[#111111] rounded-md border border-neutral-200/80 hover:bg-neutral-100 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

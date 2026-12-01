@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   ArrowDownRight,
@@ -8,7 +8,8 @@ import {
   Lock,
   AlertTriangle,
   Receipt,
-  CheckCircle2
+  CheckCircle2,
+  X
 } from 'lucide-react';
 import { StatusBadge, KpiSkeletonStrip, TableSkeletonRows, EmptyState } from './ui';
 import { normalizeSale } from '../services/storage';
@@ -24,6 +25,7 @@ export default function OverviewDashboard({
   salesHistory = [],
   orders = [],
   expenses = [],
+  settings = {},
   currencySymbol = '৳',
   activeUser = null,
   isPinAuthorized = false,
@@ -34,6 +36,29 @@ export default function OverviewDashboard({
   onReprintInvoice,
 }) {
   const isAdmin = isAdminUser(activeUser) || isPinAuthorized;
+  const [isChecklistDismissed, setIsChecklistDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('ux_onboarding_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const onboardingSteps = useMemo(() => {
+    const hasStoreName = Boolean(settings?.StoreName && settings.StoreName.trim() && settings.StoreName !== 'Enterprise POS');
+    const hasApi = Boolean(settings?.apiUrl && settings.apiUrl.trim());
+    const hasProduct = Array.isArray(products) && products.length > 0;
+    const hasSaleOrOrder = (Array.isArray(salesHistory) && salesHistory.length > 0) || (Array.isArray(orders) && orders.length > 0);
+    return [
+      { id: 'store', label: 'দোকানের নাম ও লোগো সেটআপ', done: hasStoreName, action: () => onNavigate?.('settings') },
+      { id: 'api', label: 'Google Sheet API সংযোগ', done: hasApi, action: () => onNavigate?.('settings') },
+      { id: 'prod', label: 'প্রথম পণ্য ক্যাটালগে যুক্ত করুন', done: hasProduct, action: () => onNavigate?.('inventory') },
+      { id: 'sale', label: 'POS টার্মিনালে প্রথম বিক্রয় সম্পন্ন করুন', done: hasSaleOrOrder, action: () => onNavigate?.('pos') },
+    ];
+  }, [settings, products, salesHistory, orders, onNavigate]);
+
+  const completedOnboardingCount = onboardingSteps.filter((s) => s.done).length;
+  const showOnboardingCard = isAdmin && !isChecklistDismissed && completedOnboardingCount < onboardingSteps.length;
 
   const formatMoney = (val) => {
     const num = Number(val) || 0;
@@ -198,6 +223,58 @@ export default function OverviewDashboard({
           </button>
         </div>
       </div>
+
+      {/* ০. হোয়াইট-লেবেল অনবোর্ডিং সেটআপ চেকলিস্ট (UX-5) */}
+      {showOnboardingCard && (
+        <div className="bg-white border border-neutral-200/80 rounded-lg p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-xs font-semibold text-[#111111]">
+                দোকান সেটআপ চেকলিস্ট ({completedOnboardingCount}/{onboardingSteps.length} সম্পন্ন)
+              </h2>
+              <p className="text-[11px] text-[#525252] mt-0.5">
+                দ্রুত শুরু করতে নিচের বাকি ধাপগুলো সম্পন্ন করুন
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsChecklistDismissed(true);
+                try {
+                  localStorage.setItem('ux_onboarding_dismissed', '1');
+                } catch {}
+              }}
+              aria-label="সেটআপ চেকলিস্ট লুকান"
+              className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-md text-[#737373] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="w-full h-1.5 bg-neutral-100 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-[#15803D] transition-all duration-300"
+              style={{ width: `${Math.round((completedOnboardingCount / onboardingSteps.length) * 100)}%` }}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {onboardingSteps.map((step) => (
+              <button
+                key={step.id}
+                type="button"
+                onClick={step.action}
+                className={`min-h-[44px] px-3 py-2 rounded-md border text-left text-xs flex items-center gap-2 transition-colors cursor-pointer ${
+                  step.done
+                    ? 'bg-emerald-50/70 border-emerald-200/80 text-[#15803D]'
+                    : 'bg-[#FAFAFA] border-neutral-200/80 text-[#111111] hover:bg-neutral-100'
+                }`}
+              >
+                <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${step.done ? 'text-[#15803D]' : 'text-[#737373]'}`} />
+                <span className={step.done ? 'line-through opacity-80' : 'font-medium'}>{step.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ১. ৪-মেট্রিক KPI স্ট্রিপ */}
       {isLoading ? (

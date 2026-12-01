@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { askConfirm } from '../utils/uxFeedback';
 import {
   X,
   Search,
@@ -473,8 +474,14 @@ export default function AbandonedCartModal({
                         {/* Delete Cart */}
                         {onDeleteCart && (
                           <button
-                            onClick={() => {
-                              if (window.confirm('আপনি কি নিশ্চিত যে এই অসম্পূর্ণ কার্ট রেকর্ডটি মুছে ফেলতে চান?')) {
+                            onClick={async () => {
+                              const confirmed = await askConfirm({
+                                title: 'অসম্পূর্ণ কার্ট মুছে ফেলুন',
+                                message: 'আপনি কি নিশ্চিত যে এই অসম্পূর্ণ কার্ট রেকর্ডটি মুছে ফেলতে চান?',
+                                confirmLabel: 'মুছে ফেলুন',
+                                isDestructive: true,
+                              });
+                              if (confirmed) {
                                 onDeleteCart(cart.CartID);
                               }
                             }}

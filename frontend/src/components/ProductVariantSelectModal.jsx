@@ -268,6 +268,7 @@ export default function ProductVariantSelectModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="ভ্যারিয়েন্ট নির্বাচন বন্ধ করুন"
             className="min-h-[44px] sm:min-h-[36px] px-2 rounded-md flex items-center justify-center text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />

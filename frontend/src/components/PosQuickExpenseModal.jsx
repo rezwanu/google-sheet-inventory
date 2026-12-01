@@ -80,7 +80,7 @@ export default function PosQuickExpenseModal({
         await onSaveExpense(payload);
       }
 
-      setFeedback({ type: 'success', text: `✓ ${preset.title} ক্যাশ ড্রয়ার থেকে কর্তন সফল!` });
+      setFeedback({ type: 'success', text: `${preset.title} ক্যাশ ড্রয়ার থেকে কর্তন সফল!` });
       setTimeout(() => {
         if (onClose) onClose();
       }, 700);
@@ -118,7 +118,7 @@ export default function PosQuickExpenseModal({
         await onSaveExpense(payload);
       }
 
-      setFeedback({ type: 'success', text: `✓ ${currencySymbol}${numAmount} খরচ ক্যাশ ড্রয়ার থেকে সমন্বিত হয়েছে!` });
+      setFeedback({ type: 'success', text: `${currencySymbol}${numAmount} খরচ ক্যাশ ড্রয়ার থেকে সমন্বিত হয়েছে!` });
       setTimeout(() => {
         if (onClose) onClose();
       }, 700);
@@ -157,6 +157,7 @@ export default function PosQuickExpenseModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="পপআপ বন্ধ করুন"
             className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-md bg-white border border-neutral-200/80 hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />

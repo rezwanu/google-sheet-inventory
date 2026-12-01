@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
 import {
   X,
   Plus,
@@ -84,6 +85,10 @@ export default function PurchaseOrdersModal({
   // Voucher / Printable Memo Preview State
   const [viewingPO, setViewingPO] = useState(null);
 
+  useUnsavedChangesGuard(
+    Boolean((isOpen || embedded) && activeTab === 'create' && (orderItems.length > 0 || selectedSupplierId || notes.trim()))
+  );
+
   // Filtered Suppliers Map for quick lookup
   const suppliersMap = useMemo(() => {
     const map = {};
@@ -158,11 +163,11 @@ export default function PurchaseOrdersModal({
     if (!prod) return;
 
     if (itemQuantity <= 0) {
-      alert('সঠিক সংখ্যা (Quantity) দিন!');
+      notifyToast('সঠিক সংখ্যা (Quantity) দিন!', 'error');
       return;
     }
     if (itemUnitCost < 0) {
-      alert('সঠিক ক্রয়মূল্য দিন!');
+      notifyToast('সঠিক ক্রয়মূল্য দিন!', 'error');
       return;
     }
 
@@ -630,8 +635,14 @@ export default function PurchaseOrdersModal({
                                   {isOrdered && onUpdatePOStatus && (
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        if (window.confirm(`আপনি কি নিশ্চিত যে "${po.PONumber}" অর্ডারটি বাতিল করতে চান?`)) {
+                                      onClick={async () => {
+                                        const confirmed = await askConfirm({
+                                          title: 'অর্ডার বাতিল করুন',
+                                          message: `আপনি কি নিশ্চিত যে "${po.PONumber}" অর্ডারটি বাতিল করতে চান?`,
+                                          confirmLabel: 'অর্ডার বাতিল করুন',
+                                          isDestructive: true,
+                                        });
+                                        if (confirmed) {
                                           onUpdatePOStatus(po.PONumber, 'Cancelled');
                                         }
                                       }}

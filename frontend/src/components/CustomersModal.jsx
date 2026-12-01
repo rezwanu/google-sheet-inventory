@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import { notifyToast } from '../utils/uxFeedback';
+import { EmptyState } from './ui';
 import {
   Users,
   Search,
@@ -222,7 +224,7 @@ export default function CustomersModal({
   const handleSubmitNewCustomer = (e) => {
     e.preventDefault();
     if (!newCustomer.CustomerName.trim()) {
-      alert('অনুগ্রহ করে গ্রাহকের নাম লিখুন!');
+      notifyToast('অনুগ্রহ করে গ্রাহকের নাম লিখুন!', 'error');
       return;
     }
 
@@ -827,28 +829,17 @@ export default function CustomersModal({
         {/* ================= গ্রাহক তালিকা বডি (গ্রিড / টেবিল) ================= */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-5 min-h-0 bg-[#FAFAFA]">
           {filteredCustomers.length === 0 ? (
-            <div className="py-16 px-4 text-center max-w-md mx-auto bg-white rounded-lg border border-neutral-200/80">
-              <div className="w-14 h-14 rounded-lg bg-[#F5F5F5] border border-neutral-200/80 text-[#0F172A] flex items-center justify-center mx-auto mb-3.5">
-                <Users className="w-7 h-7 stroke-[1.5]" />
-              </div>
-              <h4 className="text-sm font-semibold tracking-tight text-[#111111] mb-1">
-                কোনো গ্রাহক খুঁজে পাওয়া যায়নি
-              </h4>
-              <p className="text-xs text-[#525252] leading-relaxed mb-4">
-                {searchQuery
+            <EmptyState
+              icon={Users}
+              title="কোনো গ্রাহক খুঁজে পাওয়া যায়নি"
+              description={
+                searchQuery
                   ? `'${searchQuery}' অনুসন্ধানের সাথে মিল রেখে কোনো গ্রাহক মেলেনি। ফিল্টার বা কীওয়ার্ড পরিবর্তন করে দেখুন।`
-                  : 'এখনও কোনো গ্রাহক ডাটাবেসে নিবন্ধিত হয়নি। উপরে "নতুন গ্রাহক যোগ" বাটনে ক্লিক করে গ্রাহক যোগ করুন।'}
-              </p>
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 text-xs font-medium text-white bg-[#0F172A] hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
-                >
-                  সার্চ রিসেট করুন
-                </button>
-              )}
-            </div>
+                  : 'এখনও কোনো গ্রাহক ডাটাবেসে নিবন্ধিত হয়নি। উপরে "নতুন গ্রাহক যোগ" বাটনে ক্লিক করে গ্রাহক যোগ করুন।'
+              }
+              actionLabel={searchQuery ? 'সার্চ রিসেট করুন' : undefined}
+              onAction={searchQuery ? () => setSearchQuery('') : undefined}
+            />
           ) : viewMode === 'grid' ? (
             /* ================= ভিউ ১: প্রিমিয়াম কার্ড গ্রিড ================= */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1056,7 +1047,7 @@ export default function CustomersModal({
             <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium uppercase text-[10px]">
+                  <thead className="sticky top-0 z-10 bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium uppercase text-[10px]">
                     <tr>
                       <th className="py-3 px-4">গ্রাহকের নাম ও আইডি</th>
                       <th className="py-3 px-3">CRM সেগমেন্ট</th>

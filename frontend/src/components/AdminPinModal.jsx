@@ -104,6 +104,7 @@ export default function AdminPinModal({
         <button
           type="button"
           onClick={onClose}
+          aria-label="পপআপ বন্ধ করুন"
           className="absolute right-4 top-4 min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] text-[#737373] hover:text-[#111111] p-1.5 rounded-md hover:bg-[#F5F5F5] transition-colors flex items-center justify-center cursor-pointer"
         >
           <X className="w-5 h-5" />

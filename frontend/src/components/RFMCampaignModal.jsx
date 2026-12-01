@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { notifyToast, askConfirm } from '../utils/uxFeedback';
 import {
   X,
   Send,
@@ -135,13 +136,16 @@ export default function RFMCampaignModal({
   const handleDispatchCampaign = async () => {
     const targetList = displayedCustomers.filter((c) => selectedPhones.has(c.phone));
     if (targetList.length === 0) {
-      alert('অনুগ্রহ করে অন্তত ১ জন গ্রাহককে নির্বাচন করুন।');
+      notifyToast('অনুগ্রহ করে অন্তত ১ জন গ্রাহককে নির্বাচন করুন।', 'error');
       return;
     }
 
-    if (!confirm(`${targetList.length} জন গ্রাহককে এই এসএমএস ক্যাম্পেইন পাঠাতে চান? মোট এসএমএস গণনা: ${targetList.length * smsCount}টি।`)) {
-      return;
-    }
+    const confirmed = await askConfirm({
+      title: 'এসএমএস ক্যাম্পেইন নিশ্চিতকরণ',
+      message: `${targetList.length} জন গ্রাহককে এই এসএমএস ক্যাম্পেইন পাঠাতে চান? মোট এসএমএস গণনা: ${targetList.length * smsCount}টি।`,
+      confirmLabel: 'ক্যাম্পেইন পাঠান',
+    });
+    if (!confirmed) return;
 
     setIsSending(true);
     try {
@@ -159,21 +163,21 @@ export default function RFMCampaignModal({
       };
 
       if (typeof onSendBulkSmsCampaign !== 'function') {
-        alert('SMS ক্যাম্পেইন ডিসপ্যাচ সার্ভিস কনফিগার করা নেই।');
+        notifyToast('SMS ক্যাম্পেইন ডিসপ্যাচ সার্ভিস কনফিগার করা নেই।', 'error');
         return;
       }
 
       const result = await onSendBulkSmsCampaign(payload);
       if (result && result.success) {
         setCampaignHistory(getLocalCampaigns());
-        alert(`সফলভাবে ${result.count || targetList.length} জন গ্রাহকের কাছে এসএমএস ক্যাম্পেইন পাঠানো হয়েছে!`);
+        notifyToast(`সফলভাবে ${result.count || targetList.length} জন গ্রাহকের কাছে এসএমএস ক্যাম্পেইন পাঠানো হয়েছে!`, 'success');
         setActiveTab('history');
         setSelectedPhones(new Set());
       } else {
-        alert(`ক্যাম্পেইন পাঠানো যায়নি: ${result?.message || 'SMS গেটওয়ে কনফিগারেশন যাচাই করুন।'}`);
+        notifyToast(`ক্যাম্পেইন পাঠানো যায়নি: ${result?.message || 'SMS গেটওয়ে কনফিগারেশন যাচাই করুন।'}`, 'error');
       }
     } catch (e) {
-      alert(`ক্যাম্পেইন প্রেরণে সমস্যা: ${e.message}`);
+      notifyToast(`ক্যাম্পেইন প্রেরণে সমস্যা: ${e.message}`, 'error');
     } finally {
       setIsSending(false);
     }

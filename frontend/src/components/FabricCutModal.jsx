@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { notifyToast } from '../utils/uxFeedback';
 import {
   X,
   Scissors,
@@ -107,7 +108,7 @@ export default function FabricCutModal({
     if (totalYards <= 0) return;
     if (isOverStock && maxSelectable > 0) return;
     if (isBelowFloor) {
-      alert(`দামাদামির সীমা লঙ্ঘন: এই কাপড়ের নূন্যতম বিক্রয়মূল্য ${currencySymbol}${floorPrice.toFixed(2)} এর নিচে বিক্রি করা যাবে না!`);
+      notifyToast(`দামাদামির সীমা লঙ্ঘন: এই কাপড়ের নূন্যতম বিক্রয়মূল্য ${currencySymbol}${floorPrice.toFixed(2)} এর নিচে বিক্রি করা যাবে না!`, 'error');
       return;
     }
 

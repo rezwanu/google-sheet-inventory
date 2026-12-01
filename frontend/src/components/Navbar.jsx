@@ -63,6 +63,7 @@ export default function Navbar({
   onOpenInvoiceLookup,
   isDark = false,
   onToggleTheme,
+  onOpenCommandPalette,
 }) {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
@@ -239,9 +240,14 @@ export default function Navbar({
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-[#737373] bg-white border border-neutral-200 rounded-xs">
-                  /
-                </kbd>
+                <button
+                  type="button"
+                  onClick={() => onOpenCommandPalette?.()}
+                  title="কুইক কমান্ড ও সার্চ (Ctrl+K)"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-[#737373] hover:text-[#111111] bg-white border border-neutral-200 rounded-xs cursor-pointer"
+                >
+                  ⌘K
+                </button>
               )}
             </div>
           </div>
