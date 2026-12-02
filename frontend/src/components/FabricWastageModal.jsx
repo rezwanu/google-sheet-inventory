@@ -610,9 +610,7 @@ export default function FabricWastageModal({
             <div className="space-y-4">
               <div className="p-4 bg-amber-50 rounded-lg border border-amber-200 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center space-x-3">
-                  <div className="p-2.5 bg-white border border-amber-200 text-[#B45309] rounded-md">
-                    <Scissors className="w-5 h-5" />
-                  </div>
+                  <Scissors className="w-5 h-5 text-[#B45309] shrink-0" />
                   <div>
                     <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
                       দোকানে চলমান থানের শেষ ছাঁট কাপড়ের খতিয়ান
@@ -650,9 +648,7 @@ export default function FabricWastageModal({
                           {/* প্যারেন্ট কাপড়ের হেডার */}
                           <div className="p-3.5 sm:p-4 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center space-x-2.5">
-                              <div className="p-2 bg-white border border-amber-200 text-[#B45309] rounded-md">
-                                <Layers className="w-4 h-4" />
-                              </div>
+                              <Layers className="w-4 h-4 text-[#B45309] shrink-0" />
                               <div>
                                 <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
                                   <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-100 text-[#B45309] border border-amber-200 uppercase tracking-wide">
@@ -712,9 +708,7 @@ export default function FabricWastageModal({
                                           #{v?.Barcode || p.Barcode || '—'}
                                         </span>
                                       </div>
-                                      <span className="p-1 bg-amber-50 text-[#B45309] border border-amber-200 rounded-md">
-                                        <Scissors className="w-3.5 h-3.5" />
-                                      </span>
+                                      <Scissors className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
                                     </div>
 
                                     <div className="p-2.5 bg-amber-50 rounded-md border border-amber-200 space-y-1">
@@ -819,9 +813,7 @@ export default function FabricWastageModal({
                                 #{p.Barcode || p.ProductID}
                               </span>
                             </div>
-                            <span className="p-1.5 bg-amber-50 text-[#B45309] border border-amber-200 rounded-md">
-                              <Scissors className="w-4 h-4" />
-                            </span>
+                            <Scissors className="w-4 h-4 text-[#B45309] shrink-0" />
                           </div>
 
                           <div className="p-2.5 bg-amber-50 rounded-md border border-amber-200 space-y-1">
@@ -960,9 +952,7 @@ export default function FabricWastageModal({
                               বারকোড: {b.BundleBarcode || b.WastageID}
                             </span>
                           </div>
-                          <span className="p-1.5 bg-[#F5F5F5] text-[#525252] border border-neutral-200/80 rounded-md">
-                            <Tag className="w-4 h-4" />
-                          </span>
+                          <Tag className="w-4 h-4 text-[#525252] shrink-0" />
                         </div>
 
                         <div className="p-2.5 bg-[#FAFAFA] rounded-md border border-neutral-200/80 space-y-1 text-xs">
@@ -1172,9 +1162,7 @@ export default function FabricWastageModal({
                       {/* গ্রুপ হেডার */}
                       <div className="p-3.5 bg-[#FAFAFA] border-b border-neutral-200/80 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center space-x-2.5">
-                          <div className="p-2 bg-white border border-neutral-200/80 text-[#0F172A] rounded-md">
-                            <Layers className="w-4 h-4" />
-                          </div>
+                          <Layers className="w-4 h-4 text-[#525252] shrink-0" />
                           <div>
                             <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
                               <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#F5F5F5] text-[#111111] border border-neutral-200/80 uppercase tracking-wide">
@@ -1222,7 +1210,7 @@ export default function FabricWastageModal({
                       {/* রেকর্ড সাব-টেবিল */}
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs">
-                          <thead>
+                          <thead className="sticky top-0 z-10">
                             <tr className="bg-[#FAFAFA] border-b border-neutral-200/80 text-[#525252] font-semibold text-[10.5px]">
                               <th className="p-3 pl-4">তারিখ ও আইডি</th>
                               {grp.hasVariants && <th className="p-3">ভ্যারিয়েন্ট</th>}
@@ -1372,7 +1360,7 @@ export default function FabricWastageModal({
                 <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
-                      <thead>
+                      <thead className="sticky top-0 z-10">
                         <tr className="bg-[#FAFAFA] border-b border-neutral-200/80 text-[#525252] font-semibold text-[11px] uppercase tracking-wider">
                           <th className="p-3.5">তারিখ ও আইডি</th>
                           <th className="p-3.5">কাপড়ের বিবরণ ও ভ্যারিয়েন্ট</th>

@@ -265,7 +265,7 @@ export default function BulkCourierDispatchModal({
             <div className="border border-neutral-200/80 rounded-lg overflow-hidden bg-white">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead>
+                  <thead className="sticky top-0 z-10">
                     <tr className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium">
                       <th className="py-2.5 px-3 w-10 text-center">
                         <span className="sr-only">সিলেক্ট</span>

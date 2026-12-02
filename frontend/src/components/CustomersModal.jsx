@@ -288,7 +288,7 @@ export default function CustomersModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-50 overflow-y-auto bg-neutral-900/40 flex items-center justify-center p-2 sm:p-4"}>
-      <div className={embedded ? "bg-white rounded-lg w-full border border-neutral-200/80 overflow-hidden flex flex-col flex-1 min-h-[calc(100vh-6.5rem)] relative" : "bg-white rounded-lg max-w-5xl w-full border border-neutral-200/80 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200 relative"}>
+      <div className={embedded ? "bg-white rounded-lg w-full border border-neutral-200/80 overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)] relative" : "bg-white rounded-lg max-w-5xl w-full border border-neutral-200/80 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200 relative"}>
         
         {/* ================= হেডার সেকশন ================= */}
         <div className="p-4 sm:p-5 border-b border-neutral-200/80 bg-[#FAFAFA] flex flex-wrap items-center justify-between gap-3 shrink-0">

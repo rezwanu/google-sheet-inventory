@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { askConfirm } from '../utils/uxFeedback';
+import { EmptyState } from './ui';
 import {
   X,
   Search,
@@ -158,14 +159,12 @@ export default function AbandonedCartModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-neutral-900/40 animate-fadeIn"}>
-      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] flex flex-col overflow-hidden" : "bg-white rounded-lg w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden border border-neutral-200/80"}>
+      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] flex flex-col overflow-hidden" : "bg-white rounded-lg w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden border border-neutral-200/80"}>
         
         {/* Modal Header */}
         <div className="px-5 py-4 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-white rounded-md border border-neutral-200/80 text-[#0F172A] shrink-0">
-              <ShoppingBag className="w-5 h-5" />
-            </div>
+            <ShoppingBag className="w-5 h-5 text-[#111111] shrink-0" />
             <div>
               <h2 className="text-lg sm:text-xl font-semibold tracking-tight text-[#111111] flex flex-wrap items-center gap-2">
                 <span>ড্রপ-অফ ও অসম্পূর্ণ কার্ট রিকভারি</span>
@@ -205,9 +204,7 @@ export default function AbandonedCartModal({
               <div className="text-xs text-[#525252] font-medium">মোট ড্রপ-অফ</div>
               <div className="text-xl font-semibold text-[#111111] font-mono tabular-nums mt-0.5">{stats.totalCarts} টি</div>
             </div>
-            <div className="p-2 bg-[#F5F5F5] text-[#0F172A] border border-neutral-200/80 rounded-md">
-              <ShoppingCart className="w-5 h-5" />
-            </div>
+            <ShoppingCart className="w-5 h-5 text-[#737373] shrink-0" />
           </div>
 
           <div className="bg-white p-3.5 rounded-lg border border-neutral-200/80 flex items-center justify-between">
@@ -215,9 +212,7 @@ export default function AbandonedCartModal({
               <div className="text-xs text-[#B45309] font-medium">অপেক্ষমাণ রিকভারি</div>
               <div className="text-xl font-semibold text-[#B45309] font-mono tabular-nums mt-0.5">{stats.pendingCount} টি</div>
             </div>
-            <div className="p-2 bg-amber-50 text-[#B45309] border border-amber-200/80 rounded-md">
-              <Clock className="w-5 h-5" />
-            </div>
+            <Clock className="w-5 h-5 text-[#737373] shrink-0" />
           </div>
 
           <div className="bg-white p-3.5 rounded-lg border border-neutral-200/80 flex items-center justify-between">
@@ -225,9 +220,7 @@ export default function AbandonedCartModal({
               <div className="text-xs text-[#15803D] font-medium">সফল রিকভারি</div>
               <div className="text-xl font-semibold text-[#15803D] font-mono tabular-nums mt-0.5">{stats.recoveredCount} টি</div>
             </div>
-            <div className="p-2 bg-emerald-50 text-[#15803D] border border-emerald-200/80 rounded-md">
-              <CheckCircle className="w-5 h-5" />
-            </div>
+            <CheckCircle className="w-5 h-5 text-[#737373] shrink-0" />
           </div>
 
           <div className="bg-white p-3.5 rounded-lg border border-neutral-200/80 flex items-center justify-between">
@@ -237,9 +230,7 @@ export default function AbandonedCartModal({
                 {currencySymbol}{stats.pendingRevenue.toLocaleString()}
               </div>
             </div>
-            <div className="p-2 bg-[#F5F5F5] text-[#0F172A] border border-neutral-200/80 rounded-md">
-              <DollarSign className="w-5 h-5" />
-            </div>
+            <DollarSign className="w-5 h-5 text-[#737373] shrink-0" />
           </div>
         </div>
 
@@ -313,15 +304,11 @@ export default function AbandonedCartModal({
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-[#FAFAFA]">
           {filteredCarts.length === 0 ? (
-            <div className="text-center py-16 px-4 bg-white rounded-lg border border-neutral-200/80">
-              <div className="w-14 h-14 bg-[#F5F5F5] rounded-lg flex items-center justify-center mx-auto text-[#0F172A] mb-3 border border-neutral-200/80">
-                <ShoppingCart className="w-7 h-7" />
-              </div>
-              <h3 className="text-base font-semibold tracking-tight text-[#111111]">কোনো ড্রপ-অফ কার্ট পাওয়া যায়নি</h3>
-              <p className="text-xs text-[#525252] max-w-sm mx-auto mt-1">
-                গ্রাহকরা চেকআউট পেজে মোবাইল নম্বর দেওয়ার পর যদি অর্ডার সম্পন্ন না করে ফিরে যান, তবে তা স্বয়ংক্রিয়ভাবে এখানে তালিকাভুক্ত হবে।
-              </p>
-            </div>
+            <EmptyState
+              icon={ShoppingCart}
+              title="কোনো ড্রপ-অফ কার্ট পাওয়া যায়নি"
+              description="গ্রাহকরা চেকআউট পেজে মোবাইল নম্বর দেওয়ার পর যদি অর্ডার সম্পন্ন না করে ফিরে যান, তবে তা স্বয়ংক্রিয়ভাবে এখানে তালিকাভুক্ত হবে।"
+            />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredCarts.map((cart) => {

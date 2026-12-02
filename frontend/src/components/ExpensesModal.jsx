@@ -681,7 +681,7 @@ export default function ExpensesModal({
       <div
         className={
           embedded
-            ? "bg-white w-full flex-1 min-h-[calc(100vh-6.5rem)] rounded-lg flex flex-col overflow-hidden border border-neutral-200/80"
+            ? "bg-white w-full flex-1 min-h-[calc(100dvh-6.5rem)] rounded-lg flex flex-col overflow-hidden border border-neutral-200/80"
             : "bg-white w-full max-w-5xl rounded-lg flex flex-col max-h-[94vh] overflow-hidden border border-neutral-200/80"
         }
       >
@@ -1193,7 +1193,67 @@ export default function ExpensesModal({
                 />
               ) : (
                 <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col">
-                  <div className="overflow-x-auto">
+                  {/* মোবাইল (< md) স্ট্যাকড কার্ড ফ্যালব্যাক */}
+                  <div className="md:hidden divide-y divide-neutral-200/80">
+                    {paginatedExpenses.map((exp, idx) => {
+                      const catObj = EXPENSE_CATEGORIES.find(c => c.id === exp.Category) || {
+                        name: exp.Category || 'Other',
+                        color: 'text-[#525252] bg-[#F5F5F5] border-neutral-200/80'
+                      };
+                      const IconComp = CATEGORY_ICONS[exp.Category] || FileText;
+                      return (
+                        <div key={exp.ExpenseID || idx} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-mono tabular-nums font-semibold text-[#111111]">
+                                {exp.Date || exp.date || 'N/A'} • #{exp.ExpenseID || 'EXP'}
+                              </div>
+                              <div className="text-[#525252] truncate mt-0.5">
+                                {exp.Payee ? `${exp.Payee} — ` : ''}{exp.Description || 'কোনো বিবরণ নেই'}
+                              </div>
+                            </div>
+                            <span className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium border shrink-0 ${catObj.color}`}>
+                              <IconComp className="w-3 h-3" />
+                              <span>{catObj.name.split(' ')[0]}</span>
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="font-semibold font-mono tabular-nums text-sm text-[#B91C1C]">
+                              {currencySymbol}{(Number(exp.Amount) || 0).toLocaleString('en-IN')}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setViewingVoucher(exp)}
+                                aria-label="ভাউচার স্লিপ প্রিন্ট করুন"
+                                className="min-w-[44px] min-h-[44px] rounded-md border border-neutral-200/80 text-[#525252] hover:text-[#111111] flex items-center justify-center cursor-pointer"
+                              >
+                                <Printer className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(exp)}
+                                aria-label="ভাউচার সংশোধন করুন"
+                                className="min-w-[44px] min-h-[44px] rounded-md border border-neutral-200/80 text-[#525252] hover:text-[#B45309] flex items-center justify-center cursor-pointer"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(exp)}
+                                aria-label="ভাউচার মুছুন"
+                                className="min-w-[44px] min-h-[44px] rounded-md border border-neutral-200/80 text-[#737373] hover:text-[#B91C1C] flex items-center justify-center cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs sm:text-sm">
                       <thead className="sticky top-0 z-10">
                         <tr className="bg-[#F5F5F5] text-[#525252] font-semibold border-b border-neutral-200/80 text-xs">

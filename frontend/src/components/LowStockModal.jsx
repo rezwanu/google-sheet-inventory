@@ -135,7 +135,7 @@ export default function LowStockModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-50 overflow-y-auto bg-neutral-900/40 flex items-center justify-center p-3 sm:p-5 sm:py-6 animate-in fade-in duration-200"}>
-      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] overflow-hidden flex flex-col" : "bg-white rounded-lg border border-neutral-200/80 max-w-5xl w-full overflow-hidden flex flex-col max-h-[94vh] animate-in zoom-in-95 duration-200"}>
+      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] overflow-hidden flex flex-col" : "bg-white rounded-lg border border-neutral-200/80 max-w-5xl w-full overflow-hidden flex flex-col max-h-[94vh] animate-in zoom-in-95 duration-200"}>
         
         {/* মডাল হেডার (Header Bar) */}
         <div className="px-5 sm:px-8 py-4 sm:py-5 border-b border-neutral-200/80 flex items-center justify-between bg-[#FAFAFA] text-[#111111] relative select-none">

@@ -542,7 +542,7 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`bg-white border-r border-neutral-200/80 flex flex-col shrink-0 transition-all duration-200 z-50 md:z-30 sticky top-0 md:top-14 h-screen md:h-[calc(100vh-3.5rem)] select-none ${
+        className={`bg-white border-r border-neutral-200/80 flex flex-col shrink-0 transition-all duration-200 z-50 md:z-30 sticky top-0 md:top-14 h-screen md:h-[calc(100dvh-3.5rem)] select-none ${
           isCollapsed ? 'w-64 md:w-16' : 'w-64'
         } ${isMobileOpen ? 'flex fixed inset-y-0 left-0' : 'hidden md:flex'}`}
       >

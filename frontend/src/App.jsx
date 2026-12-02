@@ -1962,7 +1962,7 @@ export default function App() {
     saveLocalCart([]);
 
     playHoldSound();
-    showToast(`✓ ${newHeld.token} এর অর্ডার হোল্ডে রাখা হয়েছে! নতুন কাস্টমারের অর্ডার নিতে পারেন।`, 'success');
+    showToast(`${newHeld.token} এর অর্ডার হোল্ডে রাখা হয়েছে! নতুন কাস্টমারের অর্ডার নিতে পারেন।`, 'success');
     return newHeld;
   };
 
@@ -1999,7 +1999,7 @@ export default function App() {
     setCurrentView('cart');
     setIsHeldCartsModalOpen(false);
     playHoldSound();
-    showToast(`✓ ${target.token} সফলভাবে কার্টে চালু করা হয়েছে!`, 'success');
+    showToast(`${target.token} সফলভাবে কার্টে চালু করা হয়েছে!`, 'success');
   };
 
   // হোল্ডকৃত অর্ডার ডিলিট হ্যান্ডলার
@@ -3091,7 +3091,7 @@ export default function App() {
             setProducts(verifiedProducts);
             saveLocalProducts(verifiedProducts);
           }
-          showToast(`নতুন স্টক সফলভাবে গুগল শিটে রেকর্ড হয়েছে! (${location === 'Godown' ? '🏭 গোডাউনে' : '🏬 দোকানে'} বর্তমান মজুদ: ${confirmedStock ?? 'আপডেট সম্পন্ন'})`, 'success');
+          showToast(`নতুন স্টক সফলভাবে গুগল শিটে রেকর্ড হয়েছে! (${location === 'Godown' ? 'গোডাউনে' : 'দোকানে'} বর্তমান মজুদ: ${confirmedStock ?? 'আপডেট সম্পন্ন'})`, 'success');
         } else {
           showToast(`সতর্কবার্তা: ${res.message}`, 'warning');
         }
@@ -4629,7 +4629,7 @@ export default function App() {
           saveLocalProducts(currentProds);
           setProducts(currentProds);
           setStockMovements(getLocalStockMovements());
-          showToast(`মালামাল গ্রহণ সম্পন্ন! ${isGodown ? '🏭 গোডাউনে' : '🏬 দোকানে'} স্টক ও LOT_IN মুভমেন্ট সফলভাবে সংরক্ষিত হয়েছে।`, 'info');
+          showToast(`মালামাল গ্রহণ সম্পন্ন! ${isGodown ? 'গোডাউনে' : 'দোকানে'} স্টক ও LOT_IN মুভমেন্ট সফলভাবে সংরক্ষিত হয়েছে।`, 'info');
         }
       }
 
@@ -5444,7 +5444,7 @@ export default function App() {
         userRole: activeUser?.Role || 'Admin',
         actionType: 'TRANSFER_CREATE',
         module: 'StockTransfers',
-        description: `নতুন স্টক ট্রান্সফার চালান #${transferPayload.challanNo} তৈরি হয়েছে (${transferPayload.fromLocation} ➔ ${transferPayload.toLocation})`,
+        description: `নতুন স্টক ট্রান্সফার চালান #${transferPayload.challanNo} তৈরি হয়েছে (${transferPayload.fromLocation} -> ${transferPayload.toLocation})`,
         details: transferPayload
       });
       setAuditLogs(getLocalAuditLogs());
@@ -6674,7 +6674,7 @@ export default function App() {
   const isAdmin = isLoggedIn && (activeUser.Role === 'Admin' || activeUser.Role === 'Cashier' || activeUser.Role === 'Manager' || activeUser.Role === 'Salesman' || activeUser.Role === 'Staff');
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] flex flex-col font-sans text-[#111111]">
+    <div className="min-h-dvh bg-[#FAFAFA] flex flex-col font-sans text-[#111111] overflow-x-hidden">
       
       {/* টপ নেভিগেশন বার (সরাসরি স্টোর লোগো, নাম, সিঙ্ক, হিস্ট্রি, সেটিংস ও প্রোফাইল আইকন) */}
       <Navbar
@@ -6858,7 +6858,7 @@ export default function App() {
           )}
 
           {currentView === 'pos' && (
-            <div className="flex-1 flex flex-col lg:flex-row gap-3 min-h-[calc(100vh-5.5rem)] lg:h-[calc(100vh-5.5rem)] pb-16 lg:pb-0">
+            <div className="flex-1 flex flex-col lg:flex-row gap-3 min-h-[calc(100dvh-5.5rem)] lg:h-[calc(100dvh-5.5rem)] pb-16 lg:pb-0">
               {/* বামপাশ: আধুনিক পণ্য ক্যাটালগ হাব */}
               <div className="flex-1 min-w-0 bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col">
                 <ProductCatalog
@@ -7013,6 +7013,7 @@ export default function App() {
               onDeleteOrder={handleDeleteOrder}
               showToast={showToast}
               currencySymbol={settings.CurrencySymbol || '৳'}
+              isLoading={syncStatus === 'syncing'}
             />
           )}
 
@@ -7041,6 +7042,7 @@ export default function App() {
               currencySymbol={settings.CurrencySymbol || '৳'}
               storeSettings={settings}
               onRefreshSales={handleRefreshSales}
+              isLoading={syncStatus === 'syncing'}
             />
           )}
 
@@ -7611,6 +7613,7 @@ export default function App() {
             currencySymbol={settings.CurrencySymbol || '৳'}
             storeSettings={settings}
             onRefreshSales={handleRefreshSales}
+            isLoading={syncStatus === 'syncing'}
           />
         )}
 

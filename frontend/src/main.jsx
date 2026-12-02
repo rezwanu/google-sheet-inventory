@@ -49,7 +49,7 @@ class ErrorBoundary extends React.Component {
     if (this.state.hasError) {
       const chunkError = isChunkLoadError(this.state.error);
       return (
-        <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] flex items-center justify-center p-4 font-sans text-[#111111] dark:text-[#FAFAFA]">
+        <div className="min-h-dvh bg-[#FAFAFA] dark:bg-[#0F1115] flex items-center justify-center p-4 font-sans text-[#111111] dark:text-[#FAFAFA]">
           <div className="max-w-lg w-full bg-white dark:bg-[#111113] rounded-lg p-6 border border-neutral-200/80 dark:border-neutral-800">
             <div className="w-10 h-10 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-[#B91C1C] flex items-center justify-center mb-4">
               <AlertTriangle className="w-5 h-5" />

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
+import { EmptyState } from './ui';
 import {
   X,
   Plus,
@@ -341,7 +342,7 @@ export default function PurchaseOrdersModal({
       className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-[100] bg-neutral-900/40 flex items-center justify-center p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200"}
       style={embedded ? {} : { zIndex: 100 }}
     >
-      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] flex flex-col overflow-hidden relative" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl max-h-[90vh] my-auto flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 relative"} style={embedded ? {} : { zIndex: 101 }}>
+      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] flex flex-col overflow-hidden relative" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl max-h-[90vh] my-auto flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 relative"} style={embedded ? {} : { zIndex: 101 }}>
         
         {/* Header */}
         <div className="px-6 py-4 bg-[#0F172A] text-white flex items-center justify-between shrink-0 border-b border-slate-800">
@@ -519,29 +520,22 @@ export default function PurchaseOrdersModal({
 
               {/* Purchase Orders Table */}
               {filteredPOs.length === 0 ? (
-                <div className="bg-white border border-neutral-200/80 rounded-lg p-12 text-center">
-                  <div className="w-12 h-12 bg-[#F5F5F5] text-[#525252] border border-neutral-200/80 rounded-lg flex items-center justify-center mx-auto mb-3">
-                    <ShoppingCart className="w-6 h-6" />
-                  </div>
-                  <h4 className="text-base font-semibold text-[#111111]">কোনো পারচেজ অর্ডার পাওয়া যায়নি</h4>
-                  <p className="text-xs text-[#525252] mt-1 max-w-sm mx-auto">
-                    {searchQuery || statusFilter !== 'ALL'
+                <EmptyState
+                  icon={ShoppingCart}
+                  title="কোনো পারচেজ অর্ডার পাওয়া যায়নি"
+                  description={
+                    searchQuery || statusFilter !== 'ALL'
                       ? 'সার্চ বা ফিল্টার পরিবর্তন করে পুনরায় চেষ্টা করুন।'
-                      : 'নতুন মালামাল ক্রয়ের জন্য উপরের "নতুন পারচেজ অর্ডার তৈরি" বাটনে ক্লিক করুন।'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('create')}
-                    className="mt-4 min-h-[44px] sm:min-h-[36px] px-4 py-2 rounded-md bg-[#0F172A] text-white font-semibold text-xs hover:bg-slate-800 transition-colors cursor-pointer"
-                  >
-                    + নতুন অর্ডার তৈরি করুন
-                  </button>
-                </div>
+                      : 'নতুন মালামাল ক্রয়ের জন্য উপরের "নতুন পারচেজ অর্ডার তৈরি" বাটনে ক্লিক করুন।'
+                  }
+                  actionLabel="+ নতুন অর্ডার তৈরি করুন"
+                  onAction={() => setActiveTab('create')}
+                />
               ) : (
                 <div className="bg-white border border-neutral-200/80 rounded-lg overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
-                      <thead className="bg-[#F5F5F5] text-[#525252] font-semibold uppercase text-[10px] tracking-wider border-b border-neutral-200/80">
+                      <thead className="sticky top-0 z-10 bg-[#F5F5F5] text-[#525252] font-semibold uppercase text-[10px] tracking-wider border-b border-neutral-200/80">
                         <tr>
                           <th className="py-3 px-4">অর্ডার বিবরণ</th>
                           <th className="py-3 px-4">সাপ্লায়ার</th>
@@ -830,7 +824,7 @@ export default function PurchaseOrdersModal({
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-[#FAFAFA] text-[#525252] font-semibold uppercase text-[10px] border-b border-neutral-200/80">
+                      <thead className="sticky top-0 z-10 bg-[#FAFAFA] text-[#525252] font-semibold uppercase text-[10px] border-b border-neutral-200/80">
                         <tr>
                           <th className="py-2.5 px-4">#</th>
                           <th className="py-2.5 px-4">পণ্যের নাম</th>

@@ -170,7 +170,7 @@ export default function CommandPaletteModal({
       aria-modal="true"
       aria-label="Command Palette"
     >
-      <div className="w-full max-w-xl bg-white border border-neutral-200/80 rounded-lg shadow-xl overflow-hidden flex flex-col max-h-[75vh]">
+      <div className="w-full max-w-xl bg-white border border-zinc-300/90 rounded-lg overflow-hidden flex flex-col max-h-[75dvh]">
         {/* সার্চ ইনপুট হেডার */}
         <div className="flex items-center gap-2.5 px-3.5 py-2.5 border-b border-neutral-200/80 bg-[#FAFAFA]">
           <Search className="w-4 h-4 text-[#737373] shrink-0" />

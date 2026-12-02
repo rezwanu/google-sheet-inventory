@@ -246,7 +246,7 @@ export default function InventoryView({
               <span>Showing {filteredProducts.length} of {products.length} products</span>
               <span>Virtualized Scroll</span>
             </div>
-            <div ref={tableParentRef} className="overflow-auto max-h-[calc(100vh-20rem)] min-h-[260px]">
+            <div ref={tableParentRef} className="overflow-auto max-h-[calc(100dvh-20rem)] min-h-[260px]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-[#FAFAFA] border-b border-neutral-200/80 text-[#525252] text-[11px] font-medium">

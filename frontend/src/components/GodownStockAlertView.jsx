@@ -590,7 +590,7 @@ export default function GodownStockAlertView({
           </div>
 
           <table>
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr>
                 <th style="width: 45px; text-align: center;">ক্রমিক</th>
                 <th>মূল পণ্য ও ভ্যারিয়েন্ট বিবরণ</th>
@@ -637,7 +637,7 @@ export default function GodownStockAlertView({
     const storePhone = settings?.Phone || '০১৬৭৫৯৩৪৯১৯';
 
     return (
-      <div className="flex-1 bg-[#FAFAFA] min-h-screen p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200 select-none">
+      <div className="flex-1 bg-[#FAFAFA] min-h-dvh p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200 select-none">
         <div className="max-w-4xl mx-auto space-y-4">
 
           {/* পিডিএফ কন্ট্রোল বার (প্রিন্টে অদৃশ্য) */}
@@ -748,7 +748,7 @@ export default function GodownStockAlertView({
             <div className="border border-neutral-200/80 rounded-lg overflow-hidden mb-6">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-[#F5F5F5] text-[#111111] font-semibold uppercase text-[11px] border-b border-neutral-200/80">
+                  <thead className="sticky top-0 z-10 bg-[#F5F5F5] text-[#111111] font-semibold uppercase text-[11px] border-b border-neutral-200/80">
                     <tr>
                       <th className="py-2.5 px-3 w-14 text-center border-r border-neutral-200/80">ক্রমিক</th>
                       <th className="py-2.5 px-4 border-r border-neutral-200/80">মূল পণ্য ও ভ্যারিয়েন্ট বিবরণ</th>
@@ -887,7 +887,7 @@ export default function GodownStockAlertView({
   // ২. সাধারণ ড্যাশবোর্ড মোড (স্বাভাবিক ভিউ)
   // ==========================================
   return (
-    <div className="flex-1 bg-[#FAFAFA] min-h-screen p-3 sm:p-6 select-none animate-in fade-in duration-200">
+    <div className="flex-1 bg-[#FAFAFA] min-h-dvh p-3 sm:p-6 select-none animate-in fade-in duration-200">
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
 
         {/* টপ হেডার বার */}
@@ -1096,7 +1096,7 @@ export default function GodownStockAlertView({
         <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="bg-[#F5F5F5] text-[#525252] border-b border-neutral-200/80 font-semibold uppercase tracking-wider">
+              <thead className="sticky top-0 z-10 bg-[#F5F5F5] text-[#525252] border-b border-neutral-200/80 font-semibold uppercase tracking-wider">
                 <tr>
                   <th className="py-3 px-4 w-14 text-center">ক্রমিক</th>
                   <th className="py-3 px-4">পণ্য ও ভ্যারিয়েন্ট বিবরণ</th>

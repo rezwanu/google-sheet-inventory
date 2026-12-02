@@ -2265,7 +2265,7 @@ export default function StockTransferModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/40  overflow-y-auto"}>
-      <div className={embedded ? "relative w-full bg-white rounded-md shadow-sm border border-[#E5E5E5] overflow-hidden flex flex-col flex-1 min-h-[calc(100vh-6.5rem)]" : "relative w-full max-w-6xl bg-white rounded-lg shadow-none border border-[#E5E5E5] overflow-hidden my-auto flex flex-col max-h-[94vh]"}>
+      <div className={embedded ? "relative w-full bg-white rounded-md shadow-sm border border-[#E5E5E5] overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)]" : "relative w-full max-w-6xl bg-white rounded-lg shadow-none border border-[#E5E5E5] overflow-hidden my-auto flex flex-col max-h-[94vh]"}>
         
         {/* =================================================================== */}
         {/* হেডার ও প্রধান ৪টি ট্যাব নেভিগেশন (Modern Clean Header) */}
@@ -3641,7 +3641,7 @@ export default function StockTransferModal({
 
                 {/* ৩. পণ্য স্টক তালিকা টেবিল (Human Pro Sticky Data Grid) */}
                 <div className="bg-white rounded-md border border-[#E5E5E5] shadow-none overflow-hidden">
-                  <div className="overflow-x-auto max-h-[calc(100vh-23rem)]">
+                  <div className="overflow-x-auto max-h-[calc(100dvh-23rem)]">
                     <table className="w-full text-xs text-left border-collapse">
                       <thead className="sticky top-0 z-10 bg-[#FAFAFA]/95  text-slate-700 border-b border-[#E5E5E5] font-bold uppercase tracking-wider text-[11px] shadow-none">
                         <tr>
@@ -6507,11 +6507,9 @@ export default function StockTransferModal({
                 {/* হেডার */}
                 <div className="px-5 py-3.5 bg-white border-b border-[#E5E5E5] text-[#111111] flex items-center justify-between">
                   <div className="flex items-center space-x-2.5">
-                    <div className="p-2 bg-[#F5F5F5] rounded-sm border border-[#E5E5E5]">
-                      <PlusCircle className="w-5 h-5 text-white" />
-                    </div>
+                    <PlusCircle className="w-5 h-5 text-[#111111] shrink-0" />
                     <div>
-                      <h3 className="text-base font-bold text-white">ভ্যারিয়েন্ট রিস্টক ও সমন্বয়</h3>
+                      <h3 className="text-base font-bold text-[#111111]">ভ্যারিয়েন্ট রিস্টক ও সমন্বয়</h3>
                       <p className="text-[11px] text-[#525252] font-medium">
                         {prod.ProductName} — <span className="font-bold underline">{varLabel}</span>
                       </p>

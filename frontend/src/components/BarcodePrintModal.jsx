@@ -305,7 +305,7 @@ export default function BarcodePrintModal({
       
       {/* স্ক্রিন ইন্টারেক্টিভ মডাল (নো-প্রিন্ট) */}
       <div
-        className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] flex flex-col overflow-hidden no-print relative" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-5xl max-h-[88vh] my-auto flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 no-print relative"}
+        className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] flex flex-col overflow-hidden no-print relative" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-5xl max-h-[88vh] my-auto flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 no-print relative"}
         style={embedded ? {} : { zIndex: 101 }}
       >
         

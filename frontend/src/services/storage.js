@@ -996,8 +996,8 @@ export function calculateExpiryStatus(expiryDate) {
       daysLeft,
       label: `মেয়াদ শেষ (${Math.abs(daysLeft)} দিন আগে)`,
       badgeText: 'মেয়াদ শেষ!',
-      colorClass: 'text-rose-700 bg-rose-50 border-rose-200',
-      pillClass: 'bg-rose-600 text-white',
+      colorClass: 'text-red-700 bg-red-50 border-red-200',
+      pillClass: 'bg-red-600 text-white',
     };
   }
 
@@ -1029,8 +1029,8 @@ export function calculateExpiryStatus(expiryDate) {
       daysLeft,
       label: `${daysLeft} দিন বাকি`,
       badgeText: `${daysLeft} দিন বাকি`,
-      colorClass: 'text-yellow-800 bg-yellow-50 border-yellow-200',
-      pillClass: 'bg-yellow-500 text-slate-900',
+      colorClass: 'text-amber-800 bg-amber-50 border-amber-200',
+      pillClass: 'bg-amber-500 text-white',
     };
   }
 
@@ -3343,15 +3343,15 @@ export function recordSupplierLedgerEntryLocally(entryData) {
  */
 
 export const EXPENSE_CATEGORIES = [
-  { id: 'Rent', name: 'দোকান ভাড়া (Rent)', icon: 'Building2', color: 'text-blue-600 bg-blue-50 border-blue-200' },
-  { id: 'Utility', name: 'বিদ্যুৎ ও ইন্টারনেট বিল (Utility)', icon: 'Zap', color: 'text-amber-600 bg-amber-50 border-amber-200' },
-  { id: 'Salary', name: 'স্টাফ বেতন ও বোনাস (Salary)', icon: 'Users', color: 'text-purple-600 bg-purple-50 border-purple-200' },
-  { id: 'Refreshments', name: 'আপ্যায়ন ও চা-নাস্তা (Refreshments)', icon: 'Coffee', color: 'text-rose-600 bg-rose-50 border-rose-200' },
-  { id: 'Transport', name: 'যাতায়াত ও কুরিয়ার খরচ (Transport)', icon: 'Truck', color: 'text-emerald-600 bg-emerald-50 border-emerald-200' },
-  { id: 'Packaging', name: 'প্যাকেজিং সামগ্রী ও ব্যাগ (Packaging)', icon: 'Package', color: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
-  { id: 'Maintenance', name: 'মেরামত ও পরিচ্ছন্নতা (Maintenance)', icon: 'Wrench', color: 'text-cyan-600 bg-cyan-50 border-cyan-200' },
-  { id: 'Marketing', name: 'বিজ্ঞাপন ও প্রচারণা (Marketing)', icon: 'Megaphone', color: 'text-pink-600 bg-pink-50 border-pink-200' },
-  { id: 'InventoryLoss', name: 'ইনভেন্টরি অপচয় ও ড্যামেজ ক্ষতি (Loss Write-Off)', icon: 'Scissors', color: 'text-rose-600 bg-rose-50 border-rose-200' },
+  { id: 'Rent', name: 'দোকান ভাড়া (Rent)', icon: 'Building2', color: 'text-slate-700 bg-slate-50 border-slate-200' },
+  { id: 'Utility', name: 'বিদ্যুৎ ও ইন্টারনেট বিল (Utility)', icon: 'Zap', color: 'text-amber-700 bg-amber-50 border-amber-200' },
+  { id: 'Salary', name: 'স্টাফ বেতন ও বোনাস (Salary)', icon: 'Users', color: 'text-slate-700 bg-slate-100 border-slate-200' },
+  { id: 'Refreshments', name: 'আপ্যায়ন ও চা-নাস্তা (Refreshments)', icon: 'Coffee', color: 'text-amber-700 bg-amber-50 border-amber-200' },
+  { id: 'Transport', name: 'যাতায়াত ও কুরিয়ার খরচ (Transport)', icon: 'Truck', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+  { id: 'Packaging', name: 'প্যাকেজিং সামগ্রী ও ব্যাগ (Packaging)', icon: 'Package', color: 'text-neutral-700 bg-neutral-100 border-neutral-200' },
+  { id: 'Maintenance', name: 'মেরামত ও পরিচ্ছন্নতা (Maintenance)', icon: 'Wrench', color: 'text-slate-700 bg-slate-50 border-slate-200' },
+  { id: 'Marketing', name: 'বিজ্ঞাপন ও প্রচারণা (Marketing)', icon: 'Megaphone', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+  { id: 'InventoryLoss', name: 'ইনভেন্টরি অপচয় ও ড্যামেজ ক্ষতি (Loss Write-Off)', icon: 'Scissors', color: 'text-red-700 bg-red-50 border-red-200' },
   { id: 'Other', name: 'অন্যান্য সাধারণ ব্যয় (Other)', icon: 'FileText', color: 'text-slate-600 bg-slate-50 border-slate-200' }
 ];
 
@@ -3380,7 +3380,7 @@ export function saveCustomExpenseCategory(name) {
     name: `${cleanName}`,
     isCustom: true,
     icon: 'FileText',
-    color: 'text-purple-600 bg-purple-50 border-purple-200'
+    color: 'text-slate-700 bg-slate-100 border-slate-200'
   };
 
   const updated = [...customList, newCat];
@@ -3397,7 +3397,7 @@ export function saveLocalCustomExpenseCategories(categories) {
       name: String(c.name || c.Label || '').trim(),
       isCustom: true,
       icon: c.icon || 'FileText',
-      color: c.color || 'text-purple-600 bg-purple-50 border-purple-200'
+      color: c.color || 'text-slate-700 bg-slate-100 border-slate-200'
     }))
     .filter(c => c.name);
   setSecureStorageItem(STORAGE_KEYS.CUSTOM_EXPENSE_CATEGORIES, normalized);
@@ -4994,7 +4994,7 @@ export function calculateRFMSegmentation(customers = [], salesHistory = [], orde
     } else if (r <= 60 && f >= 2) {
       segmentTag = 'loyal';
       segmentLabel = '💎 বিশ্বস্ত ক্রেতা (Loyal)';
-      badgeColor = 'bg-indigo-100 text-indigo-900 border-indigo-300';
+      badgeColor = 'bg-slate-100 text-slate-900 border-slate-300';
       segments.loyal.push(cust);
     } else if (r <= 35 && f === 1) {
       segmentTag = 'new_customers';
@@ -5004,7 +5004,7 @@ export function calculateRFMSegmentation(customers = [], salesHistory = [], orde
     } else if (r > 60 && r <= 180 && f >= 1) {
       segmentTag = 'at_risk';
       segmentLabel = '⚠️ ঝুঁকিপূর্ণ (At-Risk)';
-      badgeColor = 'bg-rose-100 text-rose-900 border-rose-300';
+      badgeColor = 'bg-red-100 text-red-900 border-red-300';
       segments.at_risk.push(cust);
     } else if (r > 180) {
       segmentTag = 'lost';

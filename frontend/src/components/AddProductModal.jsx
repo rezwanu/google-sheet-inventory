@@ -1427,7 +1427,7 @@ export default function AddProductModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-50 overflow-y-auto bg-neutral-900/50 flex items-center justify-center p-3 sm:p-5 sm:py-6 animate-in fade-in duration-200"}>
-      <div className={embedded ? "bg-white rounded-lg border border-slate-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] overflow-hidden flex flex-col transition-all" : `bg-white rounded-lg shadow-none border border-slate-200/80 ${showLivePreview ? 'max-w-6xl' : 'max-w-4xl'} w-full overflow-hidden flex flex-col max-h-[94vh] transition-all duration-300 animate-in zoom-in-95`}>
+      <div className={embedded ? "bg-white rounded-lg border border-slate-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] overflow-hidden flex flex-col transition-all" : `bg-white rounded-lg shadow-none border border-slate-200/80 ${showLivePreview ? 'max-w-6xl' : 'max-w-4xl'} w-full overflow-hidden flex flex-col max-h-[94vh] transition-all duration-300 animate-in zoom-in-95`}>
         
         {/* মডাল হেডার (Header Bar) */}
         <div className="px-5 sm:px-8 py-4 sm:py-5 border-b border-slate-200/80 flex items-center justify-between bg-[#FAFAFA] relative select-none">
@@ -2617,9 +2617,7 @@ export default function AddProductModal({
                   <div className="bg-amber-50 border border-amber-200/80 rounded-lg p-4 space-y-3.5 shadow-2xs mt-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
-                        <div className="p-1.5 bg-amber-500/10 rounded-lg text-amber-700">
-                          <Sparkles className="w-4 h-4 text-amber-600" />
-                        </div>
+                        <Sparkles className="w-4 h-4 text-[#525252] shrink-0" />
                         <div>
                           <h4 className="text-xs font-black text-amber-950">থান ও গজ ক্যালকুলেটর (বস্ত্রালয় কাপড় পরিমাপ)</h4>
                           <p className="text-[10px] text-amber-800">প্রতি থানের দৈর্ঘ্য ও মোট গজের নিখুঁত হিসাব ও কালার ভিত্তিক বণ্টন</p>
@@ -2904,9 +2902,7 @@ export default function AddProductModal({
                     <div className="bg-neutral-50 border border-neutral-200/80 rounded-lg p-4 space-y-3.5 mt-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center space-x-2">
-                          <div className="p-1.5 bg-white border border-neutral-200/80 rounded-md text-[#111111]">
-                            <CalcIcon className="w-4 h-4 text-[#525252]" />
-                          </div>
+                          <CalcIcon className="w-4 h-4 text-[#525252] shrink-0" />
                           <div>
                             <h4 className="text-xs font-semibold text-[#111111]">{cfg.title}</h4>
                             <p className="text-[10px] text-[#525252]">{cfg.subtitle}</p>
@@ -2996,9 +2992,7 @@ export default function AddProductModal({
                   <div className="bg-neutral-50 border border-neutral-200/80 rounded-lg p-4 space-y-3.5 shadow-2xs mt-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
-                        <div className="p-1.5 bg-emerald-500/10 rounded-lg text-emerald-700">
-                          <Box className="w-4 h-4 text-emerald-600" />
-                        </div>
+                        <Box className="w-4 h-4 text-[#525252] shrink-0" />
                         <div>
                           <h4 className="text-xs font-black text-slate-900">পিস ও সাধারণ একক স্টক সারসংক্ষেপ ({formData.unit || 'টি'})</h4>
                           <p className="text-[10px] text-slate-500">দোকান ও গোডাউনের সাধারণ পিস গণনা ও মজুত ব্যবস্থাপনা</p>

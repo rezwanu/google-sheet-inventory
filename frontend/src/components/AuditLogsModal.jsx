@@ -127,7 +127,7 @@ export default function AuditLogsModal({
       className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent" : "fixed inset-0 bg-neutral-900/40 flex items-center justify-center p-3 sm:p-5 z-[100]"}
       style={embedded ? {} : { zIndex: 100 }}
     >
-      <div className={embedded ? "bg-white w-full flex-1 min-h-[calc(100vh-6.5rem)] rounded-lg flex flex-col overflow-hidden border border-neutral-200/80" : "bg-white w-full max-w-4xl rounded-lg flex flex-col max-h-[92vh] overflow-hidden border border-neutral-200/80"}>
+      <div className={embedded ? "bg-white w-full flex-1 min-h-[calc(100dvh-6.5rem)] rounded-lg flex flex-col overflow-hidden border border-neutral-200/80" : "bg-white w-full max-w-4xl rounded-lg flex flex-col max-h-[92vh] overflow-hidden border border-neutral-200/80"}>
         
         {/* মোডাল হেডার */}
         <div className="bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] px-6 py-4 flex items-center justify-between shrink-0">

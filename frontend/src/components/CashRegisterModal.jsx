@@ -536,7 +536,7 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
       className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent" : "fixed inset-0 bg-neutral-900/40 flex items-center justify-center p-3 sm:p-5 z-[100]"}
       style={embedded ? {} : { zIndex: 100 }}
     >
-      <div className={embedded ? "bg-white w-full flex-1 min-h-[calc(100vh-6.5rem)] rounded-lg flex flex-col overflow-hidden border border-neutral-200/80" : "bg-white w-full max-w-4xl rounded-lg flex flex-col max-h-[92vh] overflow-hidden border border-neutral-200/80"}>
+      <div className={embedded ? "bg-white w-full flex-1 min-h-[calc(100dvh-6.5rem)] rounded-lg flex flex-col overflow-hidden border border-neutral-200/80" : "bg-white w-full max-w-4xl rounded-lg flex flex-col max-h-[92vh] overflow-hidden border border-neutral-200/80"}>
         
         {/* ১. স্লিম ও আধুনিক মোডাল হেডার */}
         <div className="bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] px-5 sm:px-6 py-3.5 flex items-center justify-between shrink-0">
@@ -1168,7 +1168,7 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                 <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
-                      <thead>
+                      <thead className="sticky top-0 z-10">
                         <tr className="bg-[#F5F5F5] text-[#525252] font-semibold border-b border-neutral-200/80">
                           <th className="py-3 px-4">তারিখ ও সময়</th>
                           <th className="py-3 px-4">সেশন আইডি</th>

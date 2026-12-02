@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { calculateDeadStockAnalysis, exportToCSV, saveMonthlyPnLEntryLocally, getLocalMonthlyPnL } from '../services/storage';
 import { postSaveMonthlyPnL } from '../services/api';
+import { KpiSkeletonStrip } from './ui';
 
 export default function AnalyticsDashboard({
   isOpen,
@@ -62,7 +63,8 @@ export default function AnalyticsDashboard({
   showToast = () => {},
   currencySymbol = '৳',
   storeSettings = {},
-  onRefreshSales
+  onRefreshSales,
+  isLoading = false
 }) {
   // ফিল্টার রেঞ্জ স্টেট
   const [filterRange, setFilterRange] = useState('month'); // 'today' | 'yesterday' | '7days' | 'month' | 'lastMonth' | 'year' | 'all' | 'custom'
@@ -1332,7 +1334,7 @@ export default function AnalyticsDashboard({
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent" : "fixed inset-0 z-50 overflow-y-auto bg-neutral-900/40 flex items-center justify-center p-2 sm:p-4 sm:py-5"}>
       
       {/* প্রধান ড্যাশবোর্ড উইন্ডো (Screen Only - No Print) */}
-      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full overflow-hidden flex flex-col flex-1 min-h-[calc(100vh-6.5rem)] no-print" : "bg-white rounded-lg border border-neutral-200/80 max-w-7xl w-full overflow-hidden flex flex-col max-h-[94vh] no-print"}>
+      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)] no-print" : "bg-white rounded-lg border border-neutral-200/80 max-w-7xl w-full overflow-hidden flex flex-col max-h-[94vh] no-print"}>
         
         {/* ড্যাশবোর্ড হেডার ও দ্রুত অ্যাকশন বার */}
         <div className="shrink-0 px-5 sm:px-6 py-3.5 bg-[#FAFAFA] text-[#111111] flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200/80 select-none">
@@ -1643,9 +1645,7 @@ export default function AnalyticsDashboard({
         {/* সমন্বিত নগদ ও ব্যাংক তারল্য ওভারভিউ কার্ড (Unified Liquidity Card) */}
         <div className="mx-5 sm:mx-6 mt-3.5 p-3.5 bg-[#FAFAFA] rounded-lg border border-neutral-200/80 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-md bg-white border border-neutral-200/80 text-[#111111] flex items-center justify-center shrink-0">
-              <Coins className="w-4 h-4 text-[#15803D]" />
-            </div>
+            <Coins className="w-4 h-4 text-[#15803D] shrink-0" />
             <div>
               <div className="text-[11px] font-semibold text-[#525252] uppercase tracking-wider flex items-center space-x-1.5">
                 <span>মোট তরল মূলধন ও তারল্য স্থিতি (Unified Liquid Capital)</span>
@@ -1678,6 +1678,9 @@ export default function AnalyticsDashboard({
 
         {/* ৫টি প্রধান আর্থিক KPI স্ট্রিপ কার্ড (Clean Executive Financial KPIs) */}
         <div className="shrink-0 px-5 sm:px-6 pt-3.5 pb-2.5">
+          {isLoading && salesHistory.length === 0 ? (
+            <KpiSkeletonStrip count={4} />
+          ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             
             {/* KPI ১: মোট বিক্রয় / ক্যাশ সংগ্রহ (Revenue / Inflow) */}
@@ -1785,6 +1788,7 @@ export default function AnalyticsDashboard({
             </div>
 
           </div>
+          )}
         </div>
 
         {/* ন্যাভিগেশন ট্যাব বার (Clean Minimal Tab Bar) */}
@@ -2354,7 +2358,7 @@ export default function AnalyticsDashboard({
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs text-left">
-                        <thead>
+                        <thead className="sticky top-0 z-10">
                           <tr className="text-[#525252] font-semibold border-b border-neutral-200/80 pb-2">
                             <th className="pb-2.5">পণ্যের নাম</th>
                             <th className="pb-2.5 text-center">বিক্রিত পরিমাণ</th>
@@ -2746,7 +2750,7 @@ export default function AnalyticsDashboard({
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr className="text-[#525252] font-semibold border-b border-neutral-200/80 bg-[#F5F5F5]">
                         <th className="py-3 px-3">পণ্যের বিবরণ</th>
                         <th className="py-3 px-2">ক্যাটাগরি</th>
@@ -2860,7 +2864,7 @@ export default function AnalyticsDashboard({
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr className="text-[#525252] font-semibold border-b border-neutral-200/80 bg-[#F5F5F5]">
                         <th className="py-3 px-3">ক্যাটাগরির নাম</th>
                         <th className="py-3 px-2 text-center">বিক্রিত পণ্য সংখ্যা</th>
@@ -2936,7 +2940,7 @@ export default function AnalyticsDashboard({
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr className="text-[#525252] font-semibold border-b border-neutral-200/80 bg-[#F5F5F5]">
                         <th className="py-3 px-3">তারিখ ও সময়</th>
                         <th className="py-3 px-2">ইনভয়েস / অর্ডার নম্বর</th>
@@ -3150,7 +3154,7 @@ export default function AnalyticsDashboard({
                   <div className="border border-neutral-200/80 rounded-lg overflow-hidden">
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs text-left">
-                        <thead>
+                        <thead className="sticky top-0 z-10">
                           <tr className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-semibold">
                             <th className="py-2.5 px-3">পণ্যের নাম ও বারকোড</th>
                             <th className="py-2.5 px-3">ক্যাটাগরি</th>
@@ -3341,7 +3345,7 @@ export default function AnalyticsDashboard({
             ৩. শীর্ষ বিক্রিত ও মুনাফাদায়ক পণ্য বিবরণী (Top Product Breakdown)
           </h3>
           <table className="w-full text-[11px] border border-gray-400 text-left">
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr className="bg-gray-100 border-b border-gray-400 font-bold">
                 <th className="p-1.5">পণ্যের নাম</th>
                 <th className="p-1.5">ক্যাটাগরি</th>

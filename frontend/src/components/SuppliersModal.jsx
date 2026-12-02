@@ -204,7 +204,7 @@ export default function SuppliersModal({
       className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 bg-neutral-900/40 flex items-center justify-center p-2 sm:p-4 z-[100] animate-in fade-in"}
       style={embedded ? {} : { zIndex: 100 }}
     >
-      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] flex flex-col overflow-hidden relative" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl flex flex-col max-h-[90vh] my-auto overflow-hidden relative"} style={embedded ? {} : { zIndex: 101 }}>
+      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] flex flex-col overflow-hidden relative" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl flex flex-col max-h-[90vh] my-auto overflow-hidden relative"} style={embedded ? {} : { zIndex: 101 }}>
         
         {/* ১. হেডার সেকশন */}
         <div className="px-5 py-4 border-b border-neutral-200/80 flex items-center justify-between bg-[#FAFAFA] text-[#111111] shrink-0">

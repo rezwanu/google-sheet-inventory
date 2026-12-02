@@ -250,7 +250,7 @@ ${itemsText}
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent" : "fixed inset-0 z-50 overflow-y-auto bg-neutral-900/40 flex items-center justify-center p-2 sm:p-4"}>
-      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] overflow-hidden flex flex-col" : "bg-white rounded-lg border border-neutral-200/80 max-w-6xl w-full overflow-hidden flex flex-col max-h-[94vh]"}>
+      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] overflow-hidden flex flex-col" : "bg-white rounded-lg border border-neutral-200/80 max-w-6xl w-full overflow-hidden flex flex-col max-h-[94vh]"}>
         
         {/* ================= ১. শীর্ষ হেডার বার ================= */}
         <div className="px-5 sm:px-6 py-4 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex items-center justify-between shrink-0">
@@ -619,7 +619,7 @@ ${itemsText}
                     <div className="border border-neutral-200/80 rounded-lg overflow-hidden">
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs">
-                          <thead>
+                          <thead className="sticky top-0 z-10">
                             <tr className="bg-[#F5F5F5] text-[#525252] font-semibold border-b border-neutral-200/80 uppercase text-[10px]">
                               <th className="p-3">#</th>
                               <th className="p-3">পণ্যের বিবরণী</th>

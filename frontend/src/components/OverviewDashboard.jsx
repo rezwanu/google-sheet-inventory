@@ -393,9 +393,57 @@ export default function OverviewDashboard({
               />
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
+            <>
+              {/* মোবাইল (< md) স্ট্যাকড কার্ড ফ্যালব্যাক */}
+              <div className="md:hidden divide-y divide-neutral-200/80">
+                {kpi.recentTransactions.map((sale, idx) => {
+                  const isDue = Number(sale.dueAmount || 0) > 0;
+                  const dateTxt = sale.timestamp
+                    ? new Date(sale.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : '--:--';
+                  return (
+                    <div key={sale.saleId || sale.invoiceNo || idx} className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-mono tabular-nums text-xs font-semibold text-[#111111]">
+                            {sale.invoiceNo || 'INV-LOCAL'}
+                          </div>
+                          <div className="text-xs font-medium text-[#111111] mt-0.5">
+                            {sale.customerName || 'Walk-in Customer'}
+                          </div>
+                        </div>
+                        <StatusBadge variant={isDue ? 'warning' : 'success'}>
+                          {isDue ? 'Due' : 'Paid'}
+                        </StatusBadge>
+                      </div>
+                      <div className="flex items-center justify-between text-xs pt-1">
+                        <span className="font-mono tabular-nums text-[#737373]">
+                          {String(sale.timestamp || '').slice(0, 10)} {dateTxt} • {sale.paymentMethod || 'Cash'}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono tabular-nums font-semibold text-[#111111]">
+                            {formatMoney(sale.grandTotal)}
+                          </span>
+                          {onReprintInvoice && (
+                            <button
+                              type="button"
+                              onClick={() => onReprintInvoice(sale)}
+                              aria-label="Print Invoice"
+                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md border border-neutral-200/80 bg-white text-[#525252] hover:text-[#111111] cursor-pointer"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="sticky top-0 z-10">
                   <tr className="border-b border-neutral-200/80 bg-[#FAFAFA] text-[#525252] text-[11px] font-medium">
                     <th className="py-2.5 px-4">Invoice</th>
                     <th className="py-2.5 px-4">Customer</th>
@@ -452,7 +500,8 @@ export default function OverviewDashboard({
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </div>
 

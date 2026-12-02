@@ -270,7 +270,7 @@ export default function SalesReturnModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent" : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-neutral-900/40 overflow-y-auto"}>
-      <div className={embedded ? "relative w-full bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col flex-1 min-h-[calc(100vh-6.5rem)]" : "relative w-full max-w-5xl bg-white rounded-lg border border-neutral-200/80 overflow-hidden my-auto flex flex-col max-h-[92vh]"}>
+      <div className={embedded ? "relative w-full bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)]" : "relative w-full max-w-5xl bg-white rounded-lg border border-neutral-200/80 overflow-hidden my-auto flex flex-col max-h-[92vh]"}>
         
         {/* মডাল হেডার */}
         <div className="px-6 py-4 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
@@ -433,7 +433,7 @@ export default function SalesReturnModal({
                   {/* আইটেম তালিকা */}
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left">
-                      <thead>
+                      <thead className="sticky top-0 z-10">
                         <tr className="border-b border-neutral-200/80 text-[#525252]">
                           <th className="py-1.5">পণ্য</th>
                           <th className="py-1.5 text-center">পরিমাণ</th>

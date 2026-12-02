@@ -187,7 +187,7 @@ export default function RFMCampaignModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-neutral-900/40 overflow-y-auto"}>
-      <div className={embedded ? "relative w-full bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col flex-1 min-h-[calc(100vh-6.5rem)]" : "relative w-full max-w-6xl bg-white rounded-lg border border-neutral-200/80 overflow-hidden my-auto flex flex-col max-h-[92vh]"}>
+      <div className={embedded ? "relative w-full bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)]" : "relative w-full max-w-6xl bg-white rounded-lg border border-neutral-200/80 overflow-hidden my-auto flex flex-col max-h-[92vh]"}>
         
         {/* মডাল হেডার */}
         <div className="px-4 sm:px-6 py-4 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
@@ -447,7 +447,7 @@ export default function RFMCampaignModal({
             <div className="border border-neutral-200/80 rounded-lg overflow-hidden bg-white">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left border-collapse">
-                  <thead>
+                  <thead className="sticky top-0 z-10">
                     <tr className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium">
                       <th className="py-2.5 px-3 w-10 text-center">বাছাই</th>
                       <th className="py-2.5 px-3">গ্রাহকের নাম ও ফোন</th>

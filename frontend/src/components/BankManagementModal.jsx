@@ -446,7 +446,7 @@ export default function BankManagementModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent" : "fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-neutral-900/40 overflow-y-auto"}>
-      <div className={embedded ? "relative w-full bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col flex-1 min-h-[calc(100vh-6.5rem)]" : "relative w-full max-w-5xl bg-white rounded-lg border border-neutral-200/80 overflow-hidden my-auto flex flex-col max-h-[92vh]"}>
+      <div className={embedded ? "relative w-full bg-white rounded-lg border border-neutral-200/80 overflow-hidden flex flex-col flex-1 min-h-[calc(100dvh-6.5rem)]" : "relative w-full max-w-5xl bg-white rounded-lg border border-neutral-200/80 overflow-hidden my-auto flex flex-col max-h-[92vh]"}>
 
         {/* =================================================================== */}
         {/* হেডার ও সেগমেন্টেড ট্যাব */}
@@ -1056,7 +1056,59 @@ export default function BankManagementModal({
 
               {/* লেনদেন টেবিল */}
               <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* মোবাইল (< md) স্ট্যাকড কার্ড ফ্যালব্যাক */}
+                <div className="md:hidden divide-y divide-neutral-200/80">
+                  {filteredTransactions.length === 0 ? (
+                    <div className="p-4">
+                      <EmptyState compact title="কোনো ব্যাংক লেনদেন রেকর্ড পাওয়া যায়নি।" />
+                    </div>
+                  ) : (
+                    filteredTransactions.map((tx) => {
+                      const isCredit = tx.Type === 'DEPOSIT';
+                      return (
+                        <div key={tx.TransactionID} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="font-semibold text-[#111111]">{tx.BankName}</div>
+                              <div className="text-[11px] font-mono tabular-nums text-[#737373]">
+                                {tx.AccountNumber} • {new Date(tx.Date || tx.CreatedAt).toLocaleDateString('bn-BD')}
+                              </div>
+                            </div>
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono border shrink-0 ${
+                              isCredit
+                                ? 'bg-emerald-50 text-[#15803D] border-emerald-200/80'
+                                : 'bg-red-50 text-[#B91C1C] border-red-200/80'
+                            }`}>
+                              {isCredit ? '+ ডিপোজিট' : '- উত্তোলন'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="text-[#525252] truncate">
+                              {tx.ReferenceNo || 'N/A'}{tx.Notes ? ` • ${tx.Notes}` : ''}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className={`font-mono font-semibold tabular-nums ${isCredit ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                                {isCredit ? '+' : '-'}{currencySymbol}{Number(tx.Amount).toLocaleString('bn-BD')}
+                              </span>
+                              {onDeleteBankTransaction && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTxConfirm(tx)}
+                                  aria-label="ভুল লেনদেন মুছে ফেলুন"
+                                  className="min-h-[44px] min-w-[44px] rounded-md border border-neutral-200/80 text-[#525252] hover:text-[#B91C1C] flex items-center justify-center cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-[#F5F5F5] text-[#525252] font-medium border-b border-neutral-200/80">

@@ -965,7 +965,7 @@ export default function UsersModal({
       <div
         className={
           embedded
-            ? "bg-white w-full flex-1 min-h-[calc(100vh-6.5rem)] rounded-lg flex flex-col overflow-hidden border border-neutral-200/80"
+            ? "bg-white w-full flex-1 min-h-[calc(100dvh-6.5rem)] rounded-lg flex flex-col overflow-hidden border border-neutral-200/80"
             : "bg-white w-full max-w-6xl rounded-lg flex flex-col max-h-[94vh] overflow-hidden border border-neutral-200/80"
         }
       >
@@ -1826,7 +1826,7 @@ export default function UsersModal({
               <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr className="bg-[#0F172A] text-slate-200 font-semibold border-b border-slate-800">
                         <th className="py-3 px-4">স্টাফের নাম ও পদবী</th>
                         <th className="py-3 px-4">মোবাইল</th>
@@ -1982,7 +1982,7 @@ export default function UsersModal({
               <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr className="bg-[#0F172A] text-slate-200 font-semibold border-b border-slate-800">
                         <th className="py-3 px-4">কর্মীর নাম ও পদবী</th>
                         <th className="py-3 px-4 text-right">মূল বেতন</th>
@@ -2389,7 +2389,7 @@ export default function UsersModal({
                 <div className="bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
-                      <thead>
+                      <thead className="sticky top-0 z-10">
                         <tr className="bg-slate-900 text-slate-300 font-semibold border-b border-slate-800">
                           <th className="py-3 px-3.5">স্টাফ ও ইউজার</th>
                           <th className="py-3 px-3.5">পদবী (Role)</th>
@@ -2734,7 +2734,7 @@ export default function UsersModal({
                     <div className="space-y-3">
                       <div className="border border-slate-200 rounded-lg overflow-hidden">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-100 font-bold text-slate-700 border-b border-slate-200">
+                          <thead className="sticky top-0 z-10 bg-slate-100 font-bold text-slate-700 border-b border-slate-200">
                             <tr>
                               <th className="py-2 px-3">বিবরণ (Earnings & Deductions)</th>
                               <th className="py-2 px-3 text-right">টাকা ({currencySymbol})</th>

@@ -42,6 +42,7 @@ import {
   MoreVertical
 } from 'lucide-react';
 import { calculateOrderRisk } from '../services/riskAnalysis';
+import { TableSkeletonRows } from './ui';
 import CustomerOrderTrackingModal from './CustomerOrderTrackingModal';
 import BulkCourierDispatchModal from './BulkCourierDispatchModal';
 import BulkSmsDispatchModal from './BulkSmsDispatchModal';
@@ -289,7 +290,8 @@ export default function OrdersPage({
   onResolveRma,
   onDeleteOrder,
   showToast,
-  currencySymbol = '৳'
+  currencySymbol = '৳',
+  isLoading = false
 }) {
   const [activeTab, setActiveTab] = useState('all');
   const [channelFilter, setChannelFilter] = useState('all'); // 'all' | 'online' | 'offline'
@@ -862,7 +864,7 @@ export default function OrdersPage({
               <span>Showing {filteredOrders.length} of {orders.length} orders</span>
               <span>Virtualized Scroll</span>
             </div>
-            <div ref={ordersTableRef} className="overflow-auto max-h-[calc(100vh-19rem)] min-h-[340px] pb-16">
+            <div ref={ordersTableRef} className="overflow-auto max-h-[calc(100dvh-19rem)] min-h-[340px] pb-16">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium uppercase tracking-wider text-[10px]">
@@ -885,6 +887,9 @@ export default function OrdersPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200/80 font-medium text-[#525252]">
+                  {isLoading && filteredOrders.length === 0 ? (
+                    <TableSkeletonRows rows={6} cols={8} />
+                  ) : null}
                   {orderPaddingTop > 0 && (
                     <tr>
                       <td colSpan={8} style={{ height: `${orderPaddingTop}px`, padding: 0, border: 0 }} />
@@ -1868,7 +1873,8 @@ function CreateOrderModal({
   allOrders = [],
   onSaveOrder,
   showToast,
-  currencySymbol = '৳'
+  currencySymbol = '৳',
+  isLoading = false
 }) {
   const isEditMode = Boolean(initialOrder);
   const [customerName, setCustomerName] = useState(initialOrder?.CustomerName || '');

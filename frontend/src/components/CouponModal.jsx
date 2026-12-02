@@ -336,7 +336,7 @@ export default function CouponModal({
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent" : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-neutral-900/40"}>
-      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] flex flex-col overflow-hidden" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl flex flex-col max-h-[92vh] overflow-hidden"}>
+      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] flex flex-col overflow-hidden" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl flex flex-col max-h-[92vh] overflow-hidden"}>
         
         {/* ========================================================= */}
         {/* ১. হেডার বার */}
@@ -1448,7 +1448,7 @@ export default function CouponModal({
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-[#F5F5F5] text-[#525252] text-[11px] font-semibold uppercase tracking-wider border-b border-neutral-200/80">
+                      <thead className="sticky top-0 z-10 bg-[#F5F5F5] text-[#525252] text-[11px] font-semibold uppercase tracking-wider border-b border-neutral-200/80">
                         <tr>
                           <th className="py-3 px-4">কুপন কোড</th>
                           <th className="py-3 px-4">অফার টাইপ</th>

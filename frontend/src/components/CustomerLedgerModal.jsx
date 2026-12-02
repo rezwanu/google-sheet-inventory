@@ -903,7 +903,7 @@ ${storeName}`;
 
   return (
     <div className={embedded ? "w-full flex-1 flex flex-col min-h-0 bg-transparent animate-in fade-in duration-200" : "fixed inset-0 z-50 overflow-y-auto bg-neutral-900/40 flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200"}>
-      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100vh-6.5rem)] flex flex-col overflow-hidden" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"}>
+      <div className={embedded ? "bg-white rounded-lg border border-neutral-200/80 w-full flex-1 min-h-[calc(100dvh-6.5rem)] flex flex-col overflow-hidden" : "bg-white rounded-lg border border-neutral-200/80 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"}>
         
         {/* ১. হেডার ও ম্যানুয়াল বাকি + ক্লোজ বাটন */}
         <div className="p-4 sm:p-5 bg-[#FAFAFA] border-b border-neutral-200/80 text-[#111111] flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -1148,7 +1148,49 @@ ${storeName}`;
           {activeTab === 'transactions' ? (
             /* ৪.১ লেনদেন হিস্ট্রি টেবিল */
             <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
-              <div className="overflow-x-auto">
+              {/* মোবাইল (< md) স্ট্যাকড কার্ড ফ্যালব্যাক */}
+              <div className="md:hidden divide-y divide-neutral-200/80">
+                {filteredTransactions.length === 0 ? (
+                  <div className="p-4">
+                    <EmptyState compact title="কোনো লেনদেন রেকর্ড পাওয়া যায়নি।" />
+                  </div>
+                ) : (
+                  filteredTransactions.map((tx) => (
+                    <div key={tx.LedgerID} className="p-4 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-[#111111]">{tx.CustomerName}</div>
+                          <div className="text-[11px] font-mono tabular-nums text-[#737373]">
+                            {tx.CustomerPhone} • {new Date(tx.Timestamp).toLocaleDateString('bn-BD')}
+                          </div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium border shrink-0 ${
+                          tx.EntryType === 'Payment'
+                            ? 'bg-emerald-50 text-[#15803D] border-emerald-200/80'
+                            : tx.EntryType === 'Adjustment'
+                            ? 'bg-amber-50 text-[#B45309] border-amber-200/80'
+                            : 'bg-red-50 text-[#B91C1C] border-red-200/80'
+                        }`}>
+                          {ENTRY_TYPE_LABELS[tx.EntryType] || tx.EntryType || 'বাকি বিক্রয়'}
+                        </span>
+                      </div>
+                      <div className="text-[#525252]">{tx.Notes || 'বকেয়া লেনদেন'}</div>
+                      <div className="flex items-center justify-between pt-1 font-mono tabular-nums font-semibold">
+                        <span className="text-[#525252]">
+                          {Number(tx.Credit || 0) > 0
+                            ? `জমা: ${currencySymbol}${Number(tx.Credit).toLocaleString()}`
+                            : `বাকি: ${currencySymbol}${Number(tx.Debit || 0).toLocaleString()}`}
+                        </span>
+                        <span className="text-[#B91C1C]">
+                          জের: {currencySymbol}{Number(tx.Balance || 0).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium uppercase text-[10px]">
