@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { askConfirm } from '../utils/uxFeedback';
+import { askConfirm, getFriendlyErrorMessage } from '../utils/uxFeedback';
+import { ActionMenu } from './ui';
 import {
   X,
   Users,
@@ -755,7 +756,7 @@ export default function UsersModal({
         handleCloseForm();
       }, 700);
     } catch (err) {
-      setFormError(err.message || 'ইউজার সংরক্ষণ করতে ব্যর্থ হয়েছে।');
+      setFormError(getFriendlyErrorMessage(err, 'ইউজার সংরক্ষণ করতে ব্যর্থ হয়েছে।'));
     } finally {
       setIsSubmitting(false);
     }
@@ -1654,35 +1655,35 @@ export default function UsersModal({
                         <button
                           type="button"
                           onClick={() => applyPermissionPreset('cashier')}
-                          className="min-h-[36px] px-2.5 py-1 text-[11px] font-semibold bg-white border border-neutral-200/80 hover:border-[#0F172A] text-[#111111] rounded-md cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 text-[11px] font-semibold bg-white border border-neutral-200/80 hover:border-[#0F172A] text-[#111111] rounded-md cursor-pointer"
                         >
                           ক্যাশিয়ার প্রিসেট
                         </button>
                         <button
                           type="button"
                           onClick={() => applyPermissionPreset('salesman')}
-                          className="min-h-[36px] px-2.5 py-1 text-[11px] font-semibold bg-white border border-neutral-200/80 hover:border-[#0F172A] text-[#111111] rounded-md cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 text-[11px] font-semibold bg-white border border-neutral-200/80 hover:border-[#0F172A] text-[#111111] rounded-md cursor-pointer"
                         >
                           সেলসম্যান প্রিসেট
                         </button>
                         <button
                           type="button"
                           onClick={() => applyPermissionPreset('manager')}
-                          className="min-h-[36px] px-2.5 py-1 text-[11px] font-semibold bg-white border border-neutral-200/80 hover:border-[#0F172A] text-[#111111] rounded-md cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 text-[11px] font-semibold bg-white border border-neutral-200/80 hover:border-[#0F172A] text-[#111111] rounded-md cursor-pointer"
                         >
                           ম্যানেজার প্রিসেট
                         </button>
                         <button
                           type="button"
                           onClick={() => applyPermissionPreset('all')}
-                          className="min-h-[36px] px-2 py-1 text-[10px] font-semibold text-[#0F172A] hover:bg-[#F5F5F5] rounded-md cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[36px] px-2 py-1 text-[10px] font-semibold text-[#0F172A] hover:bg-[#F5F5F5] rounded-md cursor-pointer"
                         >
                           সব দিন
                         </button>
                         <button
                           type="button"
                           onClick={() => applyPermissionPreset('clear')}
-                          className="min-h-[36px] px-2 py-1 text-[10px] font-semibold text-[#B91C1C] hover:bg-red-50 rounded-md cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[36px] px-2 py-1 text-[10px] font-semibold text-[#B91C1C] hover:bg-red-50 rounded-md cursor-pointer"
                         >
                           ক্লিয়ার
                         </button>
@@ -1926,7 +1927,7 @@ export default function UsersModal({
                                   <button
                                     type="button"
                                     onClick={() => handleStaffClockIn(u)}
-                                    className="min-h-[36px] px-2.5 py-1 rounded-md bg-[#15803D] hover:bg-emerald-800 text-white font-semibold text-[11px] cursor-pointer"
+                                    className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md bg-[#15803D] hover:bg-emerald-800 text-white font-semibold text-[11px] cursor-pointer"
                                   >
                                     ক্লক-ইন
                                   </button>
@@ -1934,7 +1935,7 @@ export default function UsersModal({
                                   <button
                                     type="button"
                                     onClick={() => handleStaffClockOut(u)}
-                                    className="min-h-[36px] px-2.5 py-1 rounded-md bg-[#B45309] hover:bg-amber-800 text-white font-semibold text-[11px] cursor-pointer"
+                                    className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md bg-[#B45309] hover:bg-amber-800 text-white font-semibold text-[11px] cursor-pointer"
                                   >
                                     ক্লক-আউট
                                   </button>
@@ -1946,7 +1947,7 @@ export default function UsersModal({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenAdjustModal(u, att)}
-                                  className="min-h-[36px] min-w-[36px] p-1 rounded-md bg-[#F5F5F5] hover:bg-neutral-200 border border-neutral-200/80 text-[#525252] hover:text-[#111111] transition-colors cursor-pointer inline-flex items-center justify-center"
+                                  className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1 rounded-md bg-[#F5F5F5] hover:bg-neutral-200 border border-neutral-200/80 text-[#525252] hover:text-[#111111] transition-colors cursor-pointer inline-flex items-center justify-center"
                                   title="হাজিরা ও কাজের সময় সমন্বয়/এডিট করুন"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
@@ -2041,7 +2042,7 @@ export default function UsersModal({
                                   <button
                                     type="button"
                                     onClick={() => setSelectedStaffForPayslip(user)}
-                                    className="min-h-[36px] px-2.5 py-1 rounded-md bg-[#F5F5F5] hover:bg-neutral-200 border border-neutral-200/80 text-[#111111] font-semibold text-[11px] flex items-center space-x-1 cursor-pointer transition-colors"
+                                    className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md bg-[#F5F5F5] hover:bg-neutral-200 border border-neutral-200/80 text-[#111111] font-semibold text-[11px] flex items-center space-x-1 cursor-pointer transition-colors"
                                     title="অফিসিয়াল বেতন রসিদ তৈরি করুন"
                                   >
                                     <Printer className="w-3 h-3" />
@@ -2050,7 +2051,7 @@ export default function UsersModal({
                                   <button
                                     type="button"
                                     onClick={() => setSelectedStaffForProfile(user)}
-                                    className="min-h-[36px] min-w-[36px] p-1 rounded-md hover:bg-[#F5F5F5] text-[#525252] hover:text-[#111111] inline-flex items-center justify-center cursor-pointer"
+                                    className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1 rounded-md hover:bg-[#F5F5F5] text-[#525252] hover:text-[#111111] inline-flex items-center justify-center cursor-pointer"
                                     title="বিস্তারিত হিসাব ও লেজার"
                                   >
                                     <Activity className="w-3.5 h-3.5" />
@@ -2351,32 +2352,54 @@ export default function UsersModal({
                             {/* এডিট বাটন */}
                             <button
                               onClick={() => handleOpenEditUserForm(user)}
-                              className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
+                              className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md bg-[#F5F5F5] hover:bg-neutral-200 border border-neutral-200/80 text-[#111111] text-xs font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
                             >
                               <Edit2 className="w-3 h-3" />
                               <span>এডিট</span>
                             </button>
 
-                            {/* ডিলিট বাটন */}
-                            {user.Role !== 'Admin' && (
-                              <button
-                                onClick={async () => {
-                                  const confirmed = await askConfirm({
-                                    title: 'অ্যাকাউন্ট মুছে ফেলুন',
-                                    message: `আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`,
-                                    confirmLabel: 'মুছে ফেলুন',
-                                    isDestructive: true,
-                                  });
-                                  if (confirmed) {
-                                    if (onDeleteUser) onDeleteUser(user.UserID);
-                                  }
-                                }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                                title="একাউন্ট ডিলিট করুন"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            <ActionMenu
+                              label="অতিরিক্ত অ্যাকশন"
+                              items={[
+                                {
+                                  id: 'id-card',
+                                  label: 'আইডি কার্ড ও QR',
+                                  icon: Printer,
+                                  onClick: () => setSelectedStaffForIdCard(user),
+                                },
+                                {
+                                  id: 'payslip',
+                                  label: 'বেতন রসিদ (Pay Slip)',
+                                  icon: FileText,
+                                  hidden: user.Role === 'Customer',
+                                  onClick: () => setSelectedStaffForPayslip(user),
+                                },
+                                {
+                                  id: 'profile',
+                                  label: 'প্রোফাইল ও হিস্ট্রি',
+                                  icon: Activity,
+                                  onClick: () => setSelectedStaffForProfile(user),
+                                },
+                                {
+                                  id: 'delete',
+                                  label: 'একাউন্ট ডিলিট',
+                                  icon: Trash2,
+                                  destructive: true,
+                                  hidden: user.Role === 'Admin' || !onDeleteUser,
+                                  onClick: async () => {
+                                    const confirmed = await askConfirm({
+                                      title: 'অ্যাকাউন্ট মুছে ফেলুন',
+                                      message: `আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`,
+                                      confirmLabel: 'মুছে ফেলুন',
+                                      isDestructive: true,
+                                    });
+                                    if (confirmed) {
+                                      onDeleteUser(user.UserID);
+                                    }
+                                  },
+                                },
+                              ]}
+                            />
                           </div>
                         </div>
 
@@ -2386,7 +2409,89 @@ export default function UsersModal({
                 </div>
               ) : (
                 /* টেবিল ভিউ */
-                <div className="bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
+                <>
+                  {/* মোবাইল স্ট্যাকড কার্ড (< md) */}
+                  <div className="md:hidden space-y-2.5">
+                    {filteredUsers.map((user) => {
+                      const roleDef = ROLES.find(r => r.id === user.Role) || ROLES[3];
+                      const salesM = getStaffSalesMetrics(user);
+                      return (
+                        <div key={`mob-${user.UserID}`} className="bg-white rounded-lg border border-slate-200 p-3.5 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-sm text-slate-900 truncate">{user.FullName}</p>
+                              <p className="text-[11px] text-slate-500 font-mono">{user.Phone || `#${user.UserID}`}</p>
+                            </div>
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${roleDef.badgeColor}`}>
+                              {roleDef.name.split(' ')[0]}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100">
+                            <span className="text-slate-500">মোট বিক্রি: <strong className="font-mono text-slate-900">{currencySymbol}{salesM.totalSales.toLocaleString('en-IN')}</strong></span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              user.Status !== 'Inactive' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                            }`}>
+                              {user.Status !== 'Inactive' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+                            </span>
+                          </div>
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditUserForm(user)}
+                              className="min-h-[44px] flex-1 px-3 py-1.5 rounded-md bg-[#F5F5F5] hover:bg-neutral-200 border border-neutral-200/80 text-[#111111] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                              <span>সম্পাদনা করুন</span>
+                            </button>
+                            <ActionMenu
+                              label="ব্যবহারকারী অ্যাকশন"
+                              items={[
+                                {
+                                  id: 'id-card',
+                                  label: 'স্মার্ট আইডি কার্ড',
+                                  icon: Printer,
+                                  onClick: () => setSelectedStaffForIdCard(user),
+                                },
+                                {
+                                  id: 'payslip',
+                                  label: 'পে-স্লিপ দেখুন',
+                                  icon: FileText,
+                                  hidden: user.Role === 'Customer',
+                                  onClick: () => setSelectedStaffForPayslip(user),
+                                },
+                                {
+                                  id: 'profile',
+                                  label: 'প্রোফাইল ও অডিট',
+                                  icon: Activity,
+                                  onClick: () => setSelectedStaffForProfile(user),
+                                },
+                                {
+                                  id: 'delete',
+                                  label: 'একাউন্ট মুছুন',
+                                  icon: Trash2,
+                                  destructive: true,
+                                  hidden: user.Role === 'Admin' || !onDeleteUser,
+                                  onClick: async () => {
+                                    const confirmed = await askConfirm({
+                                      title: 'অ্যাকাউন্ট মুছে ফেলুন',
+                                      message: `আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`,
+                                      confirmLabel: 'মুছে ফেলুন',
+                                      isDestructive: true,
+                                    });
+                                    if (confirmed) {
+                                      onDeleteUser(user.UserID);
+                                    }
+                                  },
+                                },
+                              ]}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden md:block bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead className="sticky top-0 z-10">
@@ -2469,36 +2574,54 @@ export default function UsersModal({
 
                               <td className="py-3 px-3.5 text-center whitespace-nowrap">
                                 <div className="flex items-center justify-center space-x-1">
-                                  <button
-                                    onClick={() => setSelectedStaffForIdCard(user)}
-                                    className="p-1 rounded text-slate-500 hover:text-neutral-600 cursor-pointer"
-                                    title="আইডি কার্ড"
-                                  >
-                                    <Printer className="w-3.5 h-3.5" />
-                                  </button>
-                                  {user.Role !== 'Customer' && (
-                                    <button
-                                      onClick={() => setSelectedStaffForPayslip(user)}
-                                      className="p-1 rounded text-slate-500 hover:text-amber-600 cursor-pointer"
-                                      title="পে-স্লিপ"
-                                    >
-                                      <FileText className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => setSelectedStaffForProfile(user)}
-                                    className="p-1 rounded text-slate-500 hover:text-neutral-600 cursor-pointer"
-                                    title="প্রোফাইল ও অডিট"
-                                  >
-                                    <Activity className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleOpenEditUserForm(user)}
-                                    className="p-1 rounded text-slate-500 hover:text-amber-600 cursor-pointer"
-                                    title="সম্পাদনা"
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  <ActionMenu
+                                    label="ব্যবহারকারী অ্যাকশন"
+                                    items={[
+                                      {
+                                        id: 'id-card',
+                                        label: 'স্মার্ট আইডি কার্ড',
+                                        icon: Printer,
+                                        onClick: () => setSelectedStaffForIdCard(user),
+                                      },
+                                      {
+                                        id: 'payslip',
+                                        label: 'পে-স্লিপ দেখুন',
+                                        icon: FileText,
+                                        hidden: user.Role === 'Customer',
+                                        onClick: () => setSelectedStaffForPayslip(user),
+                                      },
+                                      {
+                                        id: 'profile',
+                                        label: 'প্রোফাইল ও অডিট',
+                                        icon: Activity,
+                                        onClick: () => setSelectedStaffForProfile(user),
+                                      },
+                                      {
+                                        id: 'edit',
+                                        label: 'সম্পাদনা করুন',
+                                        icon: Edit2,
+                                        onClick: () => handleOpenEditUserForm(user),
+                                      },
+                                      {
+                                        id: 'delete',
+                                        label: 'একাউন্ট মুছুন',
+                                        icon: Trash2,
+                                        destructive: true,
+                                        hidden: user.Role === 'Admin' || !onDeleteUser,
+                                        onClick: async () => {
+                                          const confirmed = await askConfirm({
+                                            title: 'অ্যাকাউন্ট মুছে ফেলুন',
+                                            message: `আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`,
+                                            confirmLabel: 'মুছে ফেলুন',
+                                            isDestructive: true,
+                                          });
+                                          if (confirmed) {
+                                            onDeleteUser(user.UserID);
+                                          }
+                                        },
+                                      },
+                                    ]}
+                                  />
                                 </div>
                               </td>
                             </tr>
@@ -2507,7 +2630,8 @@ export default function UsersModal({
                       </tbody>
                     </table>
                   </div>
-                </div>
+                  </div>
+                </>
               )}
 
             </div>

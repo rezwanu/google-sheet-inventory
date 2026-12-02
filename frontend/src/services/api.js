@@ -5,6 +5,8 @@
  * React ফ্রন্টএন্ড এবং Apps Script ওয়েব অ্যাপের মধ্যে যোগাযোগ তৈরি করে।
  */
 
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
+
 // ইন-মেমোরি স্মার্ট ক্যাশ ও ইন-ফ্লাইট প্রমিজ ডিডুপ্লিকেশন (Zero-Redundancy Network Calls)
 let cachedInitialData = null;
 let lastInitialDataFetchTime = 0;
@@ -1092,7 +1094,7 @@ export async function postCreateOrder(apiUrl, orderData) {
     return {
       success: false,
       offline: true,
-      message: `নেটওয়ার্ক সমস্যা (${err.message}): অর্ডার লোকাল স্টোরেজে সংরক্ষিত হয়েছে।`,
+      message: `${getFriendlyErrorMessage(err, 'নেটওয়ার্ক সংযোগ বিচ্ছিন্ন')}: অর্ডার লোকাল স্টোরেজে সংরক্ষিত হয়েছে।`,
       data: orderData,
     };
   }
@@ -1134,7 +1136,7 @@ export async function postUpdateOrderStatus(apiUrl, updateData) {
     return {
       success: false,
       offline: true,
-      message: `নেটওয়ার্ক সমস্যা (${err.message}): স্ট্যাটাস লোকালভাবে আপডেট হয়েছে।`,
+      message: `${getFriendlyErrorMessage(err, 'নেটওয়ার্ক সংযোগ বিচ্ছিন্ন')}: স্ট্যাটাস লোকালভাবে আপডেট হয়েছে।`,
     };
   }
 }
@@ -1170,7 +1172,7 @@ export async function postBulkUpdateOrderStatus(apiUrl, payloadData) {
   } catch (err) {
     return {
       success: false,
-      message: `নেটওয়ার্ক সংযোগ ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'নেটওয়ার্ক সংযোগ ব্যর্থ।'),
     };
   }
 }
@@ -1205,7 +1207,7 @@ export async function postSteadfastBulkDispatch(apiUrl, payloadData) {
   } catch (err) {
     return {
       success: false,
-      message: `Steadfast সার্ভার সংযোগ ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'Steadfast সার্ভার সংযোগ ব্যর্থ।'),
     };
   }
 }
@@ -1240,7 +1242,7 @@ export async function postSteadfastCheckStatus(apiUrl, payloadData) {
   } catch (err) {
     return {
       success: false,
-      message: `ট্র্যাকিং তথ্য আনতে সমস্যা: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'ট্র্যাকিং তথ্য আনতে সমস্যা।'),
     };
   }
 }
@@ -1275,7 +1277,7 @@ export async function postSendSmsNotification(apiUrl, payloadData) {
   } catch (err) {
     return {
       success: false,
-      message: `SMS পাঠাতে সমস্যা হয়েছে: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'SMS পাঠাতে সমস্যা হয়েছে।'),
     };
   }
 }
@@ -1316,7 +1318,7 @@ export async function postRecordCustomerPayment(apiUrl, paymentData) {
   } catch (err) {
     return {
       success: false,
-      message: `বকেয়া পরিশোধ সার্ভারে পাঠাতে সমস্যা হয়েছে: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'বকেয়া পরিশোধ সার্ভারে পাঠাতে সমস্যা হয়েছে।'),
     };
   }
 }
@@ -1353,7 +1355,7 @@ export async function postUpdateCustomerCreditLimit(apiUrl, customerId, creditLi
   } catch (err) {
     return {
       success: false,
-      message: `ক্রেডিট লিমিট আপডেট করতে সমস্যা হয়েছে: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'ক্রেডিট লিমিট আপডেট করতে সমস্যা হয়েছে।'),
     };
   }
 }
@@ -1388,7 +1390,7 @@ export async function postAddCustomerDue(apiUrl, dueData) {
   } catch (err) {
     return {
       success: false,
-      message: `বকেয়া এন্ট্রি সার্ভারে পাঠাতে সমস্যা হয়েছে: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'বকেয়া এন্ট্রি সার্ভারে পাঠাতে সমস্যা হয়েছে।'),
     };
   }
 }
@@ -1430,7 +1432,7 @@ export async function postSaveAbandonedCart(apiUrl, cartData) {
   } catch (err) {
     return {
       success: false,
-      message: `কার্ট ডাটাবেসে সেভ করতে সমস্যা: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'কার্ট ডাটাবেসে সেভ করতে সমস্যা।'),
     };
   }
 }
@@ -1468,7 +1470,7 @@ export async function postUpdateAbandonedCartStatus(apiUrl, cartId, status = 'Co
   } catch (err) {
     return {
       success: false,
-      message: `কার্ট স্ট্যাটাস আপডেট করতে সমস্যা: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'কার্ট স্ট্যাটাস আপডেট করতে সমস্যা।'),
     };
   }
 }
@@ -1508,7 +1510,7 @@ export async function postUpdateCustomerLoyalty(apiUrl, { customerId, phone, poi
   } catch (err) {
     return {
       success: false,
-      message: `লয়ালটি পয়েন্ট আপডেট করতে সমস্যা: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'লয়ালটি পয়েন্ট আপডেট করতে সমস্যা।'),
     };
   }
 }
@@ -1550,7 +1552,7 @@ export async function postSaveSupplier(apiUrl, supplierData) {
   } catch (err) {
     return {
       success: false,
-      message: `সাপ্লায়ার সিঙ্ক ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'সাপ্লায়ার সিঙ্ক ব্যর্থ।'),
     };
   }
 }
@@ -1582,7 +1584,7 @@ export async function postDeleteSupplier(apiUrl, supplierId) {
   } catch (err) {
     return {
       success: false,
-      message: `সাপ্লায়ার মুছতে সমস্যা: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'সাপ্লায়ার মুছতে সমস্যা।'),
     };
   }
 }
@@ -1618,7 +1620,7 @@ export async function postCreatePurchaseOrder(apiUrl, poData) {
   } catch (err) {
     return {
       success: false,
-      message: `পারচেজ অর্ডার তৈরি ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'পারচেজ অর্ডার তৈরি ব্যর্থ।'),
     };
   }
 }
@@ -1652,7 +1654,7 @@ export async function postUpdatePOStatus(apiUrl, { poId, status, receivedBy = 'A
   } catch (err) {
     return {
       success: false,
-      message: `PO স্ট্যাটাস আপডেট ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'PO স্ট্যাটাস আপডেট ব্যর্থ।'),
     };
   }
 }
@@ -1688,7 +1690,7 @@ export async function postRecordSupplierPayment(apiUrl, paymentData) {
   } catch (err) {
     return {
       success: false,
-      message: `সাপ্লায়ার পেমেন্ট সিঙ্ক ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'সাপ্লায়ার পেমেন্ট সিঙ্ক ব্যর্থ।'),
     };
   }
 }
@@ -1730,7 +1732,7 @@ export async function postSaveExpense(apiUrl, expenseData) {
   } catch (err) {
     return {
       success: false,
-      message: `খরচ সিঙ্ক ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'খরচ সিঙ্ক ব্যর্থ।'),
     };
   }
 }
@@ -1766,7 +1768,7 @@ export async function postDeleteExpense(apiUrl, expenseId) {
   } catch (err) {
     return {
       success: false,
-      message: `খরচ ডিলিট ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'খরচ ডিলিট ব্যর্থ।'),
     };
   }
 }
@@ -1808,7 +1810,7 @@ export async function postOpenCashRegister(apiUrl, sessionData) {
   } catch (err) {
     return {
       success: false,
-      message: `ক্যাশ রেজিস্টার ওপেন ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'ক্যাশ রেজিস্টার ওপেন ব্যর্থ।'),
     };
   }
 }
@@ -1844,7 +1846,7 @@ export async function postCloseCashRegister(apiUrl, closingData) {
   } catch (err) {
     return {
       success: false,
-      message: `ক্যাশ রেজিস্টার ক্লোজ ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'ক্যাশ রেজিস্টার ক্লোজ ব্যর্থ।'),
     };
   }
 }
@@ -1885,7 +1887,7 @@ export async function postLogAuditEvent(apiUrl, logData) {
   } catch (err) {
     return {
       success: false,
-      message: `অডিট লগ সিঙ্ক ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'অডিট লগ সিঙ্ক ব্যর্থ।'),
     };
   }
 }
@@ -1927,7 +1929,7 @@ export async function postCreateSalesReturn(apiUrl, returnData) {
   } catch (err) {
     return {
       success: false,
-      message: `রিটার্ন সিঙ্ক ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'রিটার্ন সিঙ্ক ব্যর্থ।'),
     };
   }
 }
@@ -1964,7 +1966,7 @@ export async function postRedeemStoreCredit(apiUrl, { creditNoteCode, cashier = 
   } catch (err) {
     return {
       success: false,
-      message: `স্টোর ক্রেডিট রিডিম ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'স্টোর ক্রেডিট রিডিম ব্যর্থ।'),
     };
   }
 }
@@ -2006,7 +2008,7 @@ export async function postCreateStockTransfer(apiUrl, transferData) {
   } catch (err) {
     return {
       success: false,
-      message: `চালান সিঙ্ক ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'চালান সিঙ্ক ব্যর্থ।'),
     };
   }
 }
@@ -2044,7 +2046,7 @@ export async function postUpdateStockTransferStatus(apiUrl, { transferId, status
   } catch (err) {
     return {
       success: false,
-      message: `চালান স্ট্যাটাস আপডেট ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'চালান স্ট্যাটাস আপডেট ব্যর্থ।'),
     };
   }
 }
@@ -2081,7 +2083,7 @@ export async function postDeleteStockTransfer(apiUrl, { transferId, deletedBy = 
   } catch (err) {
     return {
       success: false,
-      message: `চালান মুছে ফেলা ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'চালান মুছে ফেলা ব্যর্থ।'),
     };
   }
 }
@@ -2119,7 +2121,7 @@ export async function postSendBulkTargetedSms(apiUrl, campaignPayload) {
   } catch (err) {
     return {
       success: false,
-      message: `বাল্ক এসএমএস ক্যাম্পেইন প্রেরণ ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'বাল্ক এসএমএস ক্যাম্পেইন প্রেরণ ব্যর্থ।'),
     };
   }
 }
@@ -2189,7 +2191,7 @@ export async function postClockInStaff(apiUrl, clockInData) {
   } catch (err) {
     return {
       success: false,
-      message: `ক্লক-ইন ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'ক্লক-ইন ব্যর্থ।'),
     };
   }
 }
@@ -2228,7 +2230,7 @@ export async function postClockOutStaff(apiUrl, clockOutData) {
   } catch (err) {
     return {
       success: false,
-      message: `ক্লক-আউট ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'ক্লক-আউট ব্যর্থ।'),
     };
   }
 }
@@ -2268,7 +2270,7 @@ export async function postBulkClockInStaff(apiUrl, staffList, date = '') {
   } catch (err) {
     return {
       success: false,
-      message: `বাল্ক ক্লক-ইন ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'বাল্ক ক্লক-ইন ব্যর্থ।'),
     };
   }
 }
@@ -2307,7 +2309,7 @@ export async function postAdjustAttendance(apiUrl, adjustmentData) {
   } catch (err) {
     return {
       success: false,
-      message: `হাজিরা সমন্বয় ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'হাজিরা সমন্বয় ব্যর্থ।'),
     };
   }
 }
@@ -2346,7 +2348,7 @@ export async function postSaveMonthlyPnL(apiUrl, reportPayload) {
   } catch (err) {
     return {
       success: false,
-      message: `P&L ক্লাউড সংরক্ষণ ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'P&L ক্লাউড সংরক্ষণ ব্যর্থ।'),
     };
   }
 }
@@ -2376,7 +2378,7 @@ export async function fetchMonthlyPnL(apiUrl) {
   } catch (err) {
     return {
       success: false,
-      message: `P&L রিপোর্ট লোড ব্যর্থ: ${err.message}`,
+      message: getFriendlyErrorMessage(err, 'P&L রিপোর্ট লোড ব্যর্থ।'),
       data: [],
     };
   }
@@ -2410,7 +2412,7 @@ export async function postGasAction(apiUrl, action, data = {}) {
     return {
       success: false,
       offline: true,
-      message: err.message || 'নেটওয়ার্ক সংযোগ ব্যর্থ হয়েছে।',
+      message: getFriendlyErrorMessage(err, 'নেটওয়ার্ক সংযোগ ব্যর্থ হয়েছে।'),
     };
   }
 }

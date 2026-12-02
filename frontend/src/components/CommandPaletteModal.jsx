@@ -177,11 +177,12 @@ export default function CommandPaletteModal({
           <input
             ref={inputRef}
             type="text"
+            aria-label="মডিউল, পণ্য, বারকোড বা ইনভয়েস খুঁজুন"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="মডিউল, পণ্য, বারকোড বা ইনভয়েস খুঁজুন..."
-            className="flex-1 bg-transparent text-sm text-[#111111] placeholder-[#737373] focus:outline-none min-h-[36px]"
+            className="flex-1 bg-transparent text-sm text-[#111111] placeholder-[#737373] focus:outline-none min-h-[44px] sm:min-h-[36px]"
           />
           <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-[#737373] bg-white border border-neutral-200 rounded">
             ESC
@@ -190,7 +191,7 @@ export default function CommandPaletteModal({
             type="button"
             onClick={onClose}
             aria-label="কমান্ড প্যালেট বন্ধ করুন"
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[#737373] hover:text-[#111111] hover:bg-neutral-200/60 cursor-pointer"
+            className="min-w-[44px] sm:min-w-[36px] min-h-[44px] sm:min-h-[36px] flex items-center justify-center rounded-md text-[#737373] hover:text-[#111111] hover:bg-neutral-200/60 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

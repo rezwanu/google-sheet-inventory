@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { notifyToast } from '../utils/uxFeedback';
+import { notifyToast, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   Package,
@@ -156,7 +156,7 @@ export default function ProductDetailsModal({
       setShowDeleteConfirm(false);
       onClose();
     } catch (err) {
-      notifyToast(`পণ্য মুছতে সমস্যা হয়েছে: ${err.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(err, 'পণ্যটি মুছে ফেলা যায়নি।'), 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -708,7 +708,7 @@ export default function ProductDetailsModal({
                 <FileText className="w-3.5 h-3.5 text-[#B45309]" />
                 <span>সংক্ষিপ্ত বিবরণ</span>
               </span>
-              <p className="text-xs text-[#111111] leading-relaxed font-normal">
+              <p className="text-sm text-[#111111] leading-relaxed font-normal">
                 {product.ShortDescription}
               </p>
             </div>
@@ -744,11 +744,11 @@ export default function ProductDetailsModal({
               </h4>
               {/<[a-z][\s\S]*>/i.test(product.Description) ? (
                 <div 
-                  className="rich-text-content text-xs text-[#111111] leading-relaxed font-normal prose prose-xs max-w-none [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2 [&_li]:my-0.5 [&_a]:text-[#0F172A] [&_a]:underline [&_a]:font-medium [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic"
+                  className="rich-text-content text-sm text-[#111111] leading-relaxed font-normal max-w-prose [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2 [&_li]:my-0.5 [&_a]:text-[#0F172A] [&_a]:underline [&_a]:font-medium [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic"
                   dangerouslySetInnerHTML={{ __html: product.Description }}
                 />
               ) : (
-                <p className="text-xs text-[#111111] whitespace-pre-line leading-relaxed font-normal">
+                <p className="text-sm text-[#111111] whitespace-pre-line leading-relaxed font-normal max-w-prose">
                   {product.Description}
                 </p>
               )}

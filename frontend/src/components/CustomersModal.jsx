@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { notifyToast } from '../utils/uxFeedback';
-import { EmptyState } from './ui';
+import { EmptyState, FieldError, ActionMenu } from './ui';
 import {
   Users,
   Search,
@@ -220,13 +220,17 @@ export default function CustomersModal({
     }
   };
 
+  const [nameError, setNameError] = useState('');
+
   // নতুন গ্রাহক সাবমিট হ্যান্ডলার
   const handleSubmitNewCustomer = (e) => {
     e.preventDefault();
     if (!newCustomer.CustomerName.trim()) {
+      setNameError('অনুগ্রহ করে গ্রাহকের নাম লিখুন!');
       notifyToast('অনুগ্রহ করে গ্রাহকের নাম লিখুন!', 'error');
       return;
     }
+    setNameError('');
 
     const newCustomerId = `CUST-${Date.now().toString().slice(-6)}`;
     onAddCustomer({
@@ -526,12 +530,20 @@ export default function CustomersModal({
                         <input
                           type="text"
                           required
+                          aria-invalid={Boolean(nameError)}
+                          aria-describedby={nameError ? 'cust-name-err' : undefined}
                           placeholder="গ্রাহকের নাম লিখুন..."
                           value={newCustomer.CustomerName}
-                          onChange={(e) => setNewCustomer({ ...newCustomer, CustomerName: e.target.value })}
-                          className="w-full min-h-[44px] sm:min-h-[36px] pl-9 pr-3 py-2 text-xs bg-white border border-neutral-200/80 rounded-md focus:outline-none focus:border-[#0F172A] focus:ring-1 focus:ring-[#0F172A] font-medium text-[#111111]"
+                          onChange={(e) => {
+                            setNewCustomer({ ...newCustomer, CustomerName: e.target.value });
+                            if (nameError) setNameError('');
+                          }}
+                          className={`w-full min-h-[44px] sm:min-h-[36px] pl-9 pr-3 py-2 text-xs bg-white border rounded-md focus:outline-none focus:ring-1 font-medium text-[#111111] ${
+                            nameError ? 'border-[#B91C1C] focus:border-[#B91C1C] focus:ring-[#B91C1C]' : 'border-neutral-200/80 focus:border-[#0F172A] focus:ring-[#0F172A]'
+                          }`}
                         />
                       </div>
+                      <FieldError id="cust-name-err" message={nameError} />
                     </div>
 
                     {/* মোবাইল নম্বর */}
@@ -1044,7 +1056,83 @@ export default function CustomersModal({
             </div>
           ) : (
             /* ================= ভিউ ২: কমপ্যাক্ট টেবিল ভিউ ================= */
-            <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
+            <>
+              {/* মোবাইল স্ট্যাকড কার্ড (< md) */}
+              <div className="md:hidden space-y-2.5">
+                {filteredCustomers.map((cust) => {
+                  const conf = getCategoryConfig(cust.CustomerType);
+                  return (
+                    <div
+                      key={`mob-${cust.CustomerID || cust.Phone}`}
+                      className="bg-white rounded-lg border border-neutral-200/80 p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm text-[#111111] truncate">{cust.CustomerName || 'নামহীন'}</div>
+                          <div className="text-[11px] font-mono tabular-nums text-[#737373]">{cust.Phone || cust.CustomerID || 'N/A'}</div>
+                        </div>
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-md border shrink-0 ${conf.badgeClass}`}>
+                          {conf.label}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-neutral-200/80 text-center">
+                        <div>
+                          <span className="block text-[10px] text-[#737373]">অর্ডার</span>
+                          <span className="font-mono tabular-nums font-semibold text-xs text-[#111111]">{cust.TotalOrders || 0} টি</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-[#737373]">মোট ব্যয়</span>
+                          <span className="font-mono tabular-nums font-semibold text-xs text-[#15803D]">{formatCurrency(cust.TotalSpent)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-[#737373]">বকেয়া</span>
+                          <span className={`font-mono tabular-nums font-semibold text-xs ${Number(cust.CurrentDue || 0) > 0 ? 'text-[#B45309]' : 'text-[#737373]'}`}>
+                            {Number(cust.CurrentDue || 0) > 0 ? formatCurrency(cust.CurrentDue) : '০.০০'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="pt-2 border-t border-neutral-200/80 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleTargetedOffer(cust)}
+                          className="min-h-[44px] flex-1 px-3 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#15803D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                          <span>অফার পাঠান</span>
+                        </button>
+                        <ActionMenu
+                          label="গ্রাহক অ্যাকশন"
+                          items={[
+                            {
+                              id: 'ledger',
+                              label: 'বাকির খাতা ও লেজার',
+                              icon: BookOpen,
+                              hidden: !onOpenCustomerLedgerModal,
+                              onClick: () => onOpenCustomerLedgerModal(cust),
+                            },
+                            {
+                              id: 'profile',
+                              label: 'প্রোফাইল দেখুন',
+                              icon: Eye,
+                              onClick: () => setSelectedCustomerForView(cust),
+                            },
+                            {
+                              id: 'delete',
+                              label: 'মুছে ফেলুন',
+                              icon: Trash2,
+                              destructive: true,
+                              hidden: !onDeleteCustomer,
+                              onClick: () => setCustomerToDelete(cust),
+                            },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="sticky top-0 z-10 bg-[#F5F5F5] border-b border-neutral-200/80 text-[#525252] font-medium uppercase text-[10px]">
@@ -1143,35 +1231,32 @@ export default function CustomersModal({
                                 <MessageCircle className="w-4 h-4" />
                               </button>
 
-                              {onOpenCustomerLedgerModal && (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenCustomerLedgerModal(cust)}
-                                  title="বাকির খাতা ও লেজার খুলুন"
-                                  className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 text-[#B45309] hover:bg-amber-50 rounded-md transition-colors cursor-pointer flex items-center justify-center"
-                                >
-                                  <BookOpen className="w-4 h-4" />
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() => setSelectedCustomerForView(cust)}
-                                title="প্রোফাইল দেখুন"
-                                className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 text-[#525252] hover:text-[#111111] hover:bg-[#F5F5F5] rounded-md transition-colors cursor-pointer flex items-center justify-center"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-                              {onDeleteCustomer && (
-                                <button
-                                  type="button"
-                                  onClick={() => setCustomerToDelete(cust)}
-                                  title="মুছে ফেলুন"
-                                  className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 text-[#737373] hover:text-[#B91C1C] hover:bg-red-50 rounded-md transition-colors cursor-pointer flex items-center justify-center"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
+                              <ActionMenu
+                                label="গ্রাহক অ্যাকশন"
+                                items={[
+                                  {
+                                    id: 'ledger',
+                                    label: 'বাকির খাতা ও লেজার',
+                                    icon: BookOpen,
+                                    hidden: !onOpenCustomerLedgerModal,
+                                    onClick: () => onOpenCustomerLedgerModal(cust),
+                                  },
+                                  {
+                                    id: 'profile',
+                                    label: 'প্রোফাইল দেখুন',
+                                    icon: Eye,
+                                    onClick: () => setSelectedCustomerForView(cust),
+                                  },
+                                  {
+                                    id: 'delete',
+                                    label: 'মুছে ফেলুন',
+                                    icon: Trash2,
+                                    destructive: true,
+                                    hidden: !onDeleteCustomer,
+                                    onClick: () => setCustomerToDelete(cust),
+                                  },
+                                ]}
+                              />
                             </div>
                           </td>
                         </tr>
@@ -1180,7 +1265,8 @@ export default function CustomersModal({
                   </tbody>
                 </table>
               </div>
-            </div>
+              </div>
+            </>
           )}
         </div>
 

@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { notifyToast, askConfirm } from '../utils/uxFeedback';
+import { notifyToast, askConfirm, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   HardDrive,
@@ -65,7 +65,7 @@ export default function BackupRestoreModal({
       }
     } catch (err) {
       playWarningBeep();
-      setStatusMessage({ type: 'error', text: err.message });
+      setStatusMessage({ type: 'error', text: getFriendlyErrorMessage(err, 'ব্যাকআপ ফাইল তৈরি করতে সমস্যা হয়েছে') });
     } finally {
       setIsProcessing(false);
     }
@@ -128,7 +128,7 @@ export default function BackupRestoreModal({
       }
     } catch (err) {
       playWarningBeep();
-      setStatusMessage({ type: 'error', text: `রিস্টোরে সমস্যা: ${err.message}` });
+      setStatusMessage({ type: 'error', text: getFriendlyErrorMessage(err, 'ব্যাকআপ রিস্টোর করা যায়নি।') });
     } finally {
       setIsProcessing(false);
     }

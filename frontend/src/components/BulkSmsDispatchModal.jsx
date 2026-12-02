@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   MessageSquare,
@@ -102,7 +103,7 @@ export default function BulkSmsDispatchModal({
           newLogs[order.OrderID] = 'Failed (SMS হ্যান্ডলার সংযুক্ত নয়)';
         }
       } catch (err) {
-        newLogs[order.OrderID] = `Failed: ${err.message}`;
+        newLogs[order.OrderID] = `ব্যর্থ: ${getFriendlyErrorMessage(err, 'SMS পাঠানো যায়নি।')}`;
       }
 
       setSendLogs({ ...newLogs });

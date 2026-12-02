@@ -6,3 +6,4 @@ export { default as ConfirmDialog } from './ConfirmDialog';
 export { default as PromptDialog } from './PromptDialog';
 export { default as ErrorState } from './ErrorState';
 export { default as ActionMenu } from './ActionMenu';
+export { default as FieldError } from './FieldError';

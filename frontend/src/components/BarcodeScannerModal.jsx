@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import { 
   X, 
   Camera, 
@@ -107,7 +108,7 @@ export default function BarcodeScannerModal({
           setErrorMessage(
             err.name === 'NotAllowedError' || err.message?.includes('Permission')
               ? 'ক্যামেরা ব্যবহারের অনুমতি (Permission) প্রয়োজন। ব্রাউজার সেটিংসে ক্যামেরার অনুমতি দিন অথবা নিচের বক্সে কোড টাইপ করুন।'
-              : `ক্যামেরা চালু করতে সমস্যা হয়েছে: ${err.message || 'অজানা ত্রুটি'}`
+              : getFriendlyErrorMessage(err, 'ক্যামেরা চালু করতে সমস্যা হয়েছে। নিচের বক্সে কোড টাইপ করে ব্যবহার করতে পারেন।')
           );
           setIsInitializing(false);
         }
@@ -187,7 +188,7 @@ export default function BarcodeScannerModal({
       setIsInitializing(false);
     } catch (err) {
       console.error('Failed to start camera:', err);
-      setErrorMessage(`ক্যামেরা চালু করা যায়নি: ${err.message || 'ত্রুটি'}`);
+      setErrorMessage(getFriendlyErrorMessage(err, 'ক্যামেরা চালু করা যায়নি। নিচের বক্সে কোড টাইপ করে ব্যবহার করতে পারেন।'));
       setIsInitializing(false);
     }
   };

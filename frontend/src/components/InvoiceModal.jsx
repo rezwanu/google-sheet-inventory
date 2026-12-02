@@ -101,7 +101,7 @@ export default function InvoiceModal({
             <button
               type="button"
               onClick={() => setPrintFormat('thermal')}
-              className={`min-h-[32px] px-3 py-1 rounded-sm font-medium transition-colors cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[32px] px-3 py-1 rounded-sm font-medium transition-colors cursor-pointer ${
                 printFormat === 'thermal'
                   ? 'bg-[#0F172A] text-white'
                   : 'text-[#525252] hover:text-[#111111]'
@@ -112,7 +112,7 @@ export default function InvoiceModal({
             <button
               type="button"
               onClick={() => setPrintFormat('a4')}
-              className={`min-h-[32px] px-3 py-1 rounded-sm font-medium transition-colors cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[32px] px-3 py-1 rounded-sm font-medium transition-colors cursor-pointer ${
                 printFormat === 'a4'
                   ? 'bg-[#0F172A] text-white'
                   : 'text-[#525252] hover:text-[#111111]'
@@ -126,7 +126,7 @@ export default function InvoiceModal({
             <button
               type="button"
               onClick={handleSendWhatsApp}
-              className="min-h-[36px] px-3 py-1.5 bg-white hover:bg-neutral-100 text-[#15803D] border border-emerald-200 text-xs font-medium rounded-md flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 bg-white hover:bg-neutral-100 text-[#15803D] border border-emerald-200 text-xs font-medium rounded-md flex items-center gap-1.5 cursor-pointer"
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>WhatsApp</span>
@@ -134,7 +134,7 @@ export default function InvoiceModal({
             <button
               type="button"
               onClick={handlePrint}
-              className="min-h-[36px] px-3.5 py-1.5 bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium rounded-md flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium rounded-md flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>

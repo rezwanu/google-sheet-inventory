@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   User,
@@ -129,7 +130,7 @@ export default function AuthModal({
         });
       }
     } catch (err) {
-      setErrorMessage(err.message || 'লগইন করতে সমস্যা হচ্ছে। সঠিক তথ্য প্রদান করুন।');
+      setErrorMessage(getFriendlyErrorMessage(err, 'লগইন করতে সমস্যা হচ্ছে। সঠিক তথ্য প্রদান করুন।'));
     } finally {
       setIsLoading(false);
     }
@@ -180,7 +181,7 @@ export default function AuthModal({
         });
       }
     } catch (err) {
-      setErrorMessage(err.message || 'রেজিস্ট্রেশন ব্যর্থ হয়েছে।');
+      setErrorMessage(getFriendlyErrorMessage(err, 'রেজিস্ট্রেশন ব্যর্থ হয়েছে।'));
     } finally {
       setIsLoading(false);
     }

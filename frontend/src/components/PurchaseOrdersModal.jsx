@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
-import { EmptyState } from './ui';
+import { notifyToast, askConfirm, useUnsavedChangesGuard, getFriendlyErrorMessage } from '../utils/uxFeedback';
+import { EmptyState, ActionMenu } from './ui';
 import {
   X,
   Plus,
@@ -285,7 +285,7 @@ export default function PurchaseOrdersModal({
       setActiveTab('list');
     } catch (err) {
       console.error('PO Creation error:', err);
-      setErrorMsg('পারচেজ অর্ডার তৈরি করতে সমস্যা হয়েছে: ' + (err.message || 'Error'));
+      setErrorMsg(getFriendlyErrorMessage(err, 'পারচেজ অর্ডার তৈরি করতে সমস্যা হয়েছে।'));
     } finally {
       setIsSubmitting(false);
     }
@@ -532,7 +532,93 @@ export default function PurchaseOrdersModal({
                   onAction={() => setActiveTab('create')}
                 />
               ) : (
-                <div className="bg-white border border-neutral-200/80 rounded-lg overflow-hidden">
+                <>
+                  {/* মোবাইল স্ট্যাকড কার্ড ভিউ (< md) */}
+                  <div className="md:hidden space-y-3">
+                    {filteredPOs.map((po) => {
+                      const items = parseItems(po.Items);
+                      const isOrdered = po.Status === 'Ordered';
+                      return (
+                        <div key={`mob-${po.PONumber}`} className="bg-white border border-neutral-200/80 rounded-lg p-3.5 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-mono tabular-nums font-semibold text-xs text-[#111111] truncate">{po.PONumber}</p>
+                              <p className="text-[11px] font-mono tabular-nums text-[#525252] mt-0.5">{po.Date || 'অজানা তারিখ'}</p>
+                            </div>
+                            {renderStatusBadge(po.Status)}
+                          </div>
+
+                          <div className="text-xs text-[#111111]">
+                            <p className="font-semibold truncate">{po.SupplierName || 'সাধারণ সাপ্লায়ার'}</p>
+                            <p className="text-[11px] text-[#525252] font-mono tabular-nums">
+                              {po.TotalQuantity || items.reduce((s, i) => s + (Number(i.Quantity) || 0), 0)} পিস ({items.length} আইটেম)
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-neutral-200/80 text-center">
+                            <div>
+                              <span className="block text-[10px] text-[#737373]">মোট</span>
+                              <span className="font-mono tabular-nums font-semibold text-xs text-[#111111]">{currencySymbol}{Number(po.TotalAmount || 0).toLocaleString()}</span>
+                            </div>
+                            <div>
+                              <span className="block text-[10px] text-[#737373]">পরিশোধ</span>
+                              <span className="font-mono tabular-nums font-semibold text-xs text-[#15803D]">{currencySymbol}{Number(po.PaidAmount || 0).toLocaleString()}</span>
+                            </div>
+                            <div>
+                              <span className="block text-[10px] text-[#737373]">বকেয়া</span>
+                              <span className="font-mono tabular-nums font-semibold text-xs text-[#B91C1C]">{currencySymbol}{Number(po.DueAmount || 0).toLocaleString()}</span>
+                            </div>
+                          </div>
+
+                          <div className="pt-2 border-t border-neutral-200/80 flex items-center justify-between gap-2">
+                            {isOrdered && onUpdatePOStatus ? (
+                              <button
+                                type="button"
+                                onClick={() => setReceiveModalPO({ po, location: 'Godown' })}
+                                className="min-h-[44px] flex-1 px-3 py-1.5 rounded-md bg-[#15803D] text-white font-semibold text-xs hover:bg-emerald-800 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <PackageCheck className="w-4 h-4" />
+                                <span>স্টক ইন করুন</span>
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-[#737373]">ভাউচার দেখুন</span>
+                            )}
+                            <ActionMenu
+                              label="অর্ডার অ্যাকশন"
+                              items={[
+                                {
+                                  id: 'view-memo',
+                                  label: 'চালান দেখুন / প্রিন্ট',
+                                  icon: FileText,
+                                  onClick: () => setViewingPO(po),
+                                },
+                                {
+                                  id: 'cancel-po',
+                                  label: 'অর্ডার বাতিল করুন',
+                                  icon: X,
+                                  destructive: true,
+                                  hidden: !(isOrdered && onUpdatePOStatus),
+                                  onClick: async () => {
+                                    const confirmed = await askConfirm({
+                                      title: 'অর্ডার বাতিল করুন',
+                                      message: `আপনি কি নিশ্চিত যে "${po.PONumber}" অর্ডারটি বাতিল করতে চান?`,
+                                      confirmLabel: 'অর্ডার বাতিল করুন',
+                                      isDestructive: true,
+                                    });
+                                    if (confirmed) {
+                                      onUpdatePOStatus(po.PONumber, 'Cancelled');
+                                    }
+                                  },
+                                },
+                              ]}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden md:block bg-white border border-neutral-200/80 rounded-lg overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead className="sticky top-0 z-10 bg-[#F5F5F5] text-[#525252] font-semibold uppercase text-[10px] tracking-wider border-b border-neutral-200/80">
@@ -615,37 +701,35 @@ export default function PurchaseOrdersModal({
                                     </button>
                                   )}
 
-                                  {/* View / Print Memo Button */}
-                                  <button
-                                    type="button"
-                                    onClick={() => setViewingPO(po)}
-                                    className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 rounded-md bg-[#F5F5F5] hover:bg-neutral-200 border border-neutral-200/80 text-[#111111] transition-colors flex items-center justify-center cursor-pointer"
-                                    title="চালান / ভাউচার দেখুন ও প্রিন্ট করুন"
-                                  >
-                                    <FileText className="w-4 h-4" />
-                                  </button>
-
-                                  {/* Cancel Button */}
-                                  {isOrdered && onUpdatePOStatus && (
-                                    <button
-                                      type="button"
-                                      onClick={async () => {
-                                        const confirmed = await askConfirm({
-                                          title: 'অর্ডার বাতিল করুন',
-                                          message: `আপনি কি নিশ্চিত যে "${po.PONumber}" অর্ডারটি বাতিল করতে চান?`,
-                                          confirmLabel: 'অর্ডার বাতিল করুন',
-                                          isDestructive: true,
-                                        });
-                                        if (confirmed) {
-                                          onUpdatePOStatus(po.PONumber, 'Cancelled');
-                                        }
-                                      }}
-                                      className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 rounded-md bg-[#F5F5F5] hover:bg-red-50 border border-neutral-200/80 text-[#737373] hover:text-[#B91C1C] transition-colors flex items-center justify-center cursor-pointer"
-                                      title="অর্ডার বাতিল করুন"
-                                    >
-                                      <X className="w-4 h-4" />
-                                    </button>
-                                  )}
+                                  <ActionMenu
+                                    label="অর্ডার অ্যাকশন"
+                                    items={[
+                                      {
+                                        id: 'view-memo',
+                                        label: 'চালান দেখুন / প্রিন্ট',
+                                        icon: FileText,
+                                        onClick: () => setViewingPO(po),
+                                      },
+                                      {
+                                        id: 'cancel-po',
+                                        label: 'অর্ডার বাতিল করুন',
+                                        icon: X,
+                                        destructive: true,
+                                        hidden: !(isOrdered && onUpdatePOStatus),
+                                        onClick: async () => {
+                                          const confirmed = await askConfirm({
+                                            title: 'অর্ডার বাতিল করুন',
+                                            message: `আপনি কি নিশ্চিত যে "${po.PONumber}" অর্ডারটি বাতিল করতে চান?`,
+                                            confirmLabel: 'অর্ডার বাতিল করুন',
+                                            isDestructive: true,
+                                          });
+                                          if (confirmed) {
+                                            onUpdatePOStatus(po.PONumber, 'Cancelled');
+                                          }
+                                        },
+                                      },
+                                    ]}
+                                  />
                                 </div>
                               </td>
                             </tr>
@@ -654,7 +738,8 @@ export default function PurchaseOrdersModal({
                       </tbody>
                     </table>
                   </div>
-                </div>
+                  </div>
+                </>
               )}
             </div>
           )}

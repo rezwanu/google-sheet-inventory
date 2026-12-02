@@ -13,6 +13,7 @@ import {
   Monitor
 } from 'lucide-react';
 import { formatImageUrl, getDriveImageCandidates, DEFAULT_APPS_SCRIPT_URL } from '../services/storage';
+import { getFriendlyErrorMessage, useUnsavedChangesGuard } from '../utils/uxFeedback';
 import { StatusBadge } from './ui';
 
 /**
@@ -57,6 +58,15 @@ export default function SettingsView({
   const currentPreviewSrc = candidates[candidateIdx] || '';
   const hasValidPreview = Boolean(currentPreviewSrc && !previewFailed && candidateIdx < candidates.length);
 
+  const isDirtySettings = useMemo(() => {
+    try {
+      return JSON.stringify(formData) !== JSON.stringify({ ...settings, apiUrl: (settings.apiUrl || DEFAULT_APPS_SCRIPT_URL || '').trim() });
+    } catch {
+      return false;
+    }
+  }, [formData, settings]);
+  useUnsavedChangesGuard(isDirtySettings);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -73,7 +83,7 @@ export default function SettingsView({
       await onTestConnection(formData.apiUrl);
       setTestResult({ success: true, message: 'সফলভাবে গুগল শিট API-এর সাথে সংযোগ ও ডাটা সিঙ্ক সম্পন্ন হয়েছে!' });
     } catch (err) {
-      setTestResult({ success: false, message: `সংযোগ ব্যর্থ: ${err.message}` });
+      setTestResult({ success: false, message: getFriendlyErrorMessage(err, 'গুগল শিট API-এর সাথে সংযোগ ব্যর্থ হয়েছে।') });
     } finally {
       setIsTesting(false);
     }
@@ -380,7 +390,7 @@ export default function SettingsView({
                         key={opt.id}
                         type="button"
                         onClick={() => onChangeTheme(opt.id)}
-                        className={`min-h-[36px] px-3 py-1.5 rounded-sm text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        className={`min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-sm text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#0F172A] text-white'
                             : 'text-[#525252] hover:text-[#111111] hover:bg-neutral-100'

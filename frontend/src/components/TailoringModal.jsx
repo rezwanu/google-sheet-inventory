@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { notifyToast, askConfirm } from '../utils/uxFeedback';
+import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
+import { FieldError, ActionMenu } from './ui';
 import {
   X,
   Scissors,
@@ -212,6 +213,11 @@ export default function TailoringModal({
   });
   const [deliveryTime, setDeliveryTime] = useState('18:00');
   const [orderNotes, setOrderNotes] = useState('');
+  const [nameError, setNameError] = useState('');
+
+  useUnsavedChangesGuard(
+    Boolean((isOpen || embedded) && activeTab === 'new' && (customerName.trim() || customerPhone.trim() || orderNotes.trim()))
+  );
 
   // প্রিন্ট ও ভিউ স্টেট
   const [activeSlipOrder, setActiveSlipOrder] = useState(null);
@@ -335,9 +341,11 @@ export default function TailoringModal({
   const handleSubmitNewOrder = (e) => {
     e.preventDefault();
     if (!customerName.trim()) {
+      setNameError('অনুগ্রহ করে গ্রাহকের নাম দিন!');
       notifyToast('অনুগ্রহ করে গ্রাহকের নাম দিন!', 'error');
       return;
     }
+    setNameError('');
 
     const newOrderPayload = {
       CustomerName: customerName.trim(),
@@ -856,30 +864,6 @@ ${order.DesignDetails ? `📌 *ডিজাইন:* ${order.DesignDetails}\n` : 
                               <Share2 className="w-3.5 h-3.5" />
                             </button>
 
-                            {/* কাস্টমার রসিদ প্রিন্ট */}
-                            <button
-                              onClick={() => {
-                                setActiveSlipOrder(order);
-                                setSlipType('customer');
-                              }}
-                              className="min-h-[44px] sm:min-h-[36px] px-2 bg-white hover:bg-[#F5F5F5] text-[#111111] border border-neutral-200/80 rounded-md transition-colors cursor-pointer"
-                              title="গ্রাহক কপি প্রিন্ট"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-
-                            {/* কারিগর কাটিং স্লিপ */}
-                            <button
-                              onClick={() => {
-                                setActiveSlipOrder(order);
-                                setSlipType('tailor');
-                              }}
-                              className="min-h-[44px] sm:min-h-[36px] px-2 bg-[#F5F5F5] hover:bg-neutral-200 text-[#111111] border border-neutral-200/80 rounded-md transition-colors cursor-pointer"
-                              title="কারিগর কাটিং স্লিপ প্রিন্ট"
-                            >
-                              <Scissors className="w-3.5 h-3.5" />
-                            </button>
-
                             {/* বকেয়া আদায় বাটন */}
                             {Number(order.DueAmount) > 0 && (
                               <button
@@ -894,26 +878,47 @@ ${order.DesignDetails ? `📌 *ডিজাইন:* ${order.DesignDetails}\n` : 
                               </button>
                             )}
 
-                            {/* ডিলিট অপশন */}
-                            {onDeleteOrder && (
-                              <button
-                                onClick={async () => {
-                                  const confirmed = await askConfirm({
-                                    title: 'সেলাই অর্ডার মুছে ফেলুন',
-                                    message: `আপনি কি নিশ্চিত যে "${order.OrderID}" অর্ডারটি মুছে ফেলতে চান?`,
-                                    confirmLabel: 'মুছে ফেলুন',
-                                    isDestructive: true,
-                                  });
-                                  if (confirmed) {
-                                    onDeleteOrder(order.OrderID);
-                                  }
-                                }}
-                                className="min-h-[44px] sm:min-h-[36px] px-2 hover:bg-red-50 text-[#737373] hover:text-[#B91C1C] rounded-md transition-colors cursor-pointer"
-                                title="মুছে ফেলুন"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            <ActionMenu
+                              label="অর্ডার অ্যাকশন"
+                              items={[
+                                {
+                                  id: 'customer-slip',
+                                  label: 'গ্রাহক কপি প্রিন্ট',
+                                  icon: Printer,
+                                  onClick: () => {
+                                    setActiveSlipOrder(order);
+                                    setSlipType('customer');
+                                  },
+                                },
+                                {
+                                  id: 'tailor-slip',
+                                  label: 'কারিগর কাটিং স্লিপ',
+                                  icon: Scissors,
+                                  onClick: () => {
+                                    setActiveSlipOrder(order);
+                                    setSlipType('tailor');
+                                  },
+                                },
+                                {
+                                  id: 'delete-order',
+                                  label: 'মুছে ফেলুন',
+                                  icon: Trash2,
+                                  destructive: true,
+                                  hidden: !onDeleteOrder,
+                                  onClick: async () => {
+                                    const confirmed = await askConfirm({
+                                      title: 'সেলাই অর্ডার মুছে ফেলুন',
+                                      message: `আপনি কি নিশ্চিত যে "${order.OrderID}" অর্ডারটি মুছে ফেলতে চান?`,
+                                      confirmLabel: 'মুছে ফেলুন',
+                                      isDestructive: true,
+                                    });
+                                    if (confirmed) {
+                                      onDeleteOrder(order.OrderID);
+                                    }
+                                  },
+                                },
+                              ]}
+                            />
                           </div>
                         </div>
                       </div>
@@ -949,15 +954,24 @@ ${order.DesignDetails ? `📌 *ডিজাইন:* ${order.DesignDetails}\n` : 
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div>
-                    <label className="block text-[#111111] font-semibold mb-1">গ্রাহকের নাম *</label>
+                    <label htmlFor="tailor-cust-name" className="block text-[#111111] font-semibold mb-1">গ্রাহকের নাম *</label>
                     <input
+                      id="tailor-cust-name"
                       type="text"
                       required
+                      aria-invalid={Boolean(nameError)}
+                      aria-describedby={nameError ? 'tailor-name-err' : undefined}
                       value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        if (nameError) setNameError('');
+                      }}
                       placeholder="যেমন: মো: রফিকুল ইসলাম"
-                      className="min-h-[44px] sm:min-h-[36px] w-full px-3 py-2 bg-[#FAFAFA] border border-neutral-200/80 rounded-md focus:ring-2 focus:ring-[#0F172A]/15 focus:border-[#0F172A] focus:outline-none font-medium text-[#111111]"
+                      className={`min-h-[44px] sm:min-h-[36px] w-full px-3 py-2 bg-[#FAFAFA] border rounded-md focus:ring-2 focus:outline-none font-medium text-[#111111] ${
+                        nameError ? 'border-[#B91C1C] focus:border-[#B91C1C] focus:ring-[#B91C1C]/20' : 'border-neutral-200/80 focus:ring-[#0F172A]/15 focus:border-[#0F172A]'
+                      }`}
                     />
+                    <FieldError id="tailor-name-err" message={nameError} />
                   </div>
 
                   <div>

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { notifyToast, askConfirm } from '../utils/uxFeedback';
-import { EmptyState } from './ui';
+import { notifyToast, askConfirm, getFriendlyErrorMessage } from '../utils/uxFeedback';
+import { EmptyState, FieldError, ActionMenu } from './ui';
 import {
   X,
   Receipt,
@@ -345,7 +345,7 @@ export default function ExpensesModal({
       setStatusMessage({ type: 'success', text: `${preset.title} সফলভাবে ক্যাশ ড্রয়ার ও খরচে সংরক্ষিত হয়েছে!` });
       setTimeout(() => setStatusMessage(null), 2500);
     } catch (err) {
-      setStatusMessage({ type: 'error', text: `সংরক্ষণে ত্রুটি: ${err.message}` });
+      setStatusMessage({ type: 'error', text: getFriendlyErrorMessage(err, 'খরচ সংরক্ষণ করা যায়নি।') });
     } finally {
       setIsSubmitting(false);
     }
@@ -545,7 +545,7 @@ export default function ExpensesModal({
         setStatusMessage(null);
       }, 1200);
     } catch (err) {
-      setStatusMessage({ type: 'error', text: `সংরক্ষণে ত্রুটি: ${err.message}` });
+      setStatusMessage({ type: 'error', text: getFriendlyErrorMessage(err, 'খরচ সংরক্ষণ করা যায়নি।') });
     } finally {
       setIsSubmitting(false);
     }
@@ -576,6 +576,7 @@ export default function ExpensesModal({
     if (e) e.preventDefault();
     const num = Number(directAmount);
     if (!num || num <= 0) {
+      setStatusMessage({ type: 'error', text: 'অনুগ্রহ করে খরচের সঠিক টাকার পরিমাণ লিখুন।' });
       notifyToast('অনুগ্রহ করে খরচের সঠিক টাকার পরিমাণ লিখুন।', 'error');
       return;
     }
@@ -602,7 +603,7 @@ export default function ExpensesModal({
       setStatusMessage({ type: 'success', text: `৳${num.toLocaleString('en-IN')} খরচ সফলভাবে সংরক্ষিত ও ড্রয়ারে সমন্বয় হয়েছে!` });
       setTimeout(() => setStatusMessage(null), 3000);
     } catch (err) {
-      setStatusMessage({ type: 'error', text: `সংরক্ষণে ত্রুটি: ${err.message}` });
+      setStatusMessage({ type: 'error', text: getFriendlyErrorMessage(err, 'খরচ সংরক্ষণ করা যায়নি।') });
     } finally {
       setIsSubmitting(false);
     }
@@ -960,15 +961,18 @@ export default function ExpensesModal({
                 <form onSubmit={handleDirectQuickSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">
                   {/* টাকার পরিমাণ */}
                   <div className="sm:col-span-3">
+                    <label htmlFor="exp-direct-amount" className="sr-only">খরচের টাকার পরিমাণ</label>
                     <div className="relative">
                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 font-mono font-semibold text-[#737373]">
                         {currencySymbol}
                       </span>
                       <input
+                        id="exp-direct-amount"
                         type="number"
                         min="1"
                         step="any"
                         required
+                        aria-invalid={Boolean(statusMessage?.type === 'error' && (!Number(directAmount) || Number(directAmount) <= 0))}
                         placeholder="টাকার পরিমাণ *"
                         value={directAmount}
                         onChange={(e) => setDirectAmount(e.target.value)}
@@ -979,7 +983,9 @@ export default function ExpensesModal({
 
                   {/* ক্যাটাগরি */}
                   <div className="sm:col-span-3">
+                    <label htmlFor="exp-direct-cat" className="sr-only">খরচের ক্যাটাগরি</label>
                     <select
+                      id="exp-direct-cat"
                       value={directCategory}
                       onChange={(e) => setDirectCategory(e.target.value)}
                       className="w-full px-2.5 py-2 text-xs font-medium bg-[#FAFAFA] border border-neutral-200/80 rounded-md focus:bg-white focus:outline-none focus:border-[#0F172A] text-[#111111] min-h-[44px] sm:min-h-[36px]"
@@ -992,7 +998,9 @@ export default function ExpensesModal({
 
                   {/* প্রাপক ও বিবরণ */}
                   <div className="sm:col-span-4">
+                    <label htmlFor="exp-direct-note" className="sr-only">প্রাপক বা খরচের বিবরণ</label>
                     <input
+                      id="exp-direct-note"
                       type="text"
                       placeholder="প্রাপক বা খরচের বিবরণ (যেমন: দোকান ডেকোরেশন)..."
                       value={directNote}
@@ -1013,6 +1021,7 @@ export default function ExpensesModal({
                     </button>
                   </div>
                 </form>
+                <FieldError message={statusMessage?.type === 'error' ? statusMessage.text : ''} />
 
                 {statusMessage && activeTab === 'list' && (
                   <div
@@ -1367,24 +1376,24 @@ export default function ExpensesModal({
                                   >
                                     <Printer className="w-3.5 h-3.5" />
                                   </button>
-
-                                  {/* এডিট বাটন */}
-                                  <button
-                                    onClick={() => handleStartEdit(exp)}
-                                    className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-md hover:bg-amber-50 text-[#525252] hover:text-[#B45309] flex items-center justify-center transition-colors cursor-pointer"
-                                    title="ভাউচার সংশোধন করুন"
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5" />
-                                  </button>
-
-                                  {/* ডিলিট বাটন */}
-                                  <button
-                                    onClick={() => handleDelete(exp)}
-                                    className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-md hover:bg-red-50 text-[#737373] hover:text-[#B91C1C] flex items-center justify-center transition-colors cursor-pointer"
-                                    title="ভাউচার মুছুন"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  <ActionMenu
+                                    label="খরচ অ্যাকশন"
+                                    items={[
+                                      {
+                                        id: 'edit',
+                                        label: 'সংশোধন করুন',
+                                        icon: Edit2,
+                                        onClick: () => handleStartEdit(exp),
+                                      },
+                                      {
+                                        id: 'delete',
+                                        label: 'মুছে ফেলুন',
+                                        icon: Trash2,
+                                        destructive: true,
+                                        onClick: () => handleDelete(exp),
+                                      },
+                                    ]}
+                                  />
                                 </div>
                               </td>
                             </tr>
@@ -2027,7 +2036,7 @@ export default function ExpensesModal({
               </div>
               <button
                 onClick={() => setViewingVoucher(null)}
-                className="min-w-[36px] min-h-[36px] rounded-md hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] sm:min-w-[36px] min-h-[44px] sm:min-h-[36px] rounded-md hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2141,7 +2150,7 @@ export default function ExpensesModal({
               <span className="font-semibold text-xs sm:text-sm">সংযুক্ত রসিদ / মেমোর কপি</span>
               <button
                 onClick={() => setPreviewImage(null)}
-                className="min-w-[36px] min-h-[36px] rounded-md hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] sm:min-w-[36px] min-h-[44px] sm:min-h-[36px] rounded-md hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2181,7 +2190,7 @@ export default function ExpensesModal({
                   setShowWhatsAppModal(false);
                   setCopiedWhatsApp(false);
                 }}
-                className="min-w-[36px] min-h-[36px] rounded-md hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] sm:min-w-[36px] min-h-[44px] sm:min-h-[36px] rounded-md hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2282,7 +2291,7 @@ ${catLines || '• আজ কোনো খরচ হয়নি'}
                   setShowAddCategoryModal(false);
                   setNewCategoryName('');
                 }}
-                className="min-w-[36px] min-h-[36px] rounded-md hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] sm:min-w-[36px] min-h-[44px] sm:min-h-[36px] rounded-md hover:bg-[#F5F5F5] text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

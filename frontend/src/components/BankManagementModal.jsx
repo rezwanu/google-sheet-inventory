@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { EmptyState, ActionMenu } from './ui';
+import { EmptyState, ActionMenu, ErrorState } from './ui';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   Landmark,
@@ -271,7 +272,7 @@ export default function BankManagementModal({
       setActiveTab('transactions');
     } catch (err) {
       console.error('Bank transaction failed:', err);
-      setInlineError({ message: err.message || 'লেনদেন সংরক্ষণ করতে সমস্যা হয়েছে।' });
+      setInlineError({ message: getFriendlyErrorMessage(err, 'লেনদেন সংরক্ষণ করতে সমস্যা হয়েছে।') });
     } finally {
       setIsSubmittingTx(false);
     }
@@ -375,7 +376,7 @@ export default function BankManagementModal({
       setNewAccountStatus('Active');
     } catch (err) {
       console.error('Save account failed:', err);
-      showToast(err.message || 'ব্যাংক অ্যাকাউন্ট সংরক্ষণ ব্যর্থ হয়েছে', 'error');
+      showToast(getFriendlyErrorMessage(err, 'ব্যাংক অ্যাকাউন্ট সংরক্ষণ ব্যর্থ হয়েছে'), 'error');
     } finally {
       setIsSubmittingAccount(false);
     }
@@ -403,7 +404,7 @@ export default function BankManagementModal({
       showToast('ব্যাংক অ্যাকাউন্ট সফলভাবে মুছে ফেলা হয়েছে!', 'success');
     } catch (err) {
       console.error('Delete bank account failed:', err);
-      showToast(err.message || 'ব্যাংক অ্যাকাউন্ট ডিলিট ব্যর্থ হয়েছে', 'error');
+      showToast(getFriendlyErrorMessage(err, 'ব্যাংক অ্যাকাউন্ট ডিলিট ব্যর্থ হয়েছে'), 'error');
     } finally {
       setIsDeletingAction(false);
     }
@@ -419,7 +420,7 @@ export default function BankManagementModal({
       setDeleteAccountConfirm(null);
       showToast('ব্যাংক অ্যাকাউন্টটি নিষ্ক্রিয় (Inactive) করা হয়েছে।', 'success');
     } catch (err) {
-      showToast(err.message || 'অ্যাকাউন্ট স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে', 'error');
+      showToast(getFriendlyErrorMessage(err, 'অ্যাকাউন্ট স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে'), 'error');
     } finally {
       setIsDeletingAction(false);
     }
@@ -436,7 +437,7 @@ export default function BankManagementModal({
       showToast('ব্যাংক লেনদেন মুছে ফেলা হয়েছে এবং ব্যালেন্স সমন্বয় হয়েছে!', 'success');
     } catch (err) {
       console.error('Delete bank transaction failed:', err);
-      showToast(err.message || 'লেনদেন ডিলিট ব্যর্থ হয়েছে', 'error');
+      showToast(getFriendlyErrorMessage(err, 'লেনদেন ডিলিট ব্যর্থ হয়েছে'), 'error');
     } finally {
       setIsDeletingAction(false);
     }
@@ -667,7 +668,7 @@ export default function BankManagementModal({
                                 setSelectedAccountId(acc.AccountID);
                                 setActiveTab('deposit');
                               }}
-                              className="px-2 py-1 text-[#0F172A] hover:underline font-medium cursor-pointer min-h-[36px] flex items-center whitespace-nowrap"
+                              className="px-2 py-1 text-[#0F172A] hover:underline font-medium cursor-pointer min-h-[44px] sm:min-h-[36px] flex items-center whitespace-nowrap"
                             >
                               ডিপোজিট করুন →
                             </button>
@@ -714,12 +715,12 @@ export default function BankManagementModal({
               </div>
 
               {inlineError && (
-                <div className="p-3 bg-red-50 border border-red-200/80 rounded-md text-xs text-[#B91C1C] flex items-center justify-between">
-                  <span>{inlineError.message}</span>
-                  <button onClick={() => setInlineError(null)} className="text-[#B91C1C] font-semibold p-1">
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <ErrorState
+                  compact
+                  title="লেনদেন যাচাই করুন"
+                  message={inlineError.message}
+                  onRetry={() => setInlineError(null)}
+                />
               )}
 
               <form onSubmit={handleSubmitTransaction} className="space-y-4">

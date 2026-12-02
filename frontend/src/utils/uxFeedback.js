@@ -79,6 +79,41 @@ export function askPrompt(options = {}) {
 }
 
 /**
+ * কারিগরি ত্রুটি (Network / JSON / HTTP / Storage) কে সহজ মানুষ-বোধ্য বাংলা বার্তায় রূপান্তর করে (Nielsen Heuristic #9)
+ */
+export function getFriendlyErrorMessage(err, fallback = 'কাজটি সম্পন্ন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।') {
+  const raw = typeof err === 'string' ? err : err?.message || '';
+  const msg = String(raw || '').trim();
+  if (!msg) return fallback;
+
+  // যদি ইতিমধ্যে বাংলায় ডোমেইন-ভিত্তিক বার্তা থাকে
+  if (/[\u0980-\u09FF]/.test(msg) && !/error|exception|undefined|null/i.test(msg)) {
+    return msg;
+  }
+
+  const lower = msg.toLowerCase();
+  if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('offline') || lower.includes('err_internet')) {
+    return 'ইন্টারনেট বা সার্ভারের সাথে সংযোগ পাওয়া যায়নি। নেটওয়ার্ক যাচাই করে আবার চেষ্টা করুন।';
+  }
+  if (lower.includes('timeout') || lower.includes('abort')) {
+    return 'সার্ভার থেকে সাড়া পেতে বেশি সময় লেগেছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।';
+  }
+  if (lower.includes('json') || lower.includes('unexpected token')) {
+    return 'সার্ভারের তথ্যে অসঙ্গতি পাওয়া গেছে। গুগল শিট API URL বা স্ক্রিপ্ট সেটআপ যাচাই করুন।';
+  }
+  if (lower.includes('quota') || lower.includes('storage')) {
+    return 'ডিভাইসের লোকাল স্টোরেজ পূর্ণ হয়ে গেছে। অনুগ্রহ করে পুরনো ডাটা ব্যাকআপ নিয়ে জায়গা খালি করুন।';
+  }
+  if (lower.includes('401') || lower.includes('403') || lower.includes('permission') || lower.includes('unauthorized')) {
+    return 'এই কাজের জন্য আপনার অনুমতি বা অনুমোদন বৈধ নয়। অনুগ্রহ করে অ্যাডমিন পিন বা পারমিশন যাচাই করুন।';
+  }
+  if (lower.includes('404') || lower.includes('not found')) {
+    return 'অনুরোধকৃত তথ্য বা লিংকটি খুঁজে পাওয়া যায়নি।';
+  }
+  return fallback;
+}
+
+/**
  * অসংরক্ষিত ফর্মের ডেটা হারানো রোধে ব্রাউজার রিফ্রেশ/ক্লোজ গার্ড হুক
  */
 export function useUnsavedChangesGuard(isDirty = false) {

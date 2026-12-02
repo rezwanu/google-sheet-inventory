@@ -245,7 +245,7 @@ export default function OverviewDashboard({
                 } catch {}
               }}
               aria-label="সেটআপ চেকলিস্ট লুকান"
-              className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-md text-[#737373] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
+              className="min-w-[44px] sm:min-w-[32px] min-h-[44px] sm:min-h-[32px] flex items-center justify-center rounded-md text-[#737373] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -489,7 +489,7 @@ export default function OverviewDashboard({
                               type="button"
                               onClick={() => onReprintInvoice(sale)}
                               title="Print Invoice"
-                              className="inline-flex items-center justify-center min-w-[36px] min-h-[32px] px-2 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[#525252] hover:text-[#111111] transition-colors cursor-pointer"
+                              className="inline-flex items-center justify-center min-w-[44px] sm:min-w-[36px] min-h-[44px] sm:min-h-[32px] px-2 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[#525252] hover:text-[#111111] transition-colors cursor-pointer"
                             >
                               <Printer className="w-3.5 h-3.5" />
                             </button>
@@ -553,7 +553,7 @@ export default function OverviewDashboard({
                       <button
                         type="button"
                         onClick={() => onQuickRestock(prod)}
-                        className="min-h-[36px] px-2.5 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-[#0F172A] hover:text-white hover:border-[#0F172A] text-xs font-medium text-[#111111] transition-colors shrink-0 inline-flex items-center gap-1 cursor-pointer"
+                        className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-[#0F172A] hover:text-white hover:border-[#0F172A] text-xs font-medium text-[#111111] transition-colors shrink-0 inline-flex items-center gap-1 cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Restock</span>

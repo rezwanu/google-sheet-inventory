@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   Coins,
@@ -361,7 +362,7 @@ export default function CashRegisterModal({
       setShowOpenDenominations(false);
       setActiveTab('live');
     } catch (err) {
-      setStatusMessage({ type: 'error', text: `রেজিস্টার খুলতে ত্রুটি: ${err.message}` });
+      setStatusMessage({ type: 'error', text: getFriendlyErrorMessage(err, 'ক্যাশ রেজিস্টার খোলা যায়নি।') });
     } finally {
       setIsOpenSubmitting(false);
     }
@@ -439,7 +440,7 @@ export default function CashRegisterModal({
       setShowCloseDenominations(false);
       setActiveTab('history');
     } catch (err) {
-      setStatusMessage({ type: 'error', text: `রেজিস্টার ক্লোজ করতে ত্রুটি: ${err.message}` });
+      setStatusMessage({ type: 'error', text: getFriendlyErrorMessage(err, 'ক্যাশ রেজিস্টার বন্ধ করা যায়নি।') });
     } finally {
       setIsCloseSubmitting(false);
     }
@@ -667,7 +668,7 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                     <button
                       type="button"
                       onClick={() => setShowOpenDenominations(!showOpenDenominations)}
-                      className="text-[11px] font-medium text-[#0F172A] hover:underline flex items-center space-x-1 cursor-pointer min-h-[36px]"
+                      className="text-[11px] font-medium text-[#0F172A] hover:underline flex items-center space-x-1 cursor-pointer min-h-[44px] sm:min-h-[36px]"
                     >
                       <Calculator className="w-3.5 h-3.5" />
                       <span>{showOpenDenominations ? 'ক্যালকুলেটর লুকান' : 'নোট গোনার ক্যালকুলেটর'}</span>
@@ -733,7 +734,7 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                               placeholder="০"
                               value={openDenoms[d] || ''}
                               onChange={(e) => handleOpenDenomChange(d, e.target.value)}
-                              className="w-full mt-1 px-1.5 py-1 text-center font-semibold font-mono tabular-nums text-xs border border-neutral-200/80 rounded-md focus:outline-none focus:border-[#0F172A] min-h-[36px]"
+                              className="w-full mt-1 px-1.5 py-1 text-center font-semibold font-mono tabular-nums text-xs border border-neutral-200/80 rounded-md focus:outline-none focus:border-[#0F172A] min-h-[44px] sm:min-h-[36px]"
                             />
                             <span className="text-[9.5px] font-mono tabular-nums text-[#737373] block mt-0.5">
                               ={currencySymbol}{((openDenoms[d] || 0) * d).toLocaleString('en-IN')}
@@ -946,7 +947,7 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                       <button
                         type="button"
                         onClick={() => setShowCloseDenominations(!showCloseDenominations)}
-                        className="text-[11px] font-medium text-[#0F172A] hover:underline flex items-center space-x-1 cursor-pointer min-h-[36px]"
+                        className="text-[11px] font-medium text-[#0F172A] hover:underline flex items-center space-x-1 cursor-pointer min-h-[44px] sm:min-h-[36px]"
                       >
                         <Calculator className="w-3.5 h-3.5" />
                         <span>{showCloseDenominations ? 'ক্যালকুলেটর লুকান' : 'নোট গোনার ক্যালকুলেটর'}</span>
@@ -985,7 +986,7 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                                 placeholder="০"
                                 value={closeDenoms[d] || ''}
                                 onChange={(e) => handleCloseDenomChange(d, e.target.value)}
-                                className="w-full mt-1 px-1.5 py-1 text-center font-semibold font-mono tabular-nums text-xs border border-neutral-200/80 rounded-md focus:outline-none focus:border-[#0F172A] min-h-[36px]"
+                                className="w-full mt-1 px-1.5 py-1 text-center font-semibold font-mono tabular-nums text-xs border border-neutral-200/80 rounded-md focus:outline-none focus:border-[#0F172A] min-h-[44px] sm:min-h-[36px]"
                               />
                               <span className="text-[9.5px] font-mono tabular-nums text-[#737373] block mt-0.5">
                                 ={currencySymbol}{((closeDenoms[d] || 0) * d).toLocaleString('en-IN')}
@@ -1100,21 +1101,21 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                     <button
                       type="button"
                       onClick={() => setHistoryFilter('ALL')}
-                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer min-h-[36px] font-mono tabular-nums ${historyFilter === 'ALL' ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold' : 'text-[#525252]'}`}
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] font-mono tabular-nums ${historyFilter === 'ALL' ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold' : 'text-[#525252]'}`}
                     >
                       সব ({cashRegisters.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setHistoryFilter('THIS_MONTH')}
-                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer min-h-[36px] ${historyFilter === 'THIS_MONTH' ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold' : 'text-[#525252]'}`}
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] ${historyFilter === 'THIS_MONTH' ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold' : 'text-[#525252]'}`}
                     >
                       চলতি মাস
                     </button>
                     <button
                       type="button"
                       onClick={() => setHistoryFilter('7_DAYS')}
-                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer min-h-[36px] ${historyFilter === '7_DAYS' ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold' : 'text-[#525252]'}`}
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] ${historyFilter === '7_DAYS' ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold' : 'text-[#525252]'}`}
                     >
                       গত ৭ দিন
                     </button>
@@ -1304,7 +1305,7 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                 <button
                   type="button"
                   onClick={() => setPreviewSlipSession(null)}
-                  className="p-1.5 text-[#737373] hover:text-[#111111] rounded-md hover:bg-[#F5F5F5] cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
+                  className="p-1.5 text-[#737373] hover:text-[#111111] rounded-md hover:bg-[#F5F5F5] cursor-pointer min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>

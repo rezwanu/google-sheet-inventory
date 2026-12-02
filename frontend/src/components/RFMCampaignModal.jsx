@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { notifyToast, askConfirm } from '../utils/uxFeedback';
+import { notifyToast, askConfirm, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   Send,
@@ -177,7 +177,7 @@ export default function RFMCampaignModal({
         notifyToast(`ক্যাম্পেইন পাঠানো যায়নি: ${result?.message || 'SMS গেটওয়ে কনফিগারেশন যাচাই করুন।'}`, 'error');
       }
     } catch (e) {
-      notifyToast(`ক্যাম্পেইন প্রেরণে সমস্যা: ${e.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(e, 'এসএমএস ক্যাম্পেইন পাঠানো যায়নি।'), 'error');
     } finally {
       setIsSending(false);
     }

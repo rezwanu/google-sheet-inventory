@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { askConfirm } from '../utils/uxFeedback';
-import { EmptyState } from './ui';
+import { EmptyState, ActionMenu } from './ui';
 import {
   Truck,
   Plus,
@@ -446,32 +446,34 @@ export default function SuppliersModal({
                       </div>
 
                       <div className="flex items-center space-x-1">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditForm(sup)}
-                          title="সম্পাদনা করুন"
-                          className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 text-[#525252] hover:text-[#111111] hover:bg-[#F5F5F5] rounded-md transition-colors flex items-center justify-center cursor-pointer"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const confirmed = await askConfirm({
-                              title: 'সাপ্লায়ার মুছে ফেলুন',
-                              message: `আপনি কি '${sup.CompanyName || sup.ContactPerson}' সাপ্লায়ারকে স্থায়ীভাবে মুছে ফেলতে চান?`,
-                              confirmLabel: 'মুছে ফেলুন',
-                              isDestructive: true,
-                            });
-                            if (confirmed) {
-                              if (onDeleteSupplier) onDeleteSupplier(sup.SupplierID);
-                            }
-                          }}
-                          title="মুছে ফেলুন"
-                          className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 text-[#737373] hover:text-[#B91C1C] hover:bg-red-50 rounded-md transition-colors flex items-center justify-center cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <ActionMenu
+                          label="সাপ্লায়ার অ্যাকশন"
+                          items={[
+                            {
+                              id: 'edit',
+                              label: 'সম্পাদনা করুন',
+                              icon: Edit2,
+                              onClick: () => handleOpenEditForm(sup),
+                            },
+                            {
+                              id: 'delete',
+                              label: 'মুছে ফেলুন',
+                              icon: Trash2,
+                              destructive: true,
+                              onClick: async () => {
+                                const confirmed = await askConfirm({
+                                  title: 'সাপ্লায়ার মুছে ফেলুন',
+                                  message: `আপনি কি '${sup.CompanyName || sup.ContactPerson}' সাপ্লায়ারকে স্থায়ীভাবে মুছে ফেলতে চান?`,
+                                  confirmLabel: 'মুছে ফেলুন',
+                                  isDestructive: true,
+                                });
+                                if (confirmed) {
+                                  if (onDeleteSupplier) onDeleteSupplier(sup.SupplierID);
+                                }
+                              },
+                            },
+                          ]}
+                        />
                       </div>
                     </div>
                   </div>

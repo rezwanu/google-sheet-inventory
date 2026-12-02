@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { notifyToast, askConfirm } from '../utils/uxFeedback';
+import { notifyToast, askConfirm, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   RotateCcw,
@@ -217,7 +217,7 @@ export default function SalesReturnModal({
         }
       }
     } catch (err) {
-      notifyToast(`রিটার্ন প্রক্রিয়ায় সমস্যা হয়েছে: ${err.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(err, 'রিটার্ন প্রক্রিয়া সম্পন্ন করা যায়নি।'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -262,7 +262,7 @@ export default function SalesReturnModal({
       await onRedeemStoreCredit(code);
       notifyToast(`ভাউচার '${code}' সফলভাবে রিডিম করা হয়েছে!`, 'success');
     } catch (e) {
-      notifyToast(`ভাউচার রিডিম ব্যর্থ: ${e.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(e, 'ভাউচার রিডিম করা যায়নি।'), 'error');
     }
   };
 
@@ -357,7 +357,7 @@ export default function SalesReturnModal({
                     <button
                       type="button"
                       onClick={() => setPrintDocType('memo')}
-                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors min-h-[36px] cursor-pointer ${
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors min-h-[44px] sm:min-h-[36px] cursor-pointer ${
                         printDocType === 'memo' ? 'bg-[#0F172A] text-white' : 'text-[#525252] hover:text-[#111111]'
                       }`}
                     >
@@ -367,7 +367,7 @@ export default function SalesReturnModal({
                       <button
                         type="button"
                         onClick={() => setPrintDocType('voucher')}
-                        className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center space-x-1 min-h-[36px] cursor-pointer ${
+                        className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center space-x-1 min-h-[44px] sm:min-h-[36px] cursor-pointer ${
                           printDocType === 'voucher' ? 'bg-[#0F172A] text-white' : 'text-[#525252] hover:text-[#111111]'
                         }`}
                       >
@@ -856,7 +856,7 @@ export default function SalesReturnModal({
                               key={days}
                               type="button"
                               onClick={() => setValidityDays(days)}
-                              className={`px-2.5 py-1 rounded-md text-xs font-medium font-mono tabular-nums transition-colors min-h-[36px] cursor-pointer ${
+                              className={`px-2.5 py-1 rounded-md text-xs font-medium font-mono tabular-nums transition-colors min-h-[44px] sm:min-h-[36px] cursor-pointer ${
                                 validityDays === days
                                   ? 'bg-white text-[#111111]'
                                   : 'bg-slate-700 text-slate-200 hover:bg-slate-600'

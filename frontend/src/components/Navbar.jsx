@@ -208,6 +208,7 @@ export default function Navbar({
                 id="global-top-search-input"
                 ref={globalSearchInputRef}
                 type="text"
+                aria-label="পণ্য, SKU বা ইনভয়েস খুঁজুন"
                 value={globalQuery}
                 onFocus={() => setIsSearchOpen(true)}
                 onChange={(e) => {

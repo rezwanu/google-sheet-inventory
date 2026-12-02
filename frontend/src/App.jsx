@@ -11,7 +11,7 @@ import { ErrorState } from './components/ui';
 import useTheme from './hooks/useTheme';
 import useGlobalShortcuts from './hooks/useGlobalShortcuts';
 import lazyWithRetry from './utils/lazyWithRetry';
-import { notifyToast } from './utils/uxFeedback';
+import { notifyToast, getFriendlyErrorMessage } from './utils/uxFeedback';
 
 // Code-Split Heavy Views & Enterprise Modals (lazyWithRetry - chunk error resilient)
 const InventoryView = lazyWithRetry(() => import('./components/InventoryView'));
@@ -996,7 +996,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(err.message || 'ব্যবহারকারী তৈরি ব্যর্থ হয়েছে।', 'error');
+      showToast(getFriendlyErrorMessage(err, 'ব্যবহারকারী তৈরি ব্যর্থ হয়েছে।'), 'error');
       throw err;
     }
   };
@@ -1042,7 +1042,7 @@ export default function App() {
         });
       }
     } catch (err) {
-      showToast(err.message || 'তথ্য আপডেট ব্যর্থ হয়েছে।', 'error');
+      showToast(getFriendlyErrorMessage(err, 'তথ্য আপডেট ব্যর্থ হয়েছে।'), 'error');
       throw err;
     }
   };
@@ -1061,7 +1061,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(err.message || 'মুছে ফেলতে সমস্যা হয়েছে।', 'error');
+      showToast(getFriendlyErrorMessage(err, 'মুছে ফেলতে সমস্যা হয়েছে।'), 'error');
     }
   };
 
@@ -1249,14 +1249,14 @@ export default function App() {
         } catch (fallbackErr) {
           if (manual) {
             setSyncStatus('offline');
-            showToast(`সিঙ্ক ব্যর্থ: ${err.message}`, 'error');
+            showToast(getFriendlyErrorMessage(err, 'সিঙ্ক ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
           }
           return;
         }
       } else {
         if (manual) {
           setSyncStatus('offline');
-          showToast(`সিঙ্ক ব্যর্থ: ${err.message}`, 'error');
+          showToast(getFriendlyErrorMessage(err, 'সিঙ্ক ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
         }
         return;
       }
@@ -1603,7 +1603,7 @@ export default function App() {
         showToast('কোনো নতুন বিক্রয় ডাটা পাওয়া যায়নি।', 'info');
       }
     } catch (err) {
-      showToast(`সেলস সিঙ্ক ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'সেলস সিঙ্ক ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -1620,7 +1620,7 @@ export default function App() {
       saveLocalCustomers(realCusts);
       showToast(`গুগল শিট থেকে ${realCusts.length} জন গ্রাহক ডাটা সিঙ্ক হয়েছে!`, 'success');
     } catch (err) {
-      showToast(`গ্রাহক ডাটা সিঙ্ক ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'গ্রাহক ডাটা সিঙ্ক ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -1638,7 +1638,7 @@ export default function App() {
         showToast(`গুগল শিট থেকে ${freshUsers.length} জন ব্যবহারকারীর তথ্য সিঙ্ক হয়েছে!`, 'success');
       }
     } catch (err) {
-      showToast(`ইউজার ডাটা সিঙ্ক ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'ইউজার ডাটা সিঙ্ক ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -2002,11 +2002,24 @@ export default function App() {
     showToast(`${target.token} সফলভাবে কার্টে চালু করা হয়েছে!`, 'success');
   };
 
-  // হোল্ডকৃত অর্ডার ডিলিট হ্যান্ডলার
+  // হোল্ডকৃত অর্ডার ডিলিট হ্যান্ডলার (৫-সেকেন্ড Undo সমর্থিত)
   const handleDeleteHeldCart = (heldCartId) => {
+    const deletedTarget = heldCarts.find((h) => String(h.id || '').trim() === String(heldCartId || '').trim());
     const filtered = deleteHeldCartLocally(heldCartId);
     setHeldCarts(filtered);
-    showToast('হোল্ডকৃত অর্ডারটি মুছে ফেলা হয়েছে।', 'info');
+    if (deletedTarget) {
+      showToast('হোল্ডকৃত অর্ডারটি মুছে ফেলা হয়েছে।', 'info', {
+        duration: 5000,
+        actionLabel: 'Undo',
+        onAction: () => {
+          const restored = [deletedTarget, ...getLocalHeldCarts().filter((h) => h.id !== deletedTarget.id)];
+          saveLocalHeldCarts(restored);
+          setHeldCarts(restored);
+        },
+      });
+    } else {
+      showToast('হোল্ডকৃত অর্ডারটি মুছে ফেলা হয়েছে।', 'info');
+    }
   };
 
   // GAP 10: হোল্ড করা অর্ডারকে অসম্পূর্ণ কার্ট তালিকায় স্থানান্তর হ্যান্ডলার
@@ -3093,7 +3106,7 @@ export default function App() {
           }
           showToast(`নতুন স্টক সফলভাবে গুগল শিটে রেকর্ড হয়েছে! (${location === 'Godown' ? 'গোডাউনে' : 'দোকানে'} বর্তমান মজুদ: ${confirmedStock ?? 'আপডেট সম্পন্ন'})`, 'success');
         } else {
-          showToast(`সতর্কবার্তা: ${res.message}`, 'warning');
+          showToast(getFriendlyErrorMessage(res, 'সতর্কবার্তা ব্যর্থ হয়েছে।'), 'warning');
         }
       } catch (err) {
         showToast('নেটওয়ার্ক সমস্যা: লোকাল স্টোরেজে সেভ হয়েছে, পরবর্তীতে সিঙ্ক হবে।', 'warning');
@@ -3478,7 +3491,7 @@ export default function App() {
       }
 
     } catch (error) {
-      showToast(`অর্ডার সম্পন্ন করতে সমস্যা: ${error.message}`, 'error');
+      showToast(getFriendlyErrorMessage(error, 'অর্ডার সম্পন্ন করতে সমস্যা ব্যর্থ হয়েছে।'), 'error');
     } finally {
       setIsProcessingSale(false);
     }
@@ -3543,7 +3556,7 @@ export default function App() {
       }
       return result;
     } catch (err) {
-      showToast(`বকেয়া আদায় এন্ট্রি ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'বকেয়া আদায় এন্ট্রি ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
       throw err;
     }
   };
@@ -3768,7 +3781,7 @@ export default function App() {
       }
       return result;
     } catch (err) {
-      showToast(`বকেয়া এন্ট্রি ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'বকেয়া এন্ট্রি ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
       throw err;
     }
   };
@@ -3807,7 +3820,7 @@ export default function App() {
       }
       return { success: true };
     } catch (err) {
-      showToast(`ক্রেডিট লিমিট আপডেট ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'ক্রেডিট লিমিট আপডেট ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
       return { success: false, message: err.message };
     }
   };
@@ -3884,7 +3897,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`অর্ডার তৈরি করতে সমস্যা: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'অর্ডার তৈরি করতে সমস্যা ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -3976,7 +3989,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`স্ট্যাটাস পরিবর্তন ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'স্ট্যাটাস পরিবর্তন ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4000,7 +4013,7 @@ export default function App() {
         });
       }
     } catch (err) {
-      showToast(`বাল্ক আপডেট ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'বাল্ক আপডেট ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4039,11 +4052,11 @@ export default function App() {
         setOrders(latestOrders);
         showToast(res.message || `${selectedOrders.length}টি অর্ডার Steadfast-এ সফলভাবে বুকিং হয়েছে!`, 'success');
       } else {
-        showToast(`Steadfast বুকিং ব্যর্থ: ${res.message}`, 'error');
+        showToast(getFriendlyErrorMessage(res, 'Steadfast বুকিং ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
       }
       return res;
     } catch (err) {
-      showToast(`Steadfast সার্ভার ত্রুটি: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'Steadfast সার্ভার ত্রুটি ব্যর্থ হয়েছে।'), 'error');
       return { success: false, message: err.message };
     }
   };
@@ -4064,7 +4077,7 @@ export default function App() {
       });
       return res;
     } catch (err) {
-      showToast(`ট্র্যাকিং তথ্য আনতে সমস্যা: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'ট্র্যাকিং তথ্য আনতে সমস্যা ব্যর্থ হয়েছে।'), 'error');
       return null;
     }
   };
@@ -4091,11 +4104,11 @@ export default function App() {
         }
         showToast('SMS সফলভাবে পাঠানো হয়েছে!', 'success');
       } else {
-        showToast(`SMS ব্যর্থ: ${res.message}`, 'error');
+        showToast(getFriendlyErrorMessage(res, 'SMS ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
       }
       return res;
     } catch (err) {
-      showToast(`SMS ত্রুটি: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'SMS ত্রুটি ব্যর্থ হয়েছে।'), 'error');
       return { success: false, message: err.message };
     }
   };
@@ -4177,7 +4190,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`RMA আপডেট ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'RMA আপডেট ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4273,7 +4286,7 @@ export default function App() {
         showToast('গুগল শিট থেকে কুপনের তালিকা সফলভাবে রিফ্রেশ হয়েছে!', 'success');
       }
     } catch (err) {
-      showToast(`কুপন রিফ্রেশ ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'কুপন রিফ্রেশ ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4309,15 +4322,29 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`কার্ট স্ট্যাটাস আপডেট ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'কার্ট স্ট্যাটাস আপডেট ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
   const handleDeleteAbandonedCart = (cartId) => {
     try {
+      const deletedTarget = abandonedCarts.find(
+        (c) => String(c.CartID || c.cartId || '').trim() === String(cartId || '').trim()
+      );
       const updatedList = deleteAbandonedCartLocally(cartId);
       setAbandonedCarts(updatedList);
-      showToast('অসম্পূর্ণ কার্ট তালিকা থেকে মুছে ফেলা হয়েছে।', 'info');
+      if (deletedTarget) {
+        showToast('অসম্পূর্ণ কার্ট তালিকা থেকে মুছে ফেলা হয়েছে।', 'info', {
+          duration: 5000,
+          actionLabel: 'Undo',
+          onAction: () => {
+            const restoredList = saveOrUpdateAbandonedCartLocally(deletedTarget);
+            setAbandonedCarts(restoredList);
+          },
+        });
+      } else {
+        showToast('অসম্পূর্ণ কার্ট তালিকা থেকে মুছে ফেলা হয়েছে।', 'info');
+      }
     } catch (err) {
       showToast('কার্ট মুছতে সমস্যা হয়েছে।', 'error');
     }
@@ -4344,7 +4371,7 @@ export default function App() {
         showToast('এই কার্টে কোনো বৈধ পণ্য আইটেম পাওয়া যায়নি।', 'warning');
       }
     } catch (err) {
-      showToast(`কার্ট লোড করতে সমস্যা: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'কার্ট লোড করতে সমস্যা ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4382,7 +4409,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`সাপ্লায়ার সংরক্ষণে সমস্যা: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'সাপ্লায়ার সংরক্ষণে সমস্যা ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4400,7 +4427,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`সাপ্লায়ার মুছতে সমস্যা: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'সাপ্লায়ার মুছতে সমস্যা ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4441,7 +4468,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`পেমেন্ট সংরক্ষণে সমস্যা: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'পেমেন্ট সংরক্ষণে সমস্যা ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4542,7 +4569,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`পারচেজ অর্ডার তৈরি ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'পারচেজ অর্ডার তৈরি ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4645,7 +4672,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`স্ট্যাটাস পরিবর্তন ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'স্ট্যাটাস পরিবর্তন ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4703,7 +4730,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`খরচ সংরক্ষণ ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'খরচ সংরক্ষণ ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4737,13 +4764,13 @@ export default function App() {
           postLogAuditEvent(settings.apiUrl, logEntry).catch(() => {});
         } catch (apiErr) {
           console.warn('Expense delete sync delayed:', apiErr);
-          showToast(`লোকাল থেকে মুছেছে কিন্তু ক্লাউড সিঙ্ক বিলম্বিত: ${apiErr.message}`, 'warning');
+          showToast(getFriendlyErrorMessage(apiErr, 'লোকাল থেকে মুছেছে কিন্তু ক্লাউড সিঙ্ক বিলম্বিত ব্যর্থ হয়েছে।'), 'warning');
         }
       } else {
         showToast('খরচের ভাউচারটি লোকাল স্টোরেজ থেকে সফলভাবে মুছে ফেলা হয়েছে (অফলাইন)!', 'info');
       }
     } catch (err) {
-      showToast(`খরচ ডিলিট ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'খরচ ডিলিট ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4944,7 +4971,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`রেজিস্টার ওপেন ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'রেজিস্টার ওপেন ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -4978,7 +5005,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      showToast(`রেজিস্টার ক্লোজ ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'রেজিস্টার ক্লোজ ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -5150,7 +5177,7 @@ export default function App() {
 
       return { record, returns };
     } catch (err) {
-      showToast(`রিটার্ন প্রক্রিয়াকরণ ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'রিটার্ন প্রক্রিয়াকরণ ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
       throw err;
     }
   };
@@ -5467,7 +5494,7 @@ export default function App() {
 
       return { record, transfers };
     } catch (err) {
-      showToast(`চালান তৈরি ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'চালান তৈরি ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
       throw err;
     }
   };
@@ -5691,7 +5718,7 @@ export default function App() {
 
       return { record, transfers };
     } catch (err) {
-      showToast(`চালান স্ট্যাটাস আপডেট ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'চালান স্ট্যাটাস আপডেট ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
       throw err;
     }
   };
@@ -5839,7 +5866,7 @@ export default function App() {
       showToast(`চালান #${targetChallan?.ChallanNo || targetId} সফলভাবে মুছে ফেলা হয়েছে!`, 'success');
       return { success: true, transfers };
     } catch (err) {
-      showToast(`চালান মুছতে সমস্যা হয়েছে: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'চালান মুছতে সমস্যা হয়েছে ব্যর্থ হয়েছে।'), 'error');
       throw err;
     }
   };
@@ -5978,7 +6005,7 @@ export default function App() {
       setStockMovements(movements);
       showToast(`${location === 'Godown' ? 'গোডাউন' : 'দোকান'} স্টক সফলভাবে আপডেট হয়েছে!`, 'success');
     } catch (err) {
-      showToast(`স্টক অ্যাডজাস্ট ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'স্টক অ্যাডজাস্ট ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
     }
   };
 
@@ -6028,7 +6055,7 @@ export default function App() {
       }
     } catch (err) {
       console.error('Campaign dispatch error:', err);
-      showToast(`ক্যাম্পেইন ত্রুটি: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'ক্যাম্পেইন ত্রুটি ব্যর্থ হয়েছে।'), 'error');
       return { success: false, message: err.message };
     }
   };
@@ -6824,7 +6851,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleSync(true)}
-                className="min-h-[36px] px-3 py-1 rounded-md bg-white border border-amber-300 hover:bg-amber-100/70 text-[#111111] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-md bg-white border border-amber-300 hover:bg-amber-100/70 text-[#111111] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>এখনই সিঙ্ক করুন</span>
@@ -8263,7 +8290,7 @@ export default function App() {
                   setIsLogoutConfirmModalOpen(false);
                   setPendingLogoutShift(null);
                 }}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md hover:bg-neutral-100 text-[#525252] hover:text-[#111111] transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] flex items-center justify-center rounded-md hover:bg-neutral-100 text-[#525252] hover:text-[#111111] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -8328,7 +8355,7 @@ export default function App() {
                   setIsLogoutConfirmModalOpen(false);
                   setPendingLogoutShift(null);
                 }}
-                className="min-h-[36px] px-4 py-1.5 rounded-md border border-neutral-200/80 bg-white text-xs font-medium text-[#525252] hover:text-[#111111] hover:bg-neutral-50 transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] px-4 py-1.5 rounded-md border border-neutral-200/80 bg-white text-xs font-medium text-[#525252] hover:text-[#111111] hover:bg-neutral-50 transition-colors cursor-pointer"
               >
                 বাতিল (লগইন থাকুন)
               </button>

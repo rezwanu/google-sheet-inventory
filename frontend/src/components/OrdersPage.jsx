@@ -1151,7 +1151,7 @@ export default function OrdersPage({
                                 setActionMenuOrderId(null);
                                 setStatusDropdownOrderId(statusDropdownOrderId === order.OrderID ? null : order.OrderID);
                               }}
-                              className={`min-h-[36px] px-3 py-1 rounded-md text-[10px] font-medium border transition-colors flex items-center space-x-1 cursor-pointer ${statusObj.color}`}
+                              className={`min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-md text-[10px] font-medium border transition-colors flex items-center space-x-1 cursor-pointer ${statusObj.color}`}
                             >
                               <span>{statusObj.label}</span>
                               <ChevronDown className="w-3 h-3 ml-0.5 opacity-70" />
@@ -1186,7 +1186,7 @@ export default function OrdersPage({
                             <button
                               onClick={() => setSelectedOrderDetails(order)}
                               title="অর্ডারের বিস্তারিত বিবরণ"
-                              className="min-h-[36px] min-w-[36px] p-1.5 bg-[#F5F5F5] hover:bg-neutral-200/70 text-[#0F172A] border border-neutral-200/80 rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                              className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 bg-[#F5F5F5] hover:bg-neutral-200/70 text-[#0F172A] border border-neutral-200/80 rounded-md transition-colors cursor-pointer flex items-center justify-center"
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
@@ -1198,7 +1198,7 @@ export default function OrdersPage({
                                 setIsCreateModalOpen(true);
                               }}
                               title="অর্ডারের তথ্য, আইটেম ও পেমেন্ট এডিট করুন"
-                              className="min-h-[36px] min-w-[36px] p-1.5 bg-amber-50 hover:bg-amber-100 text-[#B45309] border border-amber-200/80 rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                              className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 bg-amber-50 hover:bg-amber-100 text-[#B45309] border border-amber-200/80 rounded-md transition-colors cursor-pointer flex items-center justify-center"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -1207,7 +1207,7 @@ export default function OrdersPage({
                             <button
                               onClick={() => openOrderWhatsApp(order, settings.StoreName, currencySymbol)}
                               title="গ্রাহককে হোয়াটসঅ্যাপ বার্তা পাঠান"
-                              className="min-h-[36px] min-w-[36px] p-1.5 bg-emerald-50 hover:bg-emerald-100 text-[#15803D] border border-emerald-200/80 rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                              className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 bg-emerald-50 hover:bg-emerald-100 text-[#15803D] border border-emerald-200/80 rounded-md transition-colors cursor-pointer flex items-center justify-center"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                             </button>
@@ -1220,7 +1220,7 @@ export default function OrdersPage({
                                   setActionMenuOrderId(actionMenuOrderId === order.OrderID ? null : order.OrderID);
                                 }}
                                 title="আরো অ্যাকশন"
-                                className="min-h-[36px] min-w-[36px] p-1.5 bg-white hover:bg-[#F5F5F5] text-[#525252] border border-neutral-200/80 rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                                className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 bg-white hover:bg-[#F5F5F5] text-[#525252] border border-neutral-200/80 rounded-md transition-colors cursor-pointer flex items-center justify-center"
                               >
                                 <MoreVertical className="w-3.5 h-3.5" />
                               </button>
@@ -2288,7 +2288,7 @@ function CreateOrderModal({
                         <button
                           type="button"
                           onClick={() => handleUpdateItemQuantity(idx, -1)}
-                          className="min-h-[36px] px-2.5 py-1 text-[#111111] hover:bg-neutral-200/60 font-semibold cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 text-[#111111] hover:bg-neutral-200/60 font-semibold cursor-pointer"
                         >
                           -
                         </button>
@@ -2298,7 +2298,7 @@ function CreateOrderModal({
                         <button
                           type="button"
                           onClick={() => handleUpdateItemQuantity(idx, 1)}
-                          className="min-h-[36px] px-2.5 py-1 text-[#111111] hover:bg-neutral-200/60 font-semibold cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 text-[#111111] hover:bg-neutral-200/60 font-semibold cursor-pointer"
                         >
                           +
                         </button>
@@ -2311,7 +2311,7 @@ function CreateOrderModal({
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
-                        className="min-h-[36px] min-w-[36px] text-[#B91C1C] hover:bg-red-50 rounded-md p-1.5 flex items-center justify-center cursor-pointer"
+                        className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] text-[#B91C1C] hover:bg-red-50 rounded-md p-1.5 flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -2360,21 +2360,21 @@ function CreateOrderModal({
                   <button
                     type="button"
                     onClick={() => handleDistrictChange({ target: { value: 'ঢাকা' } })}
-                    className={`min-h-[36px] px-2.5 py-0.5 rounded-md text-[10px] font-medium border cursor-pointer transition-colors ${district === 'ঢাকা' ? 'border-[#0F172A] bg-[#0F172A] text-white' : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-[#F5F5F5]'}`}
+                    className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-0.5 rounded-md text-[10px] font-medium border cursor-pointer transition-colors ${district === 'ঢাকা' ? 'border-[#0F172A] bg-[#0F172A] text-white' : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-[#F5F5F5]'}`}
                   >
                     ঢাকা
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDistrictChange({ target: { value: 'চট্টগ্রাম' } })}
-                    className={`min-h-[36px] px-2.5 py-0.5 rounded-md text-[10px] font-medium border cursor-pointer transition-colors ${district === 'চট্টগ্রাম' ? 'border-[#0F172A] bg-[#0F172A] text-white' : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-[#F5F5F5]'}`}
+                    className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-0.5 rounded-md text-[10px] font-medium border cursor-pointer transition-colors ${district === 'চট্টগ্রাম' ? 'border-[#0F172A] bg-[#0F172A] text-white' : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-[#F5F5F5]'}`}
                   >
                     চট্টগ্রাম
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDistrictChange({ target: { value: 'ঢাকার বাইরে' } })}
-                    className={`min-h-[36px] px-2.5 py-0.5 rounded-md text-[10px] font-medium border cursor-pointer transition-colors ${district === 'ঢাকার বাইরে' ? 'border-[#0F172A] bg-[#0F172A] text-white' : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-[#F5F5F5]'}`}
+                    className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-0.5 rounded-md text-[10px] font-medium border cursor-pointer transition-colors ${district === 'ঢাকার বাইরে' ? 'border-[#0F172A] bg-[#0F172A] text-white' : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-[#F5F5F5]'}`}
                   >
                     অন্যান্য জেলা
                   </button>

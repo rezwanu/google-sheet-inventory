@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { notifyToast } from '../utils/uxFeedback';
+import { notifyToast, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   TrendingUp,
@@ -1129,7 +1129,7 @@ export default function AnalyticsDashboard({
         showToast('অফলাইন মোড: P&L ব্যালেন্স শিট ডিভাইসে সংরক্ষিত হয়েছে।', 'info');
       }
     } catch (err) {
-      showToast(`P&L সংরক্ষণ ব্যর্থ: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'P&L সংরক্ষণ করা যায়নি।'), 'error');
     } finally {
       setIsArchivingCloud(false);
     }
@@ -1243,7 +1243,7 @@ export default function AnalyticsDashboard({
       document.body.removeChild(link);
       setShowExportMenu(false);
     } catch (err) {
-      notifyToast(`CSV তৈরি ব্যর্থ হয়েছে: ${err.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(err, 'CSV ফাইল তৈরি করা যায়নি।'), 'error');
     }
   };
 
@@ -1502,7 +1502,7 @@ export default function AnalyticsDashboard({
                 type="button"
                 onClick={() => setAccountingMode('accrual')}
                 title="চালান ও বিক্রির ভিত্তিতে লাভ-ক্ষতি হিসাব (Accrual Accounting)"
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer min-h-[36px] ${
+                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] ${
                   accountingMode === 'accrual'
                     ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold'
                     : 'text-[#525252] hover:text-[#111111] border border-transparent'
@@ -1514,7 +1514,7 @@ export default function AnalyticsDashboard({
                 type="button"
                 onClick={() => setAccountingMode('cash')}
                 title="হাতে প্রাপ্ত প্রকৃত নগদ ক্যাশের ভিত্তিতে আসল লাভ-ক্ষতি হিসাব (Cash Basis)"
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer min-h-[36px] ${
+                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] ${
                   accountingMode === 'cash'
                     ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold'
                     : 'text-[#525252] hover:text-[#111111] border border-transparent'
@@ -1534,7 +1534,7 @@ export default function AnalyticsDashboard({
                 <button
                   key={c.id}
                   onClick={() => setChannelFilter(c.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer min-h-[36px] ${
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] ${
                     channelFilter === c.id
                       ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold'
                       : 'text-[#525252] hover:text-[#111111] border border-transparent'
@@ -1609,7 +1609,7 @@ export default function AnalyticsDashboard({
                 <div className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider pb-1 border-b border-neutral-200/80">
                   পরিচালন ব্যয় সমন্বয়
                 </div>
-                <label className="flex items-center space-x-2 cursor-pointer hover:text-[#111111] select-none min-h-[32px]">
+                <label className="flex items-center space-x-2 cursor-pointer hover:text-[#111111] select-none min-h-[44px] sm:min-h-[32px]">
                   <input
                     type="checkbox"
                     checked={includePayroll}
@@ -1618,7 +1618,7 @@ export default function AnalyticsDashboard({
                   />
                   <span>স্টাফদের বেতন ও বিক্রয় কমিশন</span>
                 </label>
-                <label className="flex items-center space-x-2 cursor-pointer hover:text-[#111111] select-none min-h-[32px]">
+                <label className="flex items-center space-x-2 cursor-pointer hover:text-[#111111] select-none min-h-[44px] sm:min-h-[32px]">
                   <input
                     type="checkbox"
                     checked={includeReturns}
@@ -1627,7 +1627,7 @@ export default function AnalyticsDashboard({
                   />
                   <span>সেলস রিটার্ন ও রিফান্ড কর্তন</span>
                 </label>
-                <label className="flex items-center space-x-2 cursor-pointer hover:text-[#111111] select-none min-h-[32px]">
+                <label className="flex items-center space-x-2 cursor-pointer hover:text-[#111111] select-none min-h-[44px] sm:min-h-[32px]">
                   <input
                     type="checkbox"
                     checked={includeWastage}
@@ -2344,7 +2344,7 @@ export default function AnalyticsDashboard({
                     </div>
                     <button 
                       onClick={() => setActiveTab('products')}
-                      className="text-xs font-medium text-[#0F172A] hover:underline flex items-center space-x-1 cursor-pointer min-h-[36px]"
+                      className="text-xs font-medium text-[#0F172A] hover:underline flex items-center space-x-1 cursor-pointer min-h-[44px] sm:min-h-[36px]"
                     >
                       <span>সব পণ্য দেখুন</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -2523,7 +2523,7 @@ export default function AnalyticsDashboard({
                   <button
                     type="button"
                     onClick={() => setAccountingMode(accountingMode === 'cash' ? 'accrual' : 'cash')}
-                    className="text-[11px] font-medium text-[#0F172A] hover:underline cursor-pointer min-h-[36px]"
+                    className="text-[11px] font-medium text-[#0F172A] hover:underline cursor-pointer min-h-[44px] sm:min-h-[36px]"
                   >
                     মোড পরিবর্তন
                   </button>
@@ -3062,7 +3062,7 @@ export default function AnalyticsDashboard({
                           key={days}
                           type="button"
                           onClick={() => setDeadStockThreshold(days)}
-                          className={`px-3 py-1 rounded-md text-xs font-mono tabular-nums font-medium transition-colors cursor-pointer min-h-[36px] ${
+                          className={`px-3 py-1 rounded-md text-xs font-mono tabular-nums font-medium transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] ${
                             deadStockThreshold === days
                               ? 'bg-white text-[#111111] border border-neutral-200/80 font-semibold'
                               : 'text-[#525252] hover:text-[#111111] border border-transparent'

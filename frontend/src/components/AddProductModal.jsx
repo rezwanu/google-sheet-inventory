@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
+import { notifyToast, askConfirm, useUnsavedChangesGuard, getFriendlyErrorMessage } from '../utils/uxFeedback';
+import { FieldError } from './ui';
 import {
   X,
   PackagePlus,
@@ -420,6 +421,7 @@ export default function AddProductModal({
   // Phase 6: পণ্য ধরন, ভ্যারিয়েন্ট, ব্যাচ ও কম্বো বান্ডেল স্টেট
   const [productType, setProductType] = useState('simple'); // 'simple' | 'variable' | 'bundle'
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
+  const [formErrors, setFormErrors] = useState({});
   const [batchNumber, setBatchNumber] = useState('');
   const [mfgDate, setMfgDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
@@ -1065,6 +1067,9 @@ export default function AddProductModal({
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
+    if (formErrors[name]) {
+      setFormErrors((prev) => ({ ...prev, [name]: '' }));
+    }
   };
 
   // স্বয়ংক্রিয় অনন্য বারকোড / SKU জেনারেটর (১০০% কনফ্লিক্ট-মুক্ত গ্যারান্টি)
@@ -1161,7 +1166,7 @@ export default function AddProductModal({
       setIsChildCategoryEnabled(false);
       setIsAddingNewCategory(false);
     } catch (err) {
-      notifyToast(`ক্যাটাগরি যুক্ত করা যায়নি: ${err.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(err, 'ক্যাটাগরি যুক্ত করা যায়নি।'), 'error');
     }
   };
 
@@ -1192,7 +1197,7 @@ export default function AddProductModal({
       setNewUnitShortName('');
       setIsAddingNewUnit(false);
     } catch (err) {
-      notifyToast(`একক যুক্ত করা যায়নি: ${err.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(err, 'একক যুক্ত করা যায়নি।'), 'error');
     }
   };
 
@@ -1241,7 +1246,7 @@ export default function AddProductModal({
         }));
       }
     } catch (err) {
-      notifyToast(`ছবি প্রস্তুত করতে সমস্যা হয়েছে: ${err.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(err, 'ছবি প্রস্তুত করতে সমস্যা হয়েছে।'), 'error');
     } finally {
       setIsProcessingImage(false);
     }
@@ -1249,25 +1254,27 @@ export default function AddProductModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.productName.trim()) {
-      setActiveFormTab('basic');
-      notifyToast('অনুগ্রহ করে পণ্যের পূর্ণ নাম লিখুন।', 'error');
-      return;
-    }
-    if (!formData.sellingPrice) {
-      setActiveFormTab('pricing');
-      notifyToast('অনুগ্রহ করে পণ্যের বিক্রয়মূল্য (MRP) নির্ধারণ করুন।', 'error');
-      return;
-    }
-
+    const errs = {};
+    if (!formData.productName.trim()) errs.productName = 'অনুগ্রহ করে পণ্যের পূর্ণ নাম লিখুন।';
+    if (!formData.sellingPrice) errs.sellingPrice = 'অনুগ্রহ করে পণ্যের বিক্রয়মূল্য (MRP) নির্ধারণ করুন।';
     const costNum = Number(formData.costPrice) || 0;
     const sellNum = Number(formData.sellingPrice) || 0;
     const minSellNum = formData.minSellingPrice !== '' ? Number(formData.minSellingPrice) : costNum;
-
-    if (formData.minSellingPrice !== '' && minSellNum > sellNum) {
-      notifyToast(`নূন্যতম বিক্রয়মূল্য বা ফ্লোর প্রাইস (${currencySymbol}${minSellNum}) সাধারণ বিক্রয়মূল্যের (${currencySymbol}${sellNum}) চেয়ে বেশি হতে পারে না!`, 'error');
+    if (formData.minSellingPrice !== '' && formData.sellingPrice && minSellNum > sellNum) {
+      errs.minSellingPrice = `ফ্লোর প্রাইস (${currencySymbol}${minSellNum}) বিক্রয়মূল্যের (${currencySymbol}${sellNum}) চেয়ে বেশি হতে পারে না!`;
+    }
+    if (Object.keys(errs).length > 0) {
+      setFormErrors(errs);
+      if (errs.productName) {
+        setActiveFormTab('basic');
+        notifyToast(errs.productName, 'error');
+      } else {
+        setActiveFormTab('pricing');
+        notifyToast(errs.sellingPrice || errs.minSellingPrice, 'error');
+      }
       return;
     }
+    setFormErrors({});
 
     if (formData.minSellingPrice !== '' && costNum > 0 && minSellNum < costNum) {
       const confirmLow = await askConfirm({
@@ -1417,7 +1424,7 @@ export default function AddProductModal({
         onClose();
       }
     } catch (err) {
-      notifyToast(`পণ্য যোগ করতে সমস্যা হয়েছে: ${err.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(err, 'পণ্য যোগ করতে সমস্যা হয়েছে।'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -1660,17 +1667,23 @@ export default function AddProductModal({
 
                 {/* পণ্যের নাম */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                  <label htmlFor="add-prod-name" className="block text-xs font-bold text-slate-800 mb-1.5">
                     পণ্যের পূর্ণ নাম *
                   </label>
                   <input
+                    id="add-prod-name"
                     type="text"
                     name="productName"
+                    aria-invalid={Boolean(formErrors.productName)}
+                    aria-describedby={formErrors.productName ? 'add-prod-name-err' : undefined}
                     placeholder="যেমন: প্রিমিয়াম চিনিগুঁড়া সুগন্ধি চাল ১ কেজি প্যাকেট"
                     value={formData.productName}
                     onChange={handleChange}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-md text-sm font-semibold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all shadow-2xs"
+                    className={`w-full px-3.5 py-2.5 bg-white border rounded-md text-sm font-semibold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-4 transition-all shadow-2xs ${
+                      formErrors.productName ? 'border-[#B91C1C] focus:border-[#B91C1C] focus:ring-red-500/15' : 'border-slate-300 focus:ring-emerald-500/10 focus:border-emerald-500'
+                    }`}
                   />
+                  <FieldError id="add-prod-name-err" message={formErrors.productName} />
                 </div>
 
                 {/* ক্যাটাগরি ও সাব-ক্যাটাগরি */}
@@ -2398,7 +2411,7 @@ export default function AddProductModal({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                    <label htmlFor="add-prod-sell-price" className="block text-xs font-bold text-slate-800 mb-1.5">
                       বিক্রয়মূল্য / MRP ({currencySymbol}) *
                     </label>
                     <div className="relative">
@@ -2406,16 +2419,22 @@ export default function AddProductModal({
                         {currencySymbol}
                       </span>
                       <input
+                        id="add-prod-sell-price"
                         type="number"
                         step="0.01"
                         min="0"
                         name="sellingPrice"
+                        aria-invalid={Boolean(formErrors.sellingPrice)}
+                        aria-describedby={formErrors.sellingPrice ? 'add-prod-sell-err' : undefined}
                         placeholder="120.00"
                         value={formData.sellingPrice}
                         onChange={handleChange}
-                        className="w-full pl-7 pr-3 py-2 bg-white border border-slate-300 rounded-md text-sm font-black text-slate-900 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all shadow-2xs"
+                        className={`w-full pl-7 pr-3 py-2 bg-white border rounded-md text-sm font-black text-slate-900 focus:outline-none focus:ring-4 transition-all shadow-2xs ${
+                          formErrors.sellingPrice ? 'border-[#B91C1C] focus:border-[#B91C1C] focus:ring-red-500/15' : 'border-slate-300 focus:ring-emerald-500/10 focus:border-emerald-500'
+                        }`}
                       />
                     </div>
+                    <FieldError id="add-prod-sell-err" message={formErrors.sellingPrice} />
                     <p className="text-[10px] text-slate-500 mt-1">স্বাভাবিক খুচরা বিক্রয় দর</p>
                   </div>
                 </div>

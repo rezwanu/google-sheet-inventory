@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { notifyToast, useUnsavedChangesGuard } from '../utils/uxFeedback';
+import { notifyToast, useUnsavedChangesGuard, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   Truck,
@@ -1459,7 +1459,7 @@ export default function StockTransferModal({
       showToast('গোডাউন থেকে দোকানে পণ্য সফলভাবে স্থানান্তর সম্পন্ন হয়েছে!', 'success');
       setDirectTransferModal(null);
     } catch (err) {
-      showToast(`স্থানান্তর ব্যর্থ হয়েছে: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'স্টক স্থানান্তর সম্পন্ন করা যায়নি।'), 'error');
     } finally {
       setIsSubmittingDirectTransfer(false);
     }
@@ -1642,7 +1642,7 @@ export default function StockTransferModal({
         }
       }
     } catch (e) {
-      showToast(`চালান তৈরি ব্যর্থ: ${e.message}`, 'error');
+      showToast(getFriendlyErrorMessage(e, 'চালান তৈরি করা যায়নি।'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -1667,7 +1667,7 @@ export default function StockTransferModal({
           });
           showToast(`চালান #${cNo} সফলভাবে গ্রহণ করা হয়েছে এবং দোকানের স্টকে যোগ হয়েছে!`, 'success');
         } catch (e) {
-          showToast(`চালান রিসিভ করতে সমস্যা হয়েছে: ${e.message}`, 'error');
+          showToast(getFriendlyErrorMessage(e, 'চালান গ্রহণ করা যায়নি।'), 'error');
         }
       }
     });
@@ -1691,7 +1691,7 @@ export default function StockTransferModal({
           });
           showToast(`চালান #${cNo} বাতিল করা হয়েছে এবং গোডাউনে স্টক ফেরত দেওয়া হয়েছে।`, 'info');
         } catch (e) {
-          showToast(`চালান বাতিল করতে সমস্যা হয়েছে: ${e.message}`, 'error');
+          showToast(getFriendlyErrorMessage(e, 'চালান বাতিল করা যায়নি।'), 'error');
         }
       }
     });
@@ -1717,7 +1717,7 @@ export default function StockTransferModal({
             showToast(`চালান #${cNo} সফলভাবে মুছে ফেলা হয়েছে।`, 'info');
           }
         } catch (e) {
-          showToast(`চালান মুছতে সমস্যা হয়েছে: ${e.message}`, 'error');
+          showToast(getFriendlyErrorMessage(e, 'চালান মুছে ফেলা যায়নি।'), 'error');
         }
       }
     });
@@ -1839,7 +1839,7 @@ export default function StockTransferModal({
       showToast(`ভ্যারিয়েন্ট '${varLabel}'-এর মজুত সফলভাবে সমন্বয় করা হয়েছে।`, 'success');
       setVariantRestockModal(null);
     } catch (err) {
-      showToast(`স্টক সংরক্ষণ করতে সমস্যা হয়েছে: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'স্টক সংরক্ষণ করা যায়নি।'), 'error');
     } finally {
       setIsSubmittingVariantRestock(false);
     }
@@ -1873,7 +1873,7 @@ export default function StockTransferModal({
           });
           showToast(`ভ্যারিয়েন্ট (${varLabel}) সফলভাবে মুছে ফেলা হয়েছে।`, 'info');
         } catch (err) {
-          showToast(`ভ্যারিয়েন্ট মুছে ফেলতে সমস্যা হয়েছে: ${err.message}`, 'error');
+          showToast(getFriendlyErrorMessage(err, 'ভ্যারিয়েন্ট মুছে ফেলা যায়নি।'), 'error');
         }
       }
     });
@@ -1928,7 +1928,7 @@ export default function StockTransferModal({
           });
           showToast('ভ্যারিয়েন্টগুলোতে স্টক সফলভাবে বণ্টন করা হয়েছে।', 'success');
         } catch (err) {
-          showToast(`স্টক বণ্টনে সমস্যা হয়েছে: ${err.message}`, 'error');
+          showToast(getFriendlyErrorMessage(err, 'স্টক বণ্টন করা যায়নি।'), 'error');
         }
       }
     });
@@ -2020,7 +2020,7 @@ export default function StockTransferModal({
           });
           showToast('ভ্যারিয়েন্টের যোগফল অনুযায়ী মূল স্টক সফলভাবে সিঙ্ক হয়েছে।', 'success');
         } catch (err) {
-          showToast(`সিঙ্ক করতে সমস্যা হয়েছে: ${err.message}`, 'error');
+          showToast(getFriendlyErrorMessage(err, 'ক্লাউডের সাথে সিঙ্ক করা যায়নি।'), 'error');
         }
       }
     });
@@ -2127,7 +2127,7 @@ export default function StockTransferModal({
       showToast(`নতুন ভ্যারিয়েন্ট '${cleanVarName}' সফলভাবে যুক্ত হয়েছে!`, 'success');
       setNewColorModal(null);
     } catch (err) {
-      showToast(`নতুন ভ্যারিয়েন্ট সংরক্ষণ করতে সমস্যা হয়েছে: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'নতুন ভ্যারিয়েন্ট সংরক্ষণ করা যায়নি।'), 'error');
     } finally {
       setIsSubmittingNewColor(false);
     }
@@ -2255,7 +2255,7 @@ export default function StockTransferModal({
       showToast(`ভ্যারিয়েন্ট '${cleanColor}' সফলভাবে আপডেট করা হয়েছে।`, 'success');
       setEditVariantModal(null);
     } catch (err) {
-      showToast(`ভ্যারিয়েন্ট আপডেট করতে সমস্যা হয়েছে: ${err.message}`, 'error');
+      showToast(getFriendlyErrorMessage(err, 'ভ্যারিয়েন্ট আপডেট করা যায়নি।'), 'error');
     } finally {
       setIsSubmittingEditVariant(false);
     }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   Truck,
@@ -106,7 +107,7 @@ export default function BulkCourierDispatchModal({
         }
       }
     } catch (err) {
-      setErrorMsg(err.message || 'সার্ভার যোগাযোগ ব্যর্থ হয়েছে।');
+      setErrorMsg(getFriendlyErrorMessage(err, 'সার্ভার যোগাযোগ ব্যর্থ হয়েছে।'));
     } finally {
       setIsSubmitting(false);
     }

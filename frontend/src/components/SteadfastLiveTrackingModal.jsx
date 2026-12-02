@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   Truck,
@@ -35,7 +36,7 @@ export default function SteadfastLiveTrackingModal({
         }
       }
     } catch (err) {
-      setErrorMsg(err.message || 'নেটওয়ার্ক সংযোগ ব্যর্থ।');
+      setErrorMsg(getFriendlyErrorMessage(err, 'নেটওয়ার্ক সংযোগ ব্যর্থ।'));
     } finally {
       setLoading(false);
     }

@@ -13,6 +13,7 @@ import {
   Zap
 } from 'lucide-react';
 import { getLocalExpenseCategories } from '../services/storage';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 
 /**
  * পিওএস কাউন্টার মিনি ক্যাশ-আউট ও কুইক খরচ মডাল (POS Mini Cash-Out Studio)
@@ -85,7 +86,7 @@ export default function PosQuickExpenseModal({
         if (onClose) onClose();
       }, 700);
     } catch (err) {
-      setFeedback({ type: 'error', text: `ব্যর্থ: ${err.message}` });
+      setFeedback({ type: 'error', text: getFriendlyErrorMessage(err, 'খরচ সংরক্ষণ করা যায়নি।') });
       setIsSubmitting(false);
     }
   };
@@ -123,7 +124,7 @@ export default function PosQuickExpenseModal({
         if (onClose) onClose();
       }, 700);
     } catch (err) {
-      setFeedback({ type: 'error', text: `ব্যর্থ: ${err.message}` });
+      setFeedback({ type: 'error', text: getFriendlyErrorMessage(err, 'খরচ সংরক্ষণ করা যায়নি।') });
       setIsSubmitting(false);
     }
   };

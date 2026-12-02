@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import { EmptyState } from './ui';
 import {
   X,
@@ -636,7 +637,7 @@ export default function CustomerLedgerModal({
         }
       }
     } catch (err) {
-      if (showToast) showToast(`ত্রুটি: ${err.message}`, 'error');
+      if (showToast) showToast(getFriendlyErrorMessage(err, 'বকেয়া আদায় সংরক্ষণ করা যায়নি।'), 'error');
     } finally {
       setIsSubmittingPayment(false);
     }
@@ -833,7 +834,7 @@ export default function CustomerLedgerModal({
         }
       }
     } catch (err) {
-      if (showToast) showToast(`ত্রুটি: ${err.message}`, 'error');
+      if (showToast) showToast(getFriendlyErrorMessage(err, 'বকেয়া আদায় সংরক্ষণ করা যায়নি।'), 'error');
     } finally {
       setIsUpdatingLimit(false);
     }
@@ -1090,7 +1091,7 @@ ${storeName}`;
                     key={t.id}
                     type="button"
                     onClick={() => setEntryTypeFilter(t.id)}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
+                    className={`min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
                       entryTypeFilter === t.id
                         ? 'bg-[#0F172A] text-white border-[#0F172A]'
                         : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-[#F5F5F5]'
@@ -1411,7 +1412,7 @@ ${storeName}`;
                           <button
                             type="button"
                             onClick={() => handleSendSmsReminder(cust)}
-                            className="flex-1 min-h-[40px] sm:min-h-[32px] py-1 px-2 rounded-md bg-white hover:bg-[#F5F5F5] border border-neutral-200/80 text-[#525252] hover:text-[#111111] text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
+                            className="flex-1 min-h-[44px] sm:min-h-[32px] py-1 px-2 rounded-md bg-white hover:bg-[#F5F5F5] border border-neutral-200/80 text-[#525252] hover:text-[#111111] text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
                             title="SMS তাগাদা পাঠান"
                           >
                             <MessageSquare className="w-3 h-3" />
@@ -1426,7 +1427,7 @@ ${storeName}`;
                                 setAdjustAmount('');
                                 setAdjustReason('');
                               }}
-                              className="flex-1 min-h-[40px] sm:min-h-[32px] py-1 px-2 rounded-md bg-white hover:bg-amber-50 border border-neutral-200/80 text-[#B45309] text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
+                              className="flex-1 min-h-[44px] sm:min-h-[32px] py-1 px-2 rounded-md bg-white hover:bg-amber-50 border border-neutral-200/80 text-[#B45309] text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
                               title="বকেয়া ছাড় বা সমন্বয়"
                             >
                               <SlidersHorizontal className="w-3 h-3" />
@@ -1678,7 +1679,7 @@ ${storeName}`;
                   type="button"
                   onClick={() => setDueCustomerMode('existing')}
                   disabled={(customers || []).length === 0}
-                  className={`min-h-[36px] rounded-sm text-xs font-medium cursor-pointer disabled:opacity-40 ${
+                  className={`min-h-[44px] sm:min-h-[36px] rounded-sm text-xs font-medium cursor-pointer disabled:opacity-40 ${
                     dueCustomerMode === 'existing' ? 'bg-[#0F172A] text-white' : 'text-[#525252]'
                   }`}
                 >
@@ -1687,7 +1688,7 @@ ${storeName}`;
                 <button
                   type="button"
                   onClick={() => setDueCustomerMode('new')}
-                  className={`min-h-[36px] rounded-sm text-xs font-medium cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-[36px] rounded-sm text-xs font-medium cursor-pointer ${
                     dueCustomerMode === 'new' ? 'bg-[#0F172A] text-white' : 'text-[#525252]'
                   }`}
                 >
@@ -1987,7 +1988,7 @@ ${storeName}`;
                               <button
                                 type="button"
                                 onClick={() => setDueItems((prev) => prev.filter((r) => r.rowId !== row.rowId))}
-                                className="mt-6 min-h-[36px] min-w-[36px] rounded-md border border-neutral-200/80 text-[#B91C1C] hover:bg-red-50 flex items-center justify-center cursor-pointer"
+                                className="mt-6 min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] rounded-md border border-neutral-200/80 text-[#B91C1C] hover:bg-red-50 flex items-center justify-center cursor-pointer"
                                 title="আইটেম মুছুন"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -2019,7 +2020,7 @@ ${storeName}`;
                                         )
                                       );
                                     }}
-                                    className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111]"
+                                    className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111]"
                                   >
                                     <option value="">-- ভ্যারিয়েন্ট বাছাই করুন --</option>
                                     {variants.map((v) => {
@@ -2070,7 +2071,7 @@ ${storeName}`;
                                             prev.map((r) => (r.rowId === row.rowId ? { ...r, goj: e.target.value } : r))
                                           )
                                         }
-                                        className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                                        className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
                                       />
                                     </div>
                                     <div>
@@ -2086,7 +2087,7 @@ ${storeName}`;
                                             prev.map((r) => (r.rowId === row.rowId ? { ...r, gira: e.target.value } : r))
                                           )
                                         }
-                                        className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                                        className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
                                       />
                                     </div>
                                   </>
@@ -2105,7 +2106,7 @@ ${storeName}`;
                                           prev.map((r) => (r.rowId === row.rowId ? { ...r, qty: e.target.value } : r))
                                         )
                                       }
-                                      className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                                      className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
                                     />
                                   </div>
                                 )}
@@ -2124,11 +2125,11 @@ ${storeName}`;
                                         prev.map((r) => (r.rowId === row.rowId ? { ...r, unitPrice: e.target.value } : r))
                                       )
                                     }
-                                    className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                                    className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
                                   />
                                 </div>
 
-                                <div className="bg-[#F5F5F5] border border-neutral-200/80 rounded-md px-2.5 py-1.5 text-right min-h-[36px] flex flex-col justify-center">
+                                <div className="bg-[#F5F5F5] border border-neutral-200/80 rounded-md px-2.5 py-1.5 text-right min-h-[44px] sm:min-h-[36px] flex flex-col justify-center">
                                   <span className="text-[10px] text-[#737373] leading-none">সাবটোটাল</span>
                                   <span className="text-xs font-semibold font-mono tabular-nums text-[#111111] mt-0.5">
                                     {currencySymbol}{lineTotal.toLocaleString()}
@@ -2167,7 +2168,7 @@ ${storeName}`;
                           value={duePaidInput}
                           onChange={(e) => setDuePaidInput(e.target.value)}
                           placeholder="0.00"
-                          className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-semibold font-mono tabular-nums text-[#15803D] bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
+                          className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs font-semibold font-mono tabular-nums text-[#15803D] bg-[#FAFAFA] border border-neutral-200/80 rounded-md"
                         />
                       </div>
                       <div>
@@ -2182,7 +2183,7 @@ ${storeName}`;
                             }
                           }}
                           disabled={parsedDuePaidAmount <= 0}
-                          className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md disabled:opacity-50"
+                          className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md disabled:opacity-50"
                         >
                           <option value="Cash">Cash (নগদ)</option>
                           <option value="bKash">bKash</option>
@@ -2198,7 +2199,7 @@ ${storeName}`;
                           onChange={(e) => setDuePaidTrxId(e.target.value)}
                           disabled={parsedDuePaidAmount <= 0 || duePaidMethod === 'Cash'}
                           placeholder="ডিজিটাল রেফ."
-                          className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono bg-[#FAFAFA] border border-neutral-200/80 rounded-md disabled:opacity-50"
+                          className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs font-mono bg-[#FAFAFA] border border-neutral-200/80 rounded-md disabled:opacity-50"
                         />
                       </div>
                     </div>
@@ -2211,7 +2212,7 @@ ${storeName}`;
                         <select
                           value={duePaidBankAccountId}
                           onChange={(e) => setDuePaidBankAccountId(e.target.value)}
-                          className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111]"
+                          className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 text-xs bg-[#FAFAFA] border border-neutral-200/80 rounded-md text-[#111111]"
                           required
                         >
                           {activeBankAccounts.map((acc) => (
@@ -2313,7 +2314,7 @@ ${storeName}`;
               </h3>
               <button
                 onClick={() => setSelectedCustomerForAdjust(null)}
-                className="min-h-[36px] min-w-[36px] rounded-md bg-[#F5F5F5] text-[#525252] flex items-center justify-center cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] rounded-md bg-[#F5F5F5] text-[#525252] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2360,14 +2361,14 @@ ${storeName}`;
                 <button
                   type="button"
                   onClick={() => setSelectedCustomerForAdjust(null)}
-                  className="min-h-[36px] px-3 py-1.5 text-xs font-medium border border-neutral-200/80 rounded-md cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 text-xs font-medium border border-neutral-200/80 rounded-md cursor-pointer"
                 >
                   বাতিল
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingAdjust}
-                  className="min-h-[36px] px-4 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] sm:min-h-[36px] px-4 py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md cursor-pointer disabled:opacity-50"
                 >
                   {isSubmittingAdjust ? 'Processing...' : 'সমন্বয় নিশ্চিত করুন'}
                 </button>

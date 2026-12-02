@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   Search,
   X,
@@ -200,7 +201,7 @@ export default function InvoiceLookupModal({
         setCloudError(`ইনভয়েস '${searchTerm}' দিয়ে গুগল শিটে কোনো রেকর্ড পাওয়া যায়নি।`);
       }
     } catch (err) {
-      setCloudError(`ক্লাউড অনুসন্ধানে সমস্যা: ${err.message}`);
+      setCloudError(getFriendlyErrorMessage(err, 'ক্লাউড গুগল শিটে ইনভয়েস খোঁজা যায়নি।'));
     } finally {
       setIsCloudSearching(false);
     }
@@ -401,7 +402,7 @@ ${itemsText}
                     setSelectedSale(sale);
                     setSearchTerm(sale.invoiceNo);
                   }}
-                  className={`px-2 py-1 rounded-md font-mono tabular-nums text-[10px] font-medium border transition-colors shrink-0 cursor-pointer min-h-[36px] ${
+                  className={`px-2 py-1 rounded-md font-mono tabular-nums text-[10px] font-medium border transition-colors shrink-0 cursor-pointer min-h-[44px] sm:min-h-[36px] ${
                     selectedSale?.invoiceNo === sale.invoiceNo
                       ? 'bg-[#0F172A] text-white border-[#0F172A]'
                       : 'bg-white text-[#111111] border-neutral-200/80 hover:border-neutral-300 hover:bg-[#F5F5F5]'
@@ -544,7 +545,7 @@ ${itemsText}
                       <button
                         onClick={() => handleCopyInvoiceNumber(selectedSale.invoiceNo)}
                         title="ইনভয়েস নম্বর কপি করুন"
-                        className="p-1.5 hover:bg-neutral-200/70 rounded-md text-[#525252] hover:text-[#111111] transition-colors cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
+                        className="p-1.5 hover:bg-neutral-200/70 rounded-md text-[#525252] hover:text-[#111111] transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] flex items-center justify-center"
                       >
                         {copiedInvoice ? (
                           <Check className="w-4 h-4 text-[#15803D]" />

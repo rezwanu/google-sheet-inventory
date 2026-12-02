@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { askPrompt } from '../utils/uxFeedback';
+import { askPrompt, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import { 
   Bold, 
   Italic, 
@@ -191,7 +191,7 @@ export default function RichTextEditor({
       const compressedDataUrl = await compressAndResizeImage(file, 600, 600, 0.7);
       setSelectedFileDataUrl(compressedDataUrl);
     } catch (err) {
-      setImageError(err.message || 'ছবি প্রস্তুত করতে সমস্যা হয়েছে');
+      setImageError(getFriendlyErrorMessage(err, 'ছবি প্রস্তুত করতে সমস্যা হয়েছে'));
     } finally {
       setIsCompressing(false);
     }

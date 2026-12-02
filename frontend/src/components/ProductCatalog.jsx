@@ -417,6 +417,7 @@ export default function ProductCatalog({
                 ref={searchInputRef}
                 id="pos-product-search-input"
                 type="text"
+                aria-label="পণ্য, SKU বা বারকোড খুঁজুন"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -445,7 +446,7 @@ export default function ProductCatalog({
                 <button
                   type="button"
                   onClick={() => setIsCameraScannerOpen(true)}
-                  className="min-h-[32px] px-2 py-1 rounded-sm border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[#111111] inline-flex items-center gap-1 cursor-pointer text-[11px] font-medium"
+                  className="min-h-[44px] sm:min-h-[32px] px-2 py-1 rounded-sm border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[#111111] inline-flex items-center gap-1 cursor-pointer text-[11px] font-medium"
                   title="ক্যামেরা বারকোড স্ক্যানার"
                 >
                   <Camera className="w-3.5 h-3.5 text-[#525252]" />
@@ -541,7 +542,7 @@ export default function ProductCatalog({
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`min-h-[36px] px-3 py-1 rounded-md font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 border cursor-pointer shrink-0 ${
+                className={`min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-md font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 border cursor-pointer shrink-0 ${
                   isSelected
                     ? 'bg-[#0F172A] text-white border-[#0F172A]'
                     : 'bg-white hover:bg-neutral-100 text-[#525252] border-neutral-200/80'
@@ -579,7 +580,7 @@ export default function ProductCatalog({
                 key={pill.id}
                 type="button"
                 onClick={() => setStockFilter(pill.id)}
-                className={`min-h-[36px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1 cursor-pointer border whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1 cursor-pointer border whitespace-nowrap shrink-0 ${
                   isSelected
                     ? 'bg-[#111111] text-white border-[#111111]'
                     : 'bg-[#FAFAFA] hover:bg-neutral-100 text-[#525252] border-neutral-200/80'
@@ -1021,7 +1022,7 @@ export default function ProductCatalog({
                               <button
                                 type="button"
                                 onClick={(e) => handleIncrementCart(e, product)}
-                                className="min-h-[32px] px-2.5 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-[#0F172A] hover:text-white text-xs font-medium cursor-pointer"
+                                className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-[#0F172A] hover:text-white text-xs font-medium cursor-pointer"
                               >
                                 Add
                               </button>

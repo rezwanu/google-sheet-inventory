@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   Plus,
   Barcode,
@@ -331,7 +332,7 @@ export default function ProductDrawer({
       }
       if (onClose) onClose();
     } catch (err) {
-      setErrors({ submit: err.message || 'সংরক্ষণে সমস্যা হয়েছে।' });
+      setErrors({ submit: getFriendlyErrorMessage(err, 'সংরক্ষণে সমস্যা হয়েছে।') });
     } finally {
       setIsSubmitting(false);
     }
@@ -415,7 +416,7 @@ export default function ProductDrawer({
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+            className={`min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-[#0F172A] text-white'
                 : 'bg-white border border-neutral-200/80 text-[#525252] hover:text-[#111111]'

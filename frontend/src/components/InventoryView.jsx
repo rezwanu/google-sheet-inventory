@@ -11,7 +11,7 @@ import {
   Lock,
   X
 } from 'lucide-react';
-import { StatusBadge, TableSkeletonRows, EmptyState, ConfirmDialog } from './ui';
+import { StatusBadge, TableSkeletonRows, EmptyState, ConfirmDialog, ActionMenu } from './ui';
 import ProductDrawer from './ProductDrawer';
 import { isAdminUser } from '../utils/permissionUtils';
 
@@ -175,7 +175,7 @@ export default function InventoryView({
                 key={tab.id}
                 type="button"
                 onClick={() => setStockFilter(tab.id)}
-                className={`min-h-[36px] px-3 py-1 rounded-md text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#0F172A] text-white border-[#0F172A]'
                     : 'bg-white text-[#525252] border-neutral-200/80 hover:bg-neutral-100 hover:text-[#111111]'
@@ -194,6 +194,7 @@ export default function InventoryView({
             <input
               id="inventory-search-input"
               type="text"
+              aria-label="পণ্যের নাম, SKU বা বারকোড খুঁজুন"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search name, SKU, barcode... (/)"
@@ -351,31 +352,33 @@ export default function InventoryView({
                                 type="button"
                                 onClick={() => onQuickRestock(prod)}
                                 title="Restock"
-                                className="min-h-[32px] px-2.5 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[11px] font-medium text-[#111111] inline-flex items-center gap-1 cursor-pointer"
+                                className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[11px] font-medium text-[#111111] inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <RefreshCw className="w-3 h-3" />
                                 <span>Restock</span>
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingProduct(prod);
-                                setDrawerOpen(true);
-                              }}
-                              title="Edit in Drawer"
-                              className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-md border border-neutral-200/80 bg-white hover:bg-neutral-100 text-[#525252] hover:text-[#111111] cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(prod)}
-                              title="Delete"
-                              className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-md border border-neutral-200/80 bg-white hover:bg-red-50 text-[#525252] hover:text-[#B91C1C] cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <ActionMenu
+                              label="পণ্য অ্যাকশন"
+                              items={[
+                                {
+                                  id: 'edit',
+                                  label: 'সম্পাদনা করুন',
+                                  icon: Edit3,
+                                  onClick: () => {
+                                    setEditingProduct(prod);
+                                    setDrawerOpen(true);
+                                  },
+                                },
+                                {
+                                  id: 'delete',
+                                  label: 'মুছে ফেলুন',
+                                  icon: Trash2,
+                                  destructive: true,
+                                  onClick: () => setDeleteTarget(prod),
+                                },
+                              ]}
+                            />
                           </div>
                         </td>
                       </tr>

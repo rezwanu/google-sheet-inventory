@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { formatFabricQuantity } from '../utils/fabricUtils';
 import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
+import { FieldError } from './ui';
 import {
   User,
   Phone,
@@ -77,6 +78,7 @@ export default function CheckoutPage({
   const [customerAddress, setCustomerAddress] = useState(isCustomer ? (activeUser?.Address || '') : '');
   const [customerType, setCustomerType] = useState('Regular');
   const [orderNotes, setOrderNotes] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
 
   // লগইন করা কাস্টমারের তথ্য অটোমেটিকভাবে লোড করা
   React.useEffect(() => {
@@ -321,10 +323,19 @@ export default function CheckoutPage({
     }
 
     // বাকী থাকলে কাস্টমার নাম ও মোবাইল নম্বর যাচাই
-    if (finalDueAmount > 0 && !customerPhone.trim() && (!customerName.trim() || customerName.trim().toLowerCase() === 'walk-in customer')) {
+    const nextErrors = {};
+    if (finalDueAmount > 0 && (!customerName.trim() || customerName.trim().toLowerCase() === 'walk-in customer')) {
+      nextErrors.customerName = 'বাকী বিক্রয়ের জন্য গ্রাহকের সঠিক নাম লিখুন।';
+    }
+    if (finalDueAmount > 0 && !customerPhone.trim()) {
+      nextErrors.customerPhone = 'বাকী বিক্রয়ের জন্য গ্রাহকের মোবাইল নম্বর দিন।';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
       notifyToast('বাকী বা আংশিক বাকীতে বিক্রয় সম্পন্ন করতে গ্রাহকের নাম এবং মোবাইল নম্বর প্রদান করুন।', 'warning');
       return;
     }
+    setFieldErrors({});
 
     // ক্রেডিট লিমিট গার্ড (Credit Limit Guard)
     if (finalDueAmount > 0 && customerCreditLimit > 0 && (customerCurrentDue + finalDueAmount > customerCreditLimit)) {
@@ -635,11 +646,19 @@ export default function CheckoutPage({
                 <input
                   type="text"
                   required
+                  aria-invalid={Boolean(fieldErrors.customerName)}
+                  aria-describedby={fieldErrors.customerName ? 'checkout-name-err' : undefined}
                   placeholder="গ্রাহকের পুরো নাম লিখুন"
                   value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="w-full min-h-[44px] sm:min-h-[36px] px-3.5 py-2 text-xs sm:text-sm bg-[#FAFAFA] border border-neutral-200/80 rounded-md focus:bg-white focus:outline-none focus:border-[#0F172A] focus:ring-1 focus:ring-[#0F172A] font-medium text-[#111111] transition-colors"
+                  onChange={(e) => {
+                    setCustomerName(e.target.value);
+                    if (fieldErrors.customerName) setFieldErrors((p) => ({ ...p, customerName: '' }));
+                  }}
+                  className={`w-full min-h-[44px] sm:min-h-[36px] px-3.5 py-2 text-xs sm:text-sm bg-[#FAFAFA] border rounded-md focus:bg-white focus:outline-none focus:ring-1 font-medium text-[#111111] transition-colors ${
+                    fieldErrors.customerName ? 'border-[#B91C1C] focus:border-[#B91C1C] focus:ring-[#B91C1C]' : 'border-neutral-200/80 focus:border-[#0F172A] focus:ring-[#0F172A]'
+                  }`}
                 />
+                <FieldError id="checkout-name-err" message={fieldErrors.customerName} />
               </div>
 
               {/* মোবাইল নম্বর */}
@@ -650,11 +669,19 @@ export default function CheckoutPage({
                 </label>
                 <input
                   type="tel"
+                  aria-invalid={Boolean(fieldErrors.customerPhone)}
+                  aria-describedby={fieldErrors.customerPhone ? 'checkout-phone-err' : undefined}
                   placeholder="যেমন: 01711-XXXXXX"
                   value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="w-full min-h-[44px] sm:min-h-[36px] px-3.5 py-2 text-xs sm:text-sm bg-[#FAFAFA] border border-neutral-200/80 rounded-md focus:bg-white focus:outline-none focus:border-[#0F172A] focus:ring-1 focus:ring-[#0F172A] font-mono tabular-nums font-medium text-[#111111] transition-colors"
+                  onChange={(e) => {
+                    setCustomerPhone(e.target.value);
+                    if (fieldErrors.customerPhone) setFieldErrors((p) => ({ ...p, customerPhone: '' }));
+                  }}
+                  className={`w-full min-h-[44px] sm:min-h-[36px] px-3.5 py-2 text-xs sm:text-sm bg-[#FAFAFA] border rounded-md focus:bg-white focus:outline-none focus:ring-1 font-mono tabular-nums font-medium text-[#111111] transition-colors ${
+                    fieldErrors.customerPhone ? 'border-[#B91C1C] focus:border-[#B91C1C] focus:ring-[#B91C1C]' : 'border-neutral-200/80 focus:border-[#0F172A] focus:ring-[#0F172A]'
+                  }`}
                 />
+                <FieldError id="checkout-phone-err" message={fieldErrors.customerPhone} />
               </div>
 
               {/* ইমেইল ঠিকানা */}

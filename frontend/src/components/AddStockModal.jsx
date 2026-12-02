@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { notifyToast } from '../utils/uxFeedback';
+import { notifyToast, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
   PlusCircle,
@@ -740,7 +740,7 @@ export default function AddStockModal({
         onClose();
       }
     } catch (err) {
-      notifyToast(`স্টক আপডেট ব্যর্থ হয়েছে: ${err.message}`, 'error');
+      notifyToast(getFriendlyErrorMessage(err, 'স্টক আপডেট করা যায়নি।'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -1236,7 +1236,7 @@ export default function AddStockModal({
                                   key={c}
                                   type="button"
                                   onClick={() => setNewColorName(c)}
-                                  className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer border inline-flex items-center space-x-1.5 ${
+                                  className={`min-h-[44px] sm:min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer border inline-flex items-center space-x-1.5 ${
                                     newColorName === c
                                       ? 'bg-[#0F172A] text-white border-[#0F172A]'
                                       : 'bg-white hover:bg-[#F5F5F5] text-[#111111] border-neutral-200/80'
@@ -1598,7 +1598,7 @@ export default function AddStockModal({
                               key={amt}
                               type="button"
                               onClick={() => handleAddPresetQty(amt)}
-                              className="min-h-[36px] sm:min-h-[32px] px-2.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums font-semibold bg-white hover:bg-[#F5F5F5] text-[#111111] border border-neutral-200/80 transition-colors cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[36px] sm:min-h-[32px] px-2.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums font-semibold bg-white hover:bg-[#F5F5F5] text-[#111111] border border-neutral-200/80 transition-colors cursor-pointer"
                             >
                               +{amt}
                             </button>
@@ -1770,7 +1770,7 @@ export default function AddStockModal({
                       <button
                         type="button"
                         onClick={() => setIsAddingNewSupplier(true)}
-                        className="min-h-[36px] text-[11px] font-semibold text-[#111111] bg-white hover:bg-[#F5F5F5] px-2.5 py-0.5 rounded-md border border-neutral-200/80 transition-colors cursor-pointer inline-flex items-center space-x-1"
+                        className="min-h-[44px] sm:min-h-[36px] text-[11px] font-semibold text-[#111111] bg-white hover:bg-[#F5F5F5] px-2.5 py-0.5 rounded-md border border-neutral-200/80 transition-colors cursor-pointer inline-flex items-center space-x-1"
                       >
                         <Plus className="w-3 h-3" />
                         <span>+ নতুন সাপ্লায়ার</span>
@@ -1899,7 +1899,7 @@ export default function AddStockModal({
                                 setSelectedSupplierId(sup.SupplierID);
                                 setSupplierName(sup.CompanyName || sup.ContactPerson || '');
                               }}
-                              className={`min-h-[36px] sm:min-h-[32px] text-[10px] px-2.5 py-1 rounded-md border font-semibold transition-colors cursor-pointer ${
+                              className={`min-h-[44px] sm:min-h-[36px] sm:min-h-[32px] text-[10px] px-2.5 py-1 rounded-md border font-semibold transition-colors cursor-pointer ${
                                 selectedSupplierId === sup.SupplierID
                                   ? 'bg-[#0F172A] text-white border-[#0F172A]'
                                   : 'bg-white hover:bg-[#F5F5F5] text-[#111111] border-neutral-200/80'
@@ -1958,7 +1958,7 @@ export default function AddStockModal({
                       key={note}
                       type="button"
                       onClick={() => setNotes(note)}
-                      className="min-h-[36px] sm:min-h-[32px] text-[10px] px-2.5 py-0.5 rounded-md bg-white border border-neutral-200/80 hover:border-[#0F172A] text-[#525252] hover:text-[#111111] transition-colors font-semibold cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[36px] sm:min-h-[32px] text-[10px] px-2.5 py-0.5 rounded-md bg-white border border-neutral-200/80 hover:border-[#0F172A] text-[#525252] hover:text-[#111111] transition-colors font-semibold cursor-pointer"
                     >
                       + {note}
                     </button>

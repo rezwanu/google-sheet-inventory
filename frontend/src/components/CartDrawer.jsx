@@ -154,7 +154,7 @@ export default function CartDrawer({
               <button
                 type="button"
                 onClick={() => setIsClearConfirmOpen(true)}
-                className="min-h-[36px] px-2.5 text-xs font-medium text-[#B91C1C] hover:bg-red-50 rounded-md cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] px-2.5 text-xs font-medium text-[#B91C1C] hover:bg-red-50 rounded-md cursor-pointer"
               >
                 Clear
               </button>

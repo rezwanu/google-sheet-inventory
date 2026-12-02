@@ -32,7 +32,7 @@ export default function SettingsModal({
           type="button"
           onClick={onClose}
           aria-label="Close settings"
-          className="absolute top-4 right-4 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md border border-neutral-200/80 bg-white text-[#525252] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
+          className="absolute top-4 right-4 min-w-[44px] sm:min-w-[36px] min-h-[44px] sm:min-h-[36px] flex items-center justify-center rounded-md border border-neutral-200/80 bg-white text-[#525252] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>

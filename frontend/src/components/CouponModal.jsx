@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { askConfirm } from '../utils/uxFeedback';
+import { askConfirm, getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   Ticket,
   Search,
@@ -277,7 +277,7 @@ export default function CouponModal({
       handleResetForm();
       setActiveTab('list');
     } catch (err) {
-      setFormError(err.message || 'কুপন সংরক্ষণ করতে সমস্যা হয়েছে।');
+      setFormError(getFriendlyErrorMessage(err, 'কুপন সংরক্ষণ করতে সমস্যা হয়েছে।'));
     } finally {
       setIsSubmitting(false);
     }
@@ -1161,7 +1161,7 @@ export default function CouponModal({
                       কুপন স্ট্যাটাস
                     </label>
                     <div className="flex items-center space-x-6">
-                      <label className="flex items-center space-x-2.5 text-xs sm:text-sm font-medium text-[#111111] cursor-pointer min-h-[36px]">
+                      <label className="flex items-center space-x-2.5 text-xs sm:text-sm font-medium text-[#111111] cursor-pointer min-h-[44px] sm:min-h-[36px]">
                         <input
                           type="radio"
                           name="Status"
@@ -1172,7 +1172,7 @@ export default function CouponModal({
                         />
                         <span>সক্রিয় (Active)</span>
                       </label>
-                      <label className="flex items-center space-x-2.5 text-xs sm:text-sm font-medium text-[#525252] cursor-pointer min-h-[36px]">
+                      <label className="flex items-center space-x-2.5 text-xs sm:text-sm font-medium text-[#525252] cursor-pointer min-h-[44px] sm:min-h-[36px]">
                         <input
                           type="radio"
                           name="Status"
