@@ -426,31 +426,6 @@ export default function AddProductModal({
   const [mfgDate, setMfgDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
 
-  // Unsaved Changes / Dirty Form Guard
-  const isDirtyProductForm = Boolean(
-    (isOpen || embedded) &&
-    (formData.productName.trim() ||
-      formData.sellingPrice ||
-      formData.costPrice ||
-      formData.barcode.trim() ||
-      variants.length > 0 ||
-      imageBase64)
-  );
-  useUnsavedChangesGuard(isDirtyProductForm);
-
-  const handleGuardedClose = async () => {
-    if (isDirtyProductForm && !isSubmitting) {
-      const ok = await askConfirm({
-        title: 'অসংরক্ষিত তথ্য বাতিল করবেন?',
-        message: 'আপনার পণ্যের ফর্মে অসংরক্ষিত তথ্য রয়েছে। বন্ধ করলে লেখাগুলো মুছে যাবে।',
-        confirmLabel: 'হ্যাঁ, বন্ধ করুন',
-        isDestructive: true,
-      });
-      if (!ok) return;
-    }
-    onClose();
-  };
-
   // ভ্যারিয়েন্ট স্টেট
   const [variants, setVariants] = useState([]);
   const [attributeSizes, setAttributeSizes] = useState('');
@@ -853,6 +828,32 @@ export default function AddProductModal({
   };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Unsaved Changes / Dirty Form Guard
+  const isDirtyProductForm = Boolean(
+    (isOpen || embedded) &&
+    (formData.productName.trim() ||
+      formData.sellingPrice ||
+      formData.costPrice ||
+      formData.barcode.trim() ||
+      variants.length > 0 ||
+      imageBase64)
+  );
+  useUnsavedChangesGuard(isDirtyProductForm);
+
+  const handleGuardedClose = async () => {
+    if (isDirtyProductForm && !isSubmitting) {
+      const ok = await askConfirm({
+        title: 'অসংরক্ষিত তথ্য বাতিল করবেন?',
+        message: 'আপনার পণ্যের ফর্মে অসংরক্ষিত তথ্য রয়েছে। বন্ধ করলে লেখাগুলো মুছে যাবে।',
+        confirmLabel: 'হ্যাঁ, বন্ধ করুন',
+        isDestructive: true,
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
+
   const [isAddingNewCategory, setIsAddingNewCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [isChildCategoryEnabled, setIsChildCategoryEnabled] = useState(false);
