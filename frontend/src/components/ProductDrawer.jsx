@@ -795,7 +795,7 @@ export default function ProductDrawer({
                       key={v.VariantID || vIdx}
                       className="p-3 bg-[#FAFAFA] border border-neutral-200/80 rounded-md grid grid-cols-12 gap-2 items-end text-xs"
                     >
-                      <div className="col-span-4">
+                      <div className="col-span-3">
                         <label className="block text-[10px] text-[#525252] mb-0.5">Color / Label</label>
                         <input
                           type="text"
@@ -817,8 +817,8 @@ export default function ProductDrawer({
                           className="w-full h-8 px-2 bg-white border border-neutral-200/80 rounded-sm text-xs"
                         />
                       </div>
-                      <div className="col-span-3">
-                        <label className="block text-[10px] text-[#525252] mb-0.5">Price</label>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] text-[#525252] mb-0.5">Retail</label>
                         <input
                           type="number"
                           value={v.SellingPrice || 0}
@@ -826,6 +826,21 @@ export default function ProductDrawer({
                             setVariants((prev) =>
                               prev.map((item, idx) =>
                                 idx === vIdx ? { ...item, SellingPrice: Number(e.target.value) || 0 } : item
+                              )
+                            )
+                          }
+                          className="w-full h-8 px-2 bg-white border border-neutral-200/80 rounded-sm text-xs font-mono tabular-nums"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] text-[#525252] mb-0.5">Wholesale</label>
+                        <input
+                          type="number"
+                          value={v.WholesalePrice || 0}
+                          onChange={(e) =>
+                            setVariants((prev) =>
+                              prev.map((item, idx) =>
+                                idx === vIdx ? { ...item, WholesalePrice: Number(e.target.value) || 0 } : item
                               )
                             )
                           }

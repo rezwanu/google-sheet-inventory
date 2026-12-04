@@ -36,7 +36,10 @@ export default function CartDrawer({
   isProcessingSale = false,
   discountAmount = 0,
   setDiscountAmount,
-  coupons = []
+  coupons = [],
+  posPriceMode = 'retail',
+  onSwitchPriceMode,
+  isStaff = false,
 }) {
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -138,36 +141,68 @@ export default function CartDrawer({
       {/* ফুল-হাইট কার্ট শিট */}
       <div className="relative z-10 w-full sm:max-w-md bg-white border-l border-neutral-200/80 h-full flex flex-col">
         {/* ১. হেডার */}
-        <div className="px-4 py-3.5 border-b border-neutral-200/80 bg-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
-            <ShoppingCart className="w-4 h-4 text-[#111111]" />
-            <h3 className="text-sm font-semibold font-heading tracking-tight text-[#111111]">
-              Shopping Cart
-            </h3>
-            <StatusBadge variant="neutral" mono>
-              {totalUnits} units
-            </StatusBadge>
-          </div>
+        <div className="px-4 py-3.5 border-b border-neutral-200/80 bg-white space-y-2 shrink-0">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShoppingCart className="w-4 h-4 text-[#111111]" />
+              <h3 className="text-sm font-semibold font-heading tracking-tight text-[#111111]">
+                Shopping Cart
+              </h3>
+              <StatusBadge variant="neutral" mono>
+                {totalUnits} units
+              </StatusBadge>
+            </div>
 
-          <div className="flex items-center gap-2">
-            {cartItems.length > 0 && onClearCart && (
+            <div className="flex items-center gap-2">
+              {cartItems.length > 0 && onClearCart && (
+                <button
+                  type="button"
+                  onClick={() => setIsClearConfirmOpen(true)}
+                  className="min-h-[44px] sm:min-h-[36px] px-2.5 text-xs font-medium text-[#B91C1C] hover:bg-red-50 rounded-md cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setIsClearConfirmOpen(true)}
-                className="min-h-[44px] sm:min-h-[36px] px-2.5 text-xs font-medium text-[#B91C1C] hover:bg-red-50 rounded-md cursor-pointer"
+                onClick={onClose}
+                aria-label="Close Cart"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md border border-neutral-200/80 bg-white text-[#525252] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
               >
-                Clear
+                <X className="w-4 h-4" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Cart"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md border border-neutral-200/80 bg-white text-[#525252] hover:text-[#111111] hover:bg-neutral-100 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            </div>
           </div>
+
+          {isStaff && onSwitchPriceMode && (
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[11px] font-medium text-[#525252]">বিক্রয় দর:</span>
+              <div className="inline-flex bg-[#F5F5F5] p-0.5 rounded-md border border-neutral-200/80">
+                <button
+                  type="button"
+                  onClick={() => onSwitchPriceMode('retail')}
+                  className={`min-h-[44px] sm:min-h-[28px] px-3 py-1 rounded-sm text-[11px] font-medium transition-colors cursor-pointer ${
+                    posPriceMode !== 'wholesale'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'text-[#525252] hover:text-[#111111]'
+                  }`}
+                >
+                  খুচরা
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchPriceMode('wholesale')}
+                  className={`min-h-[44px] sm:min-h-[28px] px-3 py-1 rounded-sm text-[11px] font-medium transition-colors cursor-pointer ${
+                    posPriceMode === 'wholesale'
+                      ? 'bg-[#15803D] text-white'
+                      : 'text-[#525252] hover:text-[#111111]'
+                  }`}
+                >
+                  পাইকারি
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ২. আইটেম তালিকা */}

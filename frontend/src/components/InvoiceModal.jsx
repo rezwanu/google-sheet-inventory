@@ -10,6 +10,7 @@ export default function InvoiceModal({
   onClose,
   saleData,
   settings,
+  customers = [],
   autoPrint = false
 }) {
   const [printFormat, setPrintFormat] = useState('thermal');
@@ -55,6 +56,28 @@ export default function InvoiceModal({
 
   const currencySymbol = settings?.CurrencySymbol || '৳';
   const taxRate = Number(saleData.taxPercent || settings?.TaxRatePercent || 0);
+  const matchedCustomer = (Array.isArray(customers) ? customers : []).find(
+    (c) =>
+      (saleData.customerId && String(c.CustomerID || '').trim() === String(saleData.customerId || '').trim()) ||
+      (saleData.customerPhone && String(c.Phone || '').trim() === String(saleData.customerPhone || '').trim())
+  );
+  const isWholesaleInvoice =
+    String(saleData.customerType || saleData.CustomerType || '').trim().toLowerCase() === 'wholesale' ||
+    String(matchedCustomer?.CustomerType || '').trim().toLowerCase() === 'wholesale' ||
+    String(saleData.notes || saleData.Notes || '').includes('[Wholesale]');
+  const paidAmt = Number(
+    saleData.paidAmount !== undefined
+      ? saleData.paidAmount
+      : saleData.paymentMethod === 'Due'
+        ? 0
+        : saleData.grandTotal || 0
+  );
+  const dueAmt = Number(
+    saleData.dueAmount !== undefined
+      ? saleData.dueAmount
+      : Math.max(0, (Number(saleData.grandTotal) || 0) - paidAmt)
+  );
+  const partyTotalDue = Number(saleData.partyCurrentDue ?? matchedCustomer?.CurrentDue ?? 0);
 
   const handlePrint = () => {
     document.body.classList.remove('print-mode-thermal', 'print-mode-a4');
@@ -171,6 +194,11 @@ export default function InvoiceModal({
                   {settings?.Phone && (
                     <p className="text-[11px] text-[#525252]">Tel: {settings.Phone}</p>
                   )}
+                  {isWholesaleInvoice && (
+                    <span className="inline-block mt-1 px-2 py-0.5 border border-[#111111] text-[10px] font-bold uppercase tracking-wider text-[#111111]">
+                      পাইকারি চালান / WHOLESALE
+                    </span>
+                  )}
                 </div>
 
                 <div className="py-2 border-b border-dashed border-neutral-400 text-[11px] space-y-0.5">
@@ -255,6 +283,26 @@ export default function InvoiceModal({
                     <span>Grand Total:</span>
                     <span>{currencySymbol}{Number(saleData.grandTotal).toFixed(2)}</span>
                   </div>
+                  {(dueAmt > 0 || isWholesaleInvoice) && (
+                    <>
+                      <div className="flex justify-between">
+                        <span>Paid:</span>
+                        <span>{currencySymbol}{paidAmt.toFixed(2)}</span>
+                      </div>
+                      {dueAmt > 0 && (
+                        <div className="flex justify-between font-bold">
+                          <span>Invoice Due:</span>
+                          <span>{currencySymbol}{dueAmt.toFixed(2)}</span>
+                        </div>
+                      )}
+                      {partyTotalDue > 0 && (
+                        <div className="flex justify-between border-t border-dotted border-neutral-400 pt-1 mt-1 font-bold">
+                          <span>Total Party Due:</span>
+                          <span>{currencySymbol}{partyTotalDue.toFixed(2)}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
 
                 <div className="pt-3 text-center text-[10px] space-y-1 text-[#525252]">
@@ -293,7 +341,7 @@ export default function InvoiceModal({
 
                   <div className="text-right">
                     <span className="inline-block px-2.5 py-1 bg-[#0F172A] text-white text-[11px] font-medium tracking-wider rounded-sm uppercase">
-                      INVOICE
+                      {isWholesaleInvoice ? 'WHOLESALE CHALLAN / INVOICE' : 'INVOICE'}
                     </span>
                     <p className="text-base font-semibold font-mono tabular-nums text-[#111111] mt-2">
                       {saleData.invoiceNo}
@@ -324,7 +372,10 @@ export default function InvoiceModal({
                       Method: <span className="font-mono font-semibold text-[#111111]">{saleData.paymentMethod || 'Cash'}</span>
                     </p>
                     <p className="text-[#525252] mt-0.5">
-                      Status: <span className="font-semibold text-[#15803D]">PAID</span>
+                      Status:{' '}
+                      <span className={`font-semibold ${dueAmt > 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
+                        {dueAmt > 0 ? (paidAmt > 0 ? 'PARTIAL DUE' : 'DUE') : 'PAID'}
+                      </span>
                     </p>
                   </div>
                 </div>
@@ -406,6 +457,26 @@ export default function InvoiceModal({
                         {currencySymbol}{Number(saleData.grandTotal).toFixed(2)}
                       </span>
                     </div>
+                    {(dueAmt > 0 || isWholesaleInvoice) && (
+                      <div className="pt-1.5 space-y-1 text-xs border-t border-neutral-200 mt-1.5">
+                        <div className="flex justify-between text-[#15803D]">
+                          <span>Paid</span>
+                          <span className="font-mono tabular-nums">{currencySymbol}{paidAmt.toFixed(2)}</span>
+                        </div>
+                        {dueAmt > 0 && (
+                          <div className="flex justify-between font-semibold text-[#B91C1C]">
+                            <span>Invoice Due</span>
+                            <span className="font-mono tabular-nums">{currencySymbol}{dueAmt.toFixed(2)}</span>
+                          </div>
+                        )}
+                        {partyTotalDue > 0 && (
+                          <div className="flex justify-between font-semibold text-[#111111]">
+                            <span>Total Party Due</span>
+                            <span className="font-mono tabular-nums">{currencySymbol}{partyTotalDue.toFixed(2)}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

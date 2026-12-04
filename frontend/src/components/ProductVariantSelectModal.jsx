@@ -107,7 +107,8 @@ export default function ProductVariantSelectModal({
   product,
   currencySymbol = '৳',
   onAddToCart,
-  cartItems = []
+  cartItems = [],
+  priceMode = 'retail',
 }) {
   const [selectedVariantId, setSelectedVariantId] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -153,7 +154,12 @@ export default function ProductVariantSelectModal({
 
   const currentVariant = variants.find((v) => v.VariantID === selectedVariantId) || variants[0];
   const variantStock = currentVariant ? Number(currentVariant.StockQuantity || 0) : 0;
-  const variantPrice = currentVariant ? Number(currentVariant.SellingPrice || product?.SellingPrice || 0) : Number(product?.SellingPrice || 0);
+  const variantRetailPrice = currentVariant ? Number(currentVariant.SellingPrice || product?.SellingPrice || 0) : Number(product?.SellingPrice || 0);
+  const variantWholesalePrice = currentVariant
+    ? Number(currentVariant.WholesalePrice !== undefined ? currentVariant.WholesalePrice : (currentVariant.wholesalePrice || product?.WholesalePrice || 0))
+    : Number(product?.WholesalePrice || 0);
+  const variantPrice =
+    priceMode === 'wholesale' && variantWholesalePrice > 0 ? variantWholesalePrice : variantRetailPrice;
 
   // কার্টে অলরেডি এই ভ্যারিয়েন্ট কয়টি আছে (সবসময় রেন্ডার হুক হিসেবে কল হবে)
   const alreadyInCartQty = useMemo(() => {
@@ -219,7 +225,10 @@ export default function ProductVariantSelectModal({
 
     const productWithVariant = {
       ...product,
-      SellingPrice: variantPrice,
+      SellingPrice: variantRetailPrice,
+      retailPrice: variantRetailPrice,
+      WholesalePrice: variantWholesalePrice,
+      wholesalePrice: variantWholesalePrice,
       CostPrice: Number(currentVariant.CostPrice || product.CostPrice || 0),
       MinSellingPrice: Number(currentVariant.MinSellingPrice !== undefined ? currentVariant.MinSellingPrice : (product.MinSellingPrice !== undefined ? product.MinSellingPrice : (currentVariant.CostPrice || product.CostPrice || 0))),
       StockQuantity: Number(currentVariant.StockQuantity !== undefined ? currentVariant.StockQuantity : product.StockQuantity),
@@ -371,10 +380,22 @@ export default function ProductVariantSelectModal({
                 </div>
 
                 <div className="text-right shrink-0 pl-3">
-                  <div className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#111111]">
-                    {currencySymbol}{Number(v.SellingPrice || product.SellingPrice || 0).toLocaleString('en-IN')}
-                    {isFabric && <span className="text-[10px] font-sans font-normal text-[#525252]"> / গজ</span>}
-                  </div>
+                  {(() => {
+                    const vRet = Number(v.SellingPrice || product.SellingPrice || 0);
+                    const vWs = Number(v.WholesalePrice !== undefined ? v.WholesalePrice : (v.wholesalePrice || product.WholesalePrice || 0));
+                    const shownPrice = priceMode === 'wholesale' && vWs > 0 ? vWs : vRet;
+                    return (
+                      <div className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#111111]">
+                        {priceMode === 'wholesale' && vWs > 0 && (
+                          <span className="text-[9px] font-sans font-semibold text-[#15803D] bg-emerald-50 border border-emerald-200 px-1 py-0.5 rounded mr-1">
+                            WS
+                          </span>
+                        )}
+                        {currencySymbol}{shownPrice.toLocaleString('en-IN')}
+                        {isFabric && <span className="text-[10px] font-sans font-normal text-[#525252]"> / গজ</span>}
+                      </div>
+                    );
+                  })()}
                   <div className="text-[10px] mt-0.5 font-semibold font-mono tabular-nums">
                     {isOutOfStock ? (
                       <span className="text-[#B91C1C] font-bold">স্টক শেষ</span>

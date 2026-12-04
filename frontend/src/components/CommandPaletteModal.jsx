@@ -18,6 +18,7 @@ import {
   X,
   ArrowRight,
   FileText,
+  Building2,
 } from 'lucide-react';
 
 /**
@@ -63,6 +64,7 @@ export default function CommandPaletteModal({
             { id: 'nav-add-product', group: 'কুইক অ্যাকশন', label: 'নতুন পণ্য যোগ করুন', keywords: 'add product new', icon: PlusCircle, run: () => onOpenModal?.('addProduct') },
             { id: 'nav-orders', group: 'মডিউল ও ভিউ', label: 'অর্ডার ম্যানেজমেন্ট (Orders)', keywords: 'orders courier steadfast', icon: Truck, run: () => onNavigate?.('orders') },
             { id: 'nav-expenses', group: 'মডিউল ও ভিউ', label: 'খরচ ও ক্যাশ বুক (Expenses)', keywords: 'expense khata cash', icon: Receipt, run: () => onOpenModal?.('expenses') },
+            { id: 'nav-wholesale', group: 'মডিউল ও ভিউ', label: 'পাইকারি বিক্রয় ও ডিলার হাব (Wholesale)', keywords: 'wholesale dealer party challan b2b paikari', icon: Building2, run: () => onNavigate?.('wholesale') },
             { id: 'nav-ledger', group: 'মডিউল ও ভিউ', label: 'গ্রাহক বকেয়া খাতা (Ledger)', keywords: 'due baki ledger customer', icon: BookOpen, run: () => onOpenModal?.('ledger') },
             { id: 'nav-bank', group: 'মডিউল ও ভিউ', label: 'ব্যাংক ও MFS ম্যানেজমেন্ট', keywords: 'bank bkash nagad account', icon: Landmark, run: () => onOpenModal?.('bank') },
             { id: 'nav-tailor', group: 'মডিউল ও ভিউ', label: 'টেইলারিং ও মাপ', keywords: 'tailor stitching cut', icon: Scissors, run: () => onOpenModal?.('tailoring') },

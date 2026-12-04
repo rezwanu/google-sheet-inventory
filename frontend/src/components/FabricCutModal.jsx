@@ -29,26 +29,38 @@ export default function FabricCutModal({
   currencySymbol = '৳',
   storeName = 'Enterprise POS',
   onConfirmAddToCart,
-  cartItems = []
+  cartItems = [],
+  priceMode = 'retail',
 }) {
   const [goj, setGoj] = useState(1);
   const [gira, setGira] = useState(0);
 
   // দামাদামি ও ফ্লোর প্রাইস স্টেট
-  const originalSellingPrice = Number(product?.SellingPrice) || 0;
-  const floorPrice = Number(product?.MinSellingPrice !== undefined ? product.MinSellingPrice : (product?.minSellingPrice || product?.CostPrice || 0));
+  const retailBasePrice = Number(product?.SellingPrice) || 0;
+  const wholesaleBasePrice = Number(product?.WholesalePrice || product?.wholesalePrice || 0);
+  const originalSellingPrice =
+    priceMode === 'wholesale' && wholesaleBasePrice > 0 ? wholesaleBasePrice : retailBasePrice;
+  const rawFloorPrice = Number(
+    product?.MinSellingPrice !== undefined
+      ? product.MinSellingPrice
+      : (product?.minSellingPrice || product?.CostPrice || 0)
+  );
+  const floorPrice =
+    priceMode === 'wholesale' && wholesaleBasePrice > 0
+      ? Math.max(Number(product?.CostPrice || 0), Math.min(rawFloorPrice, wholesaleBasePrice))
+      : rawFloorPrice;
   const [unitPriceInput, setUnitPriceInput] = useState('');
   const [priceError, setPriceError] = useState('');
 
-  // প্রোডাক্ট পরিবর্তন হলে ডিফল্ট মান রিসেট
+  // প্রোডাক্ট বা প্রাইস-মোড পরিবর্তন হলে ডিফল্ট মান রিসেট
   useEffect(() => {
     if (isOpen && product) {
       setGoj(1);
       setGira(0);
-      setUnitPriceInput(String(product.SellingPrice || ''));
+      setUnitPriceInput(String(originalSellingPrice || ''));
       setPriceError('');
     }
-  }, [isOpen, product]);
+  }, [isOpen, product, originalSellingPrice]);
 
   const stockQuantity = Number(product?.StockQuantity) || 0;
 
@@ -115,9 +127,12 @@ export default function FabricCutModal({
     const customProduct = {
       ...product,
       SellingPrice: effectiveUnitPrice,
-      originalSellingPrice: originalSellingPrice,
+      retailPrice: retailBasePrice,
+      wholesalePrice: wholesaleBasePrice,
+      WholesalePrice: wholesaleBasePrice,
+      originalSellingPrice: retailBasePrice,
       isBargained: isBargained,
-      minSellingPrice: floorPrice,
+      minSellingPrice: rawFloorPrice,
     };
 
     if (onConfirmAddToCart) {

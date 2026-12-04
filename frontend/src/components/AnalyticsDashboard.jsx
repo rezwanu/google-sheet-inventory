@@ -35,7 +35,8 @@ import {
   Check,
   Users as UsersIcon,
   RotateCcw,
-  PieChart
+  PieChart,
+  Building2
 } from 'lucide-react';
 import { calculateDeadStockAnalysis, exportToCSV, saveMonthlyPnLEntryLocally, getLocalMonthlyPnL } from '../services/storage';
 import { postSaveMonthlyPnL } from '../services/api';
@@ -220,9 +221,12 @@ export default function AnalyticsDashboard({
           id: sale.saleId || sale.id || invNo,
           invoiceNo: invNo,
           timestamp: sale.timestamp || sale.Timestamp || sale.Date || sale.CreatedAt,
+          customerId: sale.customerId || sale.CustomerID || '',
           customerName: sale.customerName || sale.CustomerName || 'কাউন্টার কাস্টমার',
           customerPhone: sale.customerPhone || sale.CustomerPhone || '',
           customerAddress: sale.customerAddress || 'ইন-স্টোর কাউন্টার',
+          customerType: sale.customerType || sale.CustomerType || '',
+          notes: sale.notes || sale.Notes || '',
           items: sale.items || sale.Items || [],
           grandTotal: gTotal,
           paidAmount: sPaid,
@@ -273,9 +277,12 @@ export default function AnalyticsDashboard({
             id: orderId,
             invoiceNo: orderId,
             timestamp: order.CreatedAt || order.OrderDate,
+            customerId: order.CustomerID || '',
             customerName: order.CustomerName || 'অনলাইন গ্রাহক',
             customerPhone: order.CustomerPhone || '',
             customerAddress: order.CustomerAddress || '',
+            customerType: order.CustomerType || order.customerType || '',
+            notes: order.Notes || order.notes || '',
             items: order.Items || [],
             grandTotal: ordTotal,
             paidAmount: oPaid,
@@ -481,6 +488,83 @@ export default function AnalyticsDashboard({
       totalRev
     };
   }, [dateFilteredTransactions, products]);
+
+  // ১.৫ খুচরা বনাম পাইকারি বিক্রয় বিভাজন (Retail vs Wholesale Breakdown)
+  const retailVsWholesaleBreakdown = useMemo(() => {
+    const wsIds = new Set();
+    const wsPhones = new Set();
+    (Array.isArray(customers) ? customers : []).forEach((c) => {
+      if (String(c?.CustomerType || '').trim().toLowerCase() === 'wholesale') {
+        if (c.CustomerID) wsIds.add(String(c.CustomerID).trim());
+        if (c.Phone) wsPhones.add(String(c.Phone).trim());
+      }
+    });
+
+    let retailRevenue = 0;
+    let retailProfit = 0;
+    let retailOrders = 0;
+    let wholesaleRevenue = 0;
+    let wholesaleProfit = 0;
+    let wholesaleOrders = 0;
+
+    (Array.isArray(dateFilteredTransactions) ? dateFilteredTransactions : []).forEach((tx) => {
+      let itemsList = [];
+      if (Array.isArray(tx.items)) itemsList = tx.items;
+      else if (typeof tx.items === 'string') {
+        try {
+          const parsed = JSON.parse(tx.items);
+          itemsList = Array.isArray(parsed) ? parsed : [];
+        } catch { itemsList = []; }
+      }
+
+      let txCogs = 0;
+      itemsList.forEach((item) => {
+        if (!item) return;
+        const qty = Number(item.quantity || item.Quantity || item.qty) || 0;
+        let cPrice = Number(item.costPrice ?? item.CostPrice) || 0;
+        if (cPrice === 0) {
+          const pId = item.productId || item.ProductID;
+          const matched = (Array.isArray(products) ? products : []).find((p) => p && p.ProductID === pId);
+          if (matched) cPrice = Number(matched.CostPrice || matched.costPrice) || 0;
+        }
+        txCogs += cPrice * qty;
+      });
+
+      const txRev = Number(tx.grandTotal || 0);
+      const txProfit = txRev - txCogs;
+      const isWs =
+        String(tx.customerType || '').trim().toLowerCase() === 'wholesale' ||
+        String(tx.notes || '').includes('[Wholesale]') ||
+        (tx.customerId && wsIds.has(String(tx.customerId).trim())) ||
+        (tx.customerPhone && wsPhones.has(String(tx.customerPhone).trim()));
+
+      if (isWs) {
+        wholesaleRevenue += txRev;
+        wholesaleProfit += txProfit;
+        wholesaleOrders += 1;
+      } else {
+        retailRevenue += txRev;
+        retailProfit += txProfit;
+        retailOrders += 1;
+      }
+    });
+
+    const totalRev = retailRevenue + wholesaleRevenue;
+    const wholesaleShare = totalRev > 0 ? parseFloat(((wholesaleRevenue / totalRev) * 100).toFixed(1)) : 0;
+    const retailShare = totalRev > 0 ? parseFloat(((retailRevenue / totalRev) * 100).toFixed(1)) : 0;
+
+    return {
+      retailRevenue,
+      retailProfit,
+      retailOrders,
+      retailShare,
+      wholesaleRevenue,
+      wholesaleProfit,
+      wholesaleOrders,
+      wholesaleShare,
+      totalRev,
+    };
+  }, [dateFilteredTransactions, products, customers]);
 
   // ২. পূর্ণাঙ্গ P&L মেট্রিক্স, আইটেম-ওয়াইজ ও ক্যাটাগরি-ওয়াইজ বিশ্লেষণ
   const analyticsKPI = useMemo(() => {
@@ -2215,6 +2299,66 @@ export default function AnalyticsDashboard({
                       <span>ইন-স্টোর কাউন্টার ({channelBreakdown.offlineShare}%)</span>
                       <span>অনলাইন ডেলিভারি ({channelBreakdown.onlineShare}%)</span>
                     </div>
+                  </div>
+                )}
+              </div>
+
+              {/* খুচরা বনাম পাইকারি বিক্রয় বিভাজন (Retail vs Wholesale) */}
+              <div className="bg-white p-5 rounded-lg border border-neutral-200/80 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-neutral-200/80">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-8 h-8 rounded-md bg-[#0F172A] text-white flex items-center justify-center">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
+                        খুচরা বনাম পাইকারি বিক্রয় বিভাজন (Retail vs Wholesale)
+                      </h3>
+                      <p className="text-xs text-[#525252]">পাইকারি পার্টি ও সাধারণ খুচরা ক্রেতার বিক্রয় ও মুনাফার তুলনা</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-lg bg-[#FAFAFA] border border-neutral-200/80 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-medium text-[#525252]">
+                      <span>সাধারণ খুচরা বিক্রয় (Retail)</span>
+                      <span className="font-mono tabular-nums">{retailVsWholesaleBreakdown.retailShare}%</span>
+                    </div>
+                    <p className="text-lg font-bold font-mono tabular-nums text-[#111111]">
+                      {currencySymbol}{Math.round(retailVsWholesaleBreakdown.retailRevenue).toLocaleString('en-IN')}
+                    </p>
+                    <p className="text-[11px] text-[#525252]">
+                      অর্ডার: {retailVsWholesaleBreakdown.retailOrders} টি · আনু. লাভ: {currencySymbol}{Math.round(retailVsWholesaleBreakdown.retailProfit).toLocaleString('en-IN')}
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-lg bg-[#FAFAFA] border border-neutral-200/80 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-medium text-[#525252]">
+                      <span>পাইকারি বিক্রয় (Wholesale B2B)</span>
+                      <span className="font-mono tabular-nums font-semibold text-[#0F172A]">{retailVsWholesaleBreakdown.wholesaleShare}%</span>
+                    </div>
+                    <p className="text-lg font-bold font-mono tabular-nums text-[#111111]">
+                      {currencySymbol}{Math.round(retailVsWholesaleBreakdown.wholesaleRevenue).toLocaleString('en-IN')}
+                    </p>
+                    <p className="text-[11px] text-[#525252]">
+                      চালান: {retailVsWholesaleBreakdown.wholesaleOrders} টি · আনু. লাভ: {currencySymbol}{Math.round(retailVsWholesaleBreakdown.wholesaleProfit).toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                </div>
+
+                {retailVsWholesaleBreakdown.totalRev > 0 && (
+                  <div className="w-full h-2 bg-neutral-100 rounded-full overflow-hidden flex">
+                    <div
+                      style={{ width: `${retailVsWholesaleBreakdown.retailShare}%` }}
+                      className="bg-neutral-400 h-full transition-all"
+                      title={`খুচরা: ${retailVsWholesaleBreakdown.retailShare}%`}
+                    />
+                    <div
+                      style={{ width: `${retailVsWholesaleBreakdown.wholesaleShare}%` }}
+                      className="bg-[#0F172A] h-full transition-all"
+                      title={`পাইকারি: ${retailVsWholesaleBreakdown.wholesaleShare}%`}
+                    />
                   </div>
                 )}
               </div>

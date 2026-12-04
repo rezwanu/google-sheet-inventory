@@ -44,8 +44,11 @@ export default function CheckoutPage({
   isProcessing,
   activeUser,
   onOpenAuthModal,
+  posPriceMode = 'retail',
+  onSwitchPriceMode,
 }) {
-  const isAdmin = Boolean(activeUser && (activeUser.Role === 'Admin' || activeUser.Role === 'Cashier'));
+  const isStaffCheckout = Boolean(activeUser && activeUser.Role !== 'Customer');
+  const isAdmin = Boolean(activeUser && (activeUser.Role === 'Admin' || activeUser.Role === 'Cashier' || activeUser.Role === 'Manager' || activeUser.Role === 'Salesman'));
   const isCustomer = !isAdmin;
   const isGuest = !activeUser;
 
@@ -165,11 +168,16 @@ export default function CheckoutPage({
 
   const totalDiscount = initialDiscount + storeCreditDiscount;
 
-  // ফ্লোর প্রাইস ও মার্জিন সুরক্ষা হিসাব
-  const minCartFloorTotal = cartItems.reduce(
-    (acc, it) => acc + (Number(it.minSellingPrice !== undefined ? it.minSellingPrice : (it.costPrice || 0)) * (Number(it.quantity) || 0)),
-    0
-  );
+  // ফ্লোর প্রাইস ও মার্জিন সুরক্ষা হিসাব (পাইকারি মোডে কার্যকর পাইকারি ফ্লোর সহ)
+  const isWholesaleFlow = posPriceMode === 'wholesale' || selectedCustomerObj?.CustomerType === 'Wholesale';
+  const minCartFloorTotal = cartItems.reduce((acc, it) => {
+    const rawFloor = Number(it.minSellingPrice !== undefined ? it.minSellingPrice : (it.costPrice || 0));
+    const wsPrice = Number(it.wholesalePrice || 0);
+    const effectiveItemFloor = isWholesaleFlow && wsPrice > 0
+      ? Math.max(Number(it.costPrice || 0), Math.min(rawFloor, wsPrice))
+      : rawFloor;
+    return acc + (effectiveItemFloor * (Number(it.quantity) || 0));
+  }, 0);
   const maxAllowableDiscount = Math.max(0, subTotal - minCartFloorTotal);
   const isDiscountBreachingFloor = totalDiscount > maxAllowableDiscount && maxAllowableDiscount >= 0;
 
@@ -215,8 +223,8 @@ export default function CheckoutPage({
     setStoreCreditError('');
   };
 
-  // এই অর্ডারে অর্জিত নতুন পয়েন্ট
-  const newlyEarnedPoints = loyaltyEnabled ? Math.floor(grandTotal / loyaltyPointsRate) : 0;
+  // এই অর্ডারে অর্জিত নতুন পয়েন্ট (পাইকারি অর্ডারে ডিফল্ট 0)
+  const newlyEarnedPoints = loyaltyEnabled && !isWholesaleFlow ? Math.floor(grandTotal / loyaltyPointsRate) : 0;
 
   // ক্যাশ পরিবর্তনের (Change / Return) হিসাব
   const cashGiven = Number(receivedCash) || 0;
@@ -347,6 +355,12 @@ export default function CheckoutPage({
       if (!proceed) return;
     }
 
+    const cleanOrderNotes = orderNotes.trim();
+    const isOrderWholesale = posPriceMode === 'wholesale' || customerType === 'Wholesale';
+    const taggedOrderNotes = isOrderWholesale && !cleanOrderNotes.includes('[Wholesale]')
+      ? (cleanOrderNotes ? `[Wholesale] ${cleanOrderNotes}` : '[Wholesale]')
+      : cleanOrderNotes;
+
     onCompleteSale({
       items: cartItems,
       customerName: finalCustomerName,
@@ -355,7 +369,7 @@ export default function CheckoutPage({
       customerAddress: customerAddress.trim(),
       customerType: customerType,
       customerId: selectedCustomerId || selectedCustomerObj?.CustomerID || '',
-      orderNotes: orderNotes.trim(),
+      orderNotes: taggedOrderNotes,
       discountAmount: totalDiscount,
       couponDiscount: couponDiscount,
       loyaltyDiscount: loyaltyDiscount,
@@ -588,6 +602,26 @@ export default function CheckoutPage({
           )}
 
           {/* গ্রাহক বাকির তথ্য ও ক্রেডিট লিমিট কার্ড (Customer Due & Credit Limit Pill) */}
+          {isStaffCheckout && (customerType === 'Wholesale' || selectedCustomerObj?.CustomerType === 'Wholesale') && posPriceMode !== 'wholesale' && onSwitchPriceMode && (
+            <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <p className="text-xs font-semibold text-[#111111]">
+                  এই পার্টি পাইকারি তালিকার (Wholesale) — কার্টে এখনো খুচরা দর চলছে
+                </p>
+                <p className="text-[11px] text-[#525252]">
+                  ১-ক্লিকে কার্টের সব পণ্যে নির্ধারিত পাইকারি দর প্রযোজ্য করতে পারেন।
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSwitchPriceMode('wholesale')}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md bg-[#15803D] hover:bg-emerald-800 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+              >
+                ১-ক্লিকে পাইকারি দর দিন
+              </button>
+            </div>
+          )}
+
           {selectedCustomerObj && (Number(selectedCustomerObj.CurrentDue) > 0 || Number(selectedCustomerObj.CreditLimit) > 0) && (
             <div className={`p-3.5 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-in fade-in duration-200 border ${
               Number(selectedCustomerObj.CreditLimit) > 0 && Number(selectedCustomerObj.CurrentDue) > Number(selectedCustomerObj.CreditLimit)

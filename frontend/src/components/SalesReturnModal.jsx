@@ -153,12 +153,14 @@ export default function SalesReturnModal({
   // কাস্টমারের বকেয়া তথ্য (যদি সিলেক্টেড ইনভয়েসে গ্রাহক থাকে)
   const customerObj = useMemo(() => {
     if (!selectedInvoice) return null;
+    const cid = selectedInvoice.CustomerID || selectedInvoice.customerId;
     const phone = selectedInvoice.CustomerPhone || selectedInvoice.customerPhone;
     const name = selectedInvoice.CustomerName || selectedInvoice.customerName;
     return customers.find(
       (c) =>
-        (phone && String(c.Phone).trim() === String(phone).trim()) ||
-        (name && String(c.FullName || c.Name).trim().toLowerCase() === String(name).trim().toLowerCase())
+        (cid && c.CustomerID && String(c.CustomerID).trim() === String(cid).trim()) ||
+        (phone && c.Phone && String(c.Phone).trim() === String(phone).trim()) ||
+        (name && String(c.CustomerName || c.FullName || c.Name || '').trim().toLowerCase() === String(name).trim().toLowerCase())
     );
   }, [selectedInvoice, customers]);
 

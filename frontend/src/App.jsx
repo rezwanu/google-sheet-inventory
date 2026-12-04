@@ -39,6 +39,7 @@ const CustomerOrderTrackingModal = lazyWithRetry(() => import('./components/Cust
 const CustomerLedgerModal = lazyWithRetry(() => import('./components/CustomerLedgerModal'));
 const AbandonedCartModal = lazyWithRetry(() => import('./components/AbandonedCartModal'));
 const SuppliersModal = lazyWithRetry(() => import('./components/SuppliersModal'));
+const WholesaleHubModal = lazyWithRetry(() => import('./components/WholesaleHubModal'));
 const PurchaseOrdersModal = lazyWithRetry(() => import('./components/PurchaseOrdersModal'));
 const BarcodePrintModal = lazyWithRetry(() => import('./components/BarcodePrintModal'));
 const ExpensesModal = lazyWithRetry(() => import('./components/ExpensesModal'));
@@ -511,6 +512,7 @@ export default function App() {
     }
   });
   const [discountAmount, setDiscountAmount] = useState(0);
+  const [posPriceMode, setPosPriceMode] = useState('retail'); // 'retail' | 'wholesale'
 
   // ফেজ ৩: ব্যবসায়িক লাভ ও নিরাপত্তা (Role-Based Restriction & 1-Click Backup)
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
@@ -558,6 +560,7 @@ export default function App() {
   const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
   const [isAbandonedCartModalOpen, setIsAbandonedCartModalOpen] = useState(false);
   const [isSuppliersModalOpen, setIsSuppliersModalOpen] = useState(false);
+  const [isWholesaleModalOpen, setIsWholesaleModalOpen] = useState(false);
   const [isPurchaseOrdersModalOpen, setIsPurchaseOrdersModalOpen] = useState(false);
   const [isBarcodeModalOpen, setIsBarcodeModalOpen] = useState(false);
   const [isExpensesModalOpen, setIsExpensesModalOpen] = useState(false);
@@ -1711,6 +1714,7 @@ export default function App() {
     cart,
     modalClosers: [
       { isOpen: isCommandPaletteOpen, close: () => setIsCommandPaletteOpen(false) },
+      { isOpen: isWholesaleModalOpen, close: () => setIsWholesaleModalOpen(false) },
       { isOpen: isShortcutsModalOpen, close: () => setIsShortcutsModalOpen(false) },
       { isOpen: isHeldCartsModalOpen, close: () => setIsHeldCartsModalOpen(false) },
       { isOpen: isInvoiceModalOpen, close: () => setIsInvoiceModalOpen(false) },
@@ -1815,6 +1819,14 @@ export default function App() {
     const availableStock = isCustomerUser ? (shopStock + godownStock) : shopStock;
     const addQty = Math.max(0.001, Number(qtyToAdd) || 1);
     const displayName = `${product.ProductName}${variantName ? ` (${variantName})` : ''}`;
+    const retailVal = Number(product.retailPrice !== undefined ? product.retailPrice : (product.SellingPrice || 0));
+    const wholesaleVal = Number(
+      product.wholesalePrice !== undefined
+        ? product.wholesalePrice
+        : (product._selectedVariant?.WholesalePrice !== undefined
+            ? product._selectedVariant.WholesalePrice
+            : (product.WholesalePrice || 0))
+    );
 
     if (existingIndex !== -1) {
       const currentQty = cart[existingIndex].quantity;
@@ -1824,12 +1836,17 @@ export default function App() {
       }
       const updatedCart = [...cart];
       updatedCart[existingIndex].quantity += addQty;
-      if (product.SellingPrice && Number(product.SellingPrice) !== Number(cart[existingIndex].sellingPrice)) {
+      updatedCart[existingIndex].retailPrice = retailVal;
+      updatedCart[existingIndex].wholesalePrice = wholesaleVal;
+      if (product.isBargained) {
         updatedCart[existingIndex].sellingPrice = Number(product.SellingPrice);
-        updatedCart[existingIndex].isBargained = Boolean(product.isBargained);
+        updatedCart[existingIndex].isBargained = true;
         if (product.originalSellingPrice) {
           updatedCart[existingIndex].originalSellingPrice = Number(product.originalSellingPrice);
         }
+      } else if (!updatedCart[existingIndex].isBargained) {
+        updatedCart[existingIndex].sellingPrice =
+          posPriceMode === 'wholesale' && wholesaleVal > 0 ? wholesaleVal : retailVal;
       }
       setCart(updatedCart);
       playBarcodeBeep();
@@ -1849,6 +1866,10 @@ export default function App() {
         playWarningBeep();
         return;
       }
+      const resolvedSellingPrice = product.isBargained
+        ? Number(product.SellingPrice)
+        : (posPriceMode === 'wholesale' && wholesaleVal > 0 ? wholesaleVal : retailVal);
+
       const newItem = {
         cartItemId: cartItemId,
         productId: product.ProductID,
@@ -1856,10 +1877,12 @@ export default function App() {
         variantName: variantName,
         barcode: product.Barcode || '',
         productName: product.ProductName,
-        sellingPrice: Number(product.SellingPrice),
+        sellingPrice: resolvedSellingPrice,
+        retailPrice: retailVal,
+        wholesalePrice: wholesaleVal,
         costPrice: Number(product.CostPrice) || 0,
         minSellingPrice: Number(product.MinSellingPrice !== undefined ? product.MinSellingPrice : (product.minSellingPrice || product.CostPrice || 0)),
-        originalSellingPrice: Number(product.originalSellingPrice || product.SellingPrice),
+        originalSellingPrice: Number(product.originalSellingPrice || retailVal),
         isBargained: Boolean(product.isBargained),
         stockQuantity: availableStock,
         unit: product.Unit || 'Pcs',
@@ -1948,6 +1971,7 @@ export default function App() {
       token: customNoteOrName || `কাস্টমার #${holdIndex}`,
       customerName: customNoteOrName || '',
       items: [...cart],
+      priceMode: posPriceMode,
       discountAmount: discountAmount || 0,
       subTotal: cart.reduce((acc, it) => acc + (Number(it.sellingPrice) || 0) * (Number(it.quantity) || 0), 0),
       itemCount: cart.length,
@@ -1982,6 +2006,7 @@ export default function App() {
         token: `কাস্টমার #${remaining.length + 1}`,
         customerName: '',
         items: [...cart],
+        priceMode: posPriceMode,
         discountAmount: discountAmount || 0,
         subTotal: cart.reduce((acc, it) => acc + (Number(it.sellingPrice) || 0) * (Number(it.quantity) || 0), 0),
         itemCount: cart.length,
@@ -1996,6 +2021,7 @@ export default function App() {
 
     setCart(target.items || []);
     setDiscountAmount(target.discountAmount || 0);
+    setPosPriceMode(target.priceMode === 'wholesale' ? 'wholesale' : 'retail');
     saveLocalCart(target.items || []);
 
     setCurrentView('cart');
@@ -2914,7 +2940,12 @@ export default function App() {
     const updatedCart = cart.map((item) => {
       const currentId = item.cartItemId || (item.variantId ? `${item.productId}__${item.variantId}` : item.productId);
       if (currentId === itemIdentifier || item.productId === itemIdentifier) {
-        const minFloor = Number(item.minSellingPrice !== undefined ? item.minSellingPrice : (item.costPrice || 0));
+        const rawMinFloor = Number(item.minSellingPrice !== undefined ? item.minSellingPrice : (item.costPrice || 0));
+        const itemCost = Number(item.costPrice || 0);
+        const wsPrice = Number(item.wholesalePrice || 0);
+        const minFloor = posPriceMode === 'wholesale' && wsPrice > 0
+          ? Math.max(itemCost, Math.min(rawMinFloor, wsPrice))
+          : rawMinFloor;
         if (parsedPrice < minFloor) {
           isViolatingFloor = true;
           floorVal = minFloor;
@@ -2941,6 +2972,59 @@ export default function App() {
     saveLocalCart(updatedCart);
     showToast('পণ্যের দরদাম মূল্য সফলভাবে প্রযোজ্য হয়েছে!', 'success');
     return true;
+  };
+
+  // খুচরা <-> পাইকারি প্রাইসিং মোড সুইচার (দরদাম করা আইটেম অক্ষুণ্ণ রেখে)
+  const handleSwitchPriceMode = (nextMode) => {
+    const normalized = nextMode === 'wholesale' ? 'wholesale' : 'retail';
+    setPosPriceMode(normalized);
+    if (!Array.isArray(cart) || cart.length === 0) {
+      showToast(normalized === 'wholesale' ? 'পাইকারি প্রাইসিং মোড চালু হয়েছে।' : 'খুচরা প্রাইসিং মোড চালু হয়েছে।', 'info');
+      return;
+    }
+
+    let missingWholesaleCount = 0;
+    const updatedCart = cart.map((item) => {
+      if (item.isBargained) return item;
+      const prodMatch = products.find((p) => String(p.ProductID || '').trim() === String(item.productId || '').trim());
+      const varMatch = item.variantId && Array.isArray(prodMatch?.Variants)
+        ? prodMatch.Variants.find((v) => String(v.VariantID || v.variantId || '').trim() === String(item.variantId).trim())
+        : null;
+      const retailVal = Number(
+        item.retailPrice !== undefined
+          ? item.retailPrice
+          : (varMatch?.SellingPrice || prodMatch?.SellingPrice || item.originalSellingPrice || item.sellingPrice || 0)
+      );
+      const wholesaleVal = Number(
+        item.wholesalePrice !== undefined
+          ? item.wholesalePrice
+          : (varMatch?.WholesalePrice || prodMatch?.WholesalePrice || 0)
+      );
+
+      if (normalized === 'wholesale') {
+        if (wholesaleVal <= 0) missingWholesaleCount += 1;
+        return {
+          ...item,
+          retailPrice: retailVal,
+          wholesalePrice: wholesaleVal,
+          sellingPrice: wholesaleVal > 0 ? wholesaleVal : retailVal,
+        };
+      }
+      return {
+        ...item,
+        retailPrice: retailVal,
+        wholesalePrice: wholesaleVal,
+        sellingPrice: retailVal > 0 ? retailVal : item.sellingPrice,
+      };
+    });
+
+    setCart(updatedCart);
+    saveLocalCart(updatedCart);
+    if (normalized === 'wholesale' && missingWholesaleCount > 0) {
+      showToast(`পাইকারি মোড চালু হয়েছে (${missingWholesaleCount}টি পণ্যে পাইকারি দর সেট না থাকায় খুচরা দর রাখা হয়েছে)।`, 'warning');
+    } else {
+      showToast(normalized === 'wholesale' ? 'কার্টের সব পণ্যে পাইকারি দর প্রযোজ্য হয়েছে।' : 'কার্টের সব পণ্যে খুচরা দর প্রযোজ্য হয়েছে।', 'success');
+    }
   };
 
   // ৫. নতুন স্টক সাবমিট হ্যান্ডলার (Cumulative Stock Input with Variant & Location Support)
@@ -3223,6 +3307,9 @@ export default function App() {
         customerId: saleOrder.customerId,
         customerName: saleOrder.customerName,
         customerPhone: saleOrder.customerPhone,
+        customerType: saleOrder.customerType || 'Regular',
+        notes: saleOrder.orderNotes || saleOrder.notes || '',
+        partyCurrentDue: saleOrder.partyCurrentDue,
         items: saleOrder.items,
         subTotal: saleOrder.subTotal,
         taxPercent: saleOrder.taxPercent,
@@ -3263,7 +3350,10 @@ export default function App() {
         }
 
         if (digitalAmt > 0 && Array.isArray(bankAccounts) && bankAccounts.length > 0) {
-          const matchedAcc = bankAccounts.find(a =>
+          const explicitBankAcc = saleOrder.bankAccountId
+            ? bankAccounts.find((a) => String(a.AccountID || '').trim() === String(saleOrder.bankAccountId || '').trim())
+            : null;
+          const matchedAcc = explicitBankAcc || bankAccounts.find(a =>
             targetType === 'bKash'
               ? (a.AccountType === 'MFS Merchant' || String(a.BankName || '').toLowerCase().includes('bkash'))
               : (a.AccountType === 'Current' || a.AccountType === 'Savings')
@@ -3336,6 +3426,8 @@ export default function App() {
         CustomerName: saleOrder.customerName || 'কাউন্টার কাস্টমার',
         CustomerPhone: saleOrder.customerPhone || '',
         CustomerAddress: saleOrder.customerAddress || 'ইন-স্টোর কাউন্টার',
+        CustomerType: saleOrder.customerType || 'Regular',
+        Notes: saleOrder.orderNotes || saleOrder.notes || '',
         OrderSource: 'In-Store / POS',
         Items: (saleOrder.items || []).map((i) => ({
           productId: i.productId,
@@ -3370,11 +3462,14 @@ export default function App() {
       saveOrUpdateOrderLocally(posOrderRecord);
       setOrders(getLocalOrders());
 
-      // ৩. কার্ট খালি করা এবং ভিউ রিসেট করা
-      setCart([]);
-      setDiscountAmount(0);
+      // ৩. কার্ট খালি করা এবং ভিউ রিসেট করা (হোলসেল হাবের চালান হলে মূল POS কার্ট অক্ষুণ্ণ থাকবে)
+      if (!saleOrder.skipClearPosCart) {
+        setCart([]);
+        setDiscountAmount(0);
+        saveLocalCart([]);
+        setCurrentView('pos');
+      }
       playCashChime();
-      setCurrentView('pos');
 
       // ৩.১ গ্রাহক ডাটাবেস ও বাকির খাতা আপডেট (Customer Database & Ledger Persistence)
       if (saleOrder.customerName || saleOrder.customerPhone) {
@@ -3445,7 +3540,7 @@ export default function App() {
             customerAddress: saleOrder.customerAddress || '',
             customerType: saleOrder.customerType || 'Regular',
             customerId: saleOrder.customerId || '',
-            notes: saleOrder.orderNotes || '',
+            notes: saleOrder.orderNotes || saleOrder.notes || '',
             discountAmount: saleOrder.discountAmount,
             paymentMethod: saleOrder.paymentMethod,
             receivedCash: saleOrder.receivedCash,
@@ -6777,6 +6872,7 @@ export default function App() {
             onOpenExpiryAlertModal={() => setIsExpiryAlertModalOpen(true)}
             expiringProductsCount={expiringProductsSummary.totalAlerts}
             onOpenCustomersModal={() => setIsCustomersModalOpen(true)}
+            onOpenWholesaleModal={() => setIsWholesaleModalOpen(true)}
             onOpenCustomerLedgerModal={() => setIsCustomerLedgerModalOpen(true)}
             onOpenRFMCampaignModal={() => setIsRFMCampaignModalOpen(true)}
             customers={customers}
@@ -6938,6 +7034,9 @@ export default function App() {
                   onDirectCompleteSale={handleCompleteSale}
                   isProcessingSale={isProcessingSale}
                   onOpenQuickExpenseModal={() => setIsPosQuickExpenseModalOpen(true)}
+                  posPriceMode={posPriceMode}
+                  onSwitchPriceMode={handleSwitchPriceMode}
+                  isStaff={Boolean(activeUser && activeUser.Role !== 'Customer')}
                 />
               </div>
             </div>
@@ -7003,6 +7102,9 @@ export default function App() {
               onResumeHeldCart={handleResumeHeldCart}
               onOpenHeldCartsModal={() => setIsHeldCartsModalOpen(true)}
               onSendToTailoring={handleSendToTailoringFromCart}
+              posPriceMode={posPriceMode}
+              onSwitchPriceMode={handleSwitchPriceMode}
+              isStaff={Boolean(activeUser && activeUser.Role !== 'Customer')}
             />
           )}
 
@@ -7022,6 +7124,8 @@ export default function App() {
               isProcessing={isProcessingSale}
               activeUser={activeUser}
               onOpenAuthModal={() => setIsAuthModalOpen(true)}
+              posPriceMode={posPriceMode}
+              onSwitchPriceMode={handleSwitchPriceMode}
             />
           )}
 
@@ -7030,6 +7134,7 @@ export default function App() {
               orders={orders}
               setOrders={setOrders}
               products={products}
+              customers={customers}
               settings={settings}
               activeUser={activeUser}
               onSaveOrder={handleSaveOrder}
@@ -7226,6 +7331,37 @@ export default function App() {
               onUpdatePOStatus={handleUpdatePOStatus}
               onOpenSuppliersModal={() => setCurrentView('suppliers')}
               initialPrefill={prefilledPOProduct}
+            />
+          )}
+
+          {currentView === 'wholesale' && (
+            <WholesaleHubModal
+              embedded={true}
+              isOpen={true}
+              onClose={() => setCurrentView('pos')}
+              customers={customers}
+              customerLedger={customerLedger}
+              products={products}
+              orders={orders}
+              salesHistory={salesHistory}
+              bankAccounts={bankAccounts}
+              settings={settings}
+              activeUser={activeUser}
+              currencySymbol={settings.CurrencySymbol || '৳'}
+              storeName={settings.StoreName || 'Enterprise POS'}
+              onSaveCustomer={handleAddCustomer}
+              onAddCustomerDue={handleAddCustomerDue}
+              onUpdateCreditLimit={handleUpdateCustomerCreditLimit}
+              onRecordPayment={handleRecordCustomerPayment}
+              onCompleteSale={handleCompleteSale}
+              onUpdateProduct={handleUpdateProduct}
+              onOpenCustomerLedgerModal={(cust) => {
+                setLedgerInitialSearch(cust?.Phone || cust?.CustomerName || '');
+                setIsCustomerLedgerModalOpen(true);
+              }}
+              onOpenStockTransferModal={() => handleOpenStockTransferModalWithConfig('transfers', 'new', 'ALL')}
+              onOpenInvoice={handleOpenReprintInvoice}
+              showToast={showToast}
             />
           )}
 
@@ -7665,6 +7801,7 @@ export default function App() {
             onClose={() => setIsInvoiceModalOpen(false)}
             saleData={activeInvoiceData}
             settings={settings}
+            customers={customers}
             autoPrint={autoTriggerPrint}
           />
         )}
@@ -7893,6 +8030,40 @@ export default function App() {
           />
         )}
 
+        {isWholesaleModalOpen && currentView !== 'wholesale' && (
+          <WholesaleHubModal
+            isOpen={isWholesaleModalOpen}
+            onClose={() => setIsWholesaleModalOpen(false)}
+            customers={customers}
+            customerLedger={customerLedger}
+            products={products}
+            orders={orders}
+            salesHistory={salesHistory}
+            bankAccounts={bankAccounts}
+            settings={settings}
+            activeUser={activeUser}
+            currencySymbol={settings.CurrencySymbol || '৳'}
+            storeName={settings.StoreName || 'Enterprise POS'}
+            onSaveCustomer={handleAddCustomer}
+            onAddCustomerDue={handleAddCustomerDue}
+            onUpdateCreditLimit={handleUpdateCustomerCreditLimit}
+            onRecordPayment={handleRecordCustomerPayment}
+            onCompleteSale={handleCompleteSale}
+            onUpdateProduct={handleUpdateProduct}
+            onOpenCustomerLedgerModal={(cust) => {
+              setIsWholesaleModalOpen(false);
+              setLedgerInitialSearch(cust?.Phone || cust?.CustomerName || '');
+              setIsCustomerLedgerModalOpen(true);
+            }}
+            onOpenStockTransferModal={() => {
+              setIsWholesaleModalOpen(false);
+              handleOpenStockTransferModalWithConfig('transfers', 'new', 'ALL');
+            }}
+            onOpenInvoice={handleOpenReprintInvoice}
+            showToast={showToast}
+          />
+        )}
+
         {isSuppliersModalOpen && currentView !== 'suppliers' && (
           <SuppliersModal
             isOpen={isSuppliersModalOpen}
@@ -8036,6 +8207,7 @@ export default function App() {
             currencySymbol={settings.CurrencySymbol || '৳'}
             onAddToCart={handleAddToCart}
             cartItems={cart}
+            priceMode={posPriceMode}
           />
         )}
 
@@ -8047,6 +8219,7 @@ export default function App() {
             currencySymbol={settings.CurrencySymbol || '৳'}
             storeName={settings.StoreName || 'Enterprise POS'}
             cartItems={cart}
+            priceMode={posPriceMode}
             onConfirmAddToCart={(prod, totalYards) => {
               handleAddToCart(prod, totalYards, true);
             }}
@@ -8265,6 +8438,9 @@ export default function App() {
         discountAmount={discountAmount}
         setDiscountAmount={setDiscountAmount}
         coupons={coupons}
+        posPriceMode={posPriceMode}
+        onSwitchPriceMode={handleSwitchPriceMode}
+        isStaff={Boolean(activeUser && activeUser.Role !== 'Customer')}
       />
 
       {/* =========================================================================
@@ -8374,6 +8550,7 @@ export default function App() {
         onOpenModal={(key) => {
           if (key === 'addProduct') setIsProductModalOpen(true);
           else if (key === 'expenses') setIsExpensesModalOpen(true);
+          else if (key === 'wholesale') setIsWholesaleModalOpen(true);
           else if (key === 'ledger') setIsCustomerLedgerModalOpen(true);
           else if (key === 'bank') setIsBankModalOpen(true);
           else if (key === 'tailoring') {

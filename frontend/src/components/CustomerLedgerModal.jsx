@@ -205,6 +205,14 @@ export default function CustomerLedgerModal({
     return () => document.removeEventListener('mousedown', handleDocMouseDown);
   }, [openProductPickerRowId]);
 
+  const selectedDueCustomerObj = useMemo(() => {
+    if (dueCustomerMode !== 'existing' || !dueTargetCustomerId) return null;
+    return (customers || []).find((c) => String(c.CustomerID) === String(dueTargetCustomerId)) || null;
+  }, [customers, dueCustomerMode, dueTargetCustomerId]);
+
+  const isWholesaleDueCustomer =
+    String(selectedDueCustomerObj?.CustomerType || '').trim().toLowerCase() === 'wholesale';
+
   const itemizedPreviewRows = useMemo(() => {
     const baseRows = dueItems.map((row) => {
       const product = safeProducts.find((p) => String(p.ProductID) === String(row.productId)) || null;
@@ -217,9 +225,15 @@ export default function CustomerLedgerModal({
       const quantity = product
         ? (isFabric ? calculateTotalYards(row.goj, row.gira) : Math.max(0, Number(row.qty) || 0))
         : 0;
-      const defaultPrice = selectedVariant && selectedVariant.SellingPrice !== undefined && Number(selectedVariant.SellingPrice) > 0
-        ? Number(selectedVariant.SellingPrice)
-        : (product ? Number(product.SellingPrice) || 0 : 0);
+      const defaultPrice = (() => {
+        if (isWholesaleDueCustomer) {
+          if (selectedVariant && Number(selectedVariant.WholesalePrice) > 0) return Number(selectedVariant.WholesalePrice);
+          if (product && Number(product.WholesalePrice) > 0) return Number(product.WholesalePrice);
+        }
+        return selectedVariant && selectedVariant.SellingPrice !== undefined && Number(selectedVariant.SellingPrice) > 0
+          ? Number(selectedVariant.SellingPrice)
+          : (product ? Number(product.SellingPrice) || 0 : 0);
+      })();
       const unitPrice = row.unitPrice !== ''
         ? Math.max(0, Number(row.unitPrice) || 0)
         : Math.max(0, defaultPrice);
@@ -1939,9 +1953,15 @@ ${storeName}`;
                                             const defaultVar = pVars.length > 0
                                               ? (pVars.find((v) => Number(v.StockQuantity || 0) > 0) || pVars[0])
                                               : null;
-                                            const initPrice = defaultVar && defaultVar.SellingPrice !== undefined && Number(defaultVar.SellingPrice) > 0
-                                              ? Number(defaultVar.SellingPrice)
-                                              : (Number(p.SellingPrice) || 0);
+                                            const initPrice = (() => {
+                                              if (isWholesaleDueCustomer) {
+                                                if (defaultVar && Number(defaultVar.WholesalePrice) > 0) return Number(defaultVar.WholesalePrice);
+                                                if (Number(p.WholesalePrice) > 0) return Number(p.WholesalePrice);
+                                              }
+                                              return defaultVar && defaultVar.SellingPrice !== undefined && Number(defaultVar.SellingPrice) > 0
+                                                ? Number(defaultVar.SellingPrice)
+                                                : (Number(p.SellingPrice) || 0);
+                                            })();
                                             setDueItems((prev) =>
                                               prev.map((r) =>
                                                 r.rowId === row.rowId
@@ -1971,9 +1991,9 @@ ${storeName}`;
                                             </div>
                                           </div>
                                           <div className="text-right shrink-0 font-mono tabular-nums font-semibold text-[#111111]">
-                                            {currencySymbol}{Number(p.SellingPrice || 0)}
+                                            {currencySymbol}{isWholesaleDueCustomer && Number(p.WholesalePrice) > 0 ? Number(p.WholesalePrice) : Number(p.SellingPrice || 0)}
                                             <span className="block text-[10px] font-normal text-[#737373]">
-                                              /{p.Unit || 'Pcs'}
+                                              /{p.Unit || 'Pcs'}{isWholesaleDueCustomer && Number(p.WholesalePrice) > 0 ? ' (WS)' : ''}
                                             </span>
                                           </div>
                                         </button>
@@ -2009,9 +2029,15 @@ ${storeName}`;
                                       const vId = e.target.value;
                                       const matchedV = variants.find((v) => String(v.VariantID || v.variantId || '').trim() === vId);
                                       const vLabel = matchedV ? formatVariantDisplay(matchedV) : '';
-                                      const vPrice = matchedV && matchedV.SellingPrice !== undefined && Number(matchedV.SellingPrice) > 0
-                                        ? Number(matchedV.SellingPrice)
-                                        : (Number(product.SellingPrice) || 0);
+                                      const vPrice = (() => {
+                                        if (isWholesaleDueCustomer) {
+                                          if (matchedV && Number(matchedV.WholesalePrice) > 0) return Number(matchedV.WholesalePrice);
+                                          if (Number(product.WholesalePrice) > 0) return Number(product.WholesalePrice);
+                                        }
+                                        return matchedV && matchedV.SellingPrice !== undefined && Number(matchedV.SellingPrice) > 0
+                                          ? Number(matchedV.SellingPrice)
+                                          : (Number(product.SellingPrice) || 0);
+                                      })();
                                       setDueItems((prev) =>
                                         prev.map((r) =>
                                           r.rowId === row.rowId
@@ -2027,9 +2053,15 @@ ${storeName}`;
                                       const vid = String(v.VariantID || v.variantId || '').trim();
                                       const vLabel = formatVariantDisplay(v);
                                       const vStk = Number(v.StockQuantity) || 0;
-                                      const vPrice = v.SellingPrice !== undefined && Number(v.SellingPrice) > 0
-                                        ? Number(v.SellingPrice)
-                                        : (Number(product.SellingPrice) || 0);
+                                      const vPrice = (() => {
+                                        if (isWholesaleDueCustomer) {
+                                          if (Number(v.WholesalePrice) > 0) return Number(v.WholesalePrice);
+                                          if (Number(product.WholesalePrice) > 0) return Number(product.WholesalePrice);
+                                        }
+                                        return v.SellingPrice !== undefined && Number(v.SellingPrice) > 0
+                                          ? Number(v.SellingPrice)
+                                          : (Number(product.SellingPrice) || 0);
+                                      })();
                                       const vStkText = isFabric
                                         ? formatFabricQuantity(vStk, product.Unit || 'গজ', false)
                                         : `${vStk} ${product.Unit || 'Pcs'}`;

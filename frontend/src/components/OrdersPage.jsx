@@ -279,6 +279,7 @@ export default function OrdersPage({
   orders = [],
   setOrders,
   products = [],
+  customers = [],
   settings = {},
   activeUser = null,
   onSaveOrder,
@@ -295,6 +296,7 @@ export default function OrdersPage({
 }) {
   const [activeTab, setActiveTab] = useState('all');
   const [channelFilter, setChannelFilter] = useState('all'); // 'all' | 'online' | 'offline'
+  const [orderTypeFilter, setOrderTypeFilter] = useState('all'); // 'all' | 'retail' | 'wholesale'
   const [searchQuery, setSearchQuery] = useState('');
   const [courierFilter, setCourierFilter] = useState('all');
   const [sourceFilter, setSourceFilter] = useState('all');
@@ -327,6 +329,27 @@ export default function OrdersPage({
   const [visibleCardCount, setVisibleCardCount] = useState(40);
   const ordersTableRef = useRef(null);
 
+  const wholesaleCustomerLookup = useMemo(() => {
+    const ids = new Set();
+    const phones = new Set();
+    (Array.isArray(customers) ? customers : []).forEach((c) => {
+      if (String(c?.CustomerType || '').trim().toLowerCase() === 'wholesale') {
+        if (c.CustomerID) ids.add(String(c.CustomerID).trim());
+        if (c.Phone) phones.add(String(c.Phone).trim());
+      }
+    });
+    return { ids, phones };
+  }, [customers]);
+
+  const checkIsWholesaleOrder = (order) => {
+    if (!order) return false;
+    if (String(order.CustomerType || order.customerType || '').trim().toLowerCase() === 'wholesale') return true;
+    if (String(order.Notes || order.notes || '').includes('[Wholesale]')) return true;
+    if (order.CustomerID && wholesaleCustomerLookup.ids.has(String(order.CustomerID).trim())) return true;
+    if (order.CustomerPhone && wholesaleCustomerLookup.phones.has(String(order.CustomerPhone).trim())) return true;
+    return false;
+  };
+
   // ফিল্টার করা অর্ডার তালিকা
   const filteredOrders = useMemo(() => {
     return (orders || []).filter((order) => {
@@ -334,6 +357,11 @@ export default function OrdersPage({
       const isOfflineOrder = order.OrderSource === 'In-Store / POS' || order.OrderSource === 'Walk-in' || order.CourierName === 'Counter Pickup';
       if (channelFilter === 'online' && isOfflineOrder) return false;
       if (channelFilter === 'offline' && !isOfflineOrder) return false;
+
+      // ০.৫ খুচরা বনাম পাইকারি ফিল্টার
+      const isWsOrder = checkIsWholesaleOrder(order);
+      if (orderTypeFilter === 'wholesale' && !isWsOrder) return false;
+      if (orderTypeFilter === 'retail' && isWsOrder) return false;
 
       // ১. ট্যাব ফিল্টার
       if (activeTab === 'PreOrder') {
@@ -373,11 +401,11 @@ export default function OrdersPage({
       }
       return true;
     });
-  }, [orders, activeTab, channelFilter, courierFilter, sourceFilter, dateFilter, searchQuery]);
+  }, [orders, activeTab, channelFilter, orderTypeFilter, courierFilter, sourceFilter, dateFilter, searchQuery, wholesaleCustomerLookup]);
 
   useEffect(() => {
     setVisibleCardCount(40);
-  }, [activeTab, channelFilter, courierFilter, sourceFilter, dateFilter, searchQuery]);
+  }, [activeTab, channelFilter, orderTypeFilter, courierFilter, sourceFilter, dateFilter, searchQuery]);
 
   const orderVirtualizer = useVirtualizer({
     count: filteredOrders.length,
@@ -682,8 +710,30 @@ export default function OrdersPage({
             </div>
           </div>
 
-          <div className="text-xs text-[#525252] font-medium">
-            ফিল্টারকৃত: <strong className="text-[#111111] font-semibold font-mono tabular-nums">{filteredOrders.length}</strong> টি অর্ডার
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1 p-1 bg-[#F5F5F5] rounded-md border border-neutral-200/80">
+              {[
+                { id: 'all', label: 'সব ধরন' },
+                { id: 'retail', label: 'খুচরা' },
+                { id: 'wholesale', label: 'পাইকারি' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setOrderTypeFilter(t.id)}
+                  className={`min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                    orderTypeFilter === t.id
+                      ? 'bg-[#0F172A] text-white'
+                      : 'text-[#525252] hover:text-[#111111]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="text-xs text-[#525252] font-medium">
+              ফিল্টারকৃত: <strong className="text-[#111111] font-semibold font-mono tabular-nums">{filteredOrders.length}</strong> টি অর্ডার
+            </div>
           </div>
         </div>
 
@@ -963,6 +1013,11 @@ export default function OrdersPage({
                               <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[9px] font-medium bg-amber-50 text-[#B45309] border border-amber-200/80 whitespace-nowrap">
                                 <Bookmark className="w-2.5 h-2.5" />
                                 <span>প্রি-অর্ডার</span>
+                              </span>
+                            )}
+                            {checkIsWholesaleOrder(order) && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-[#0F172A] text-white whitespace-nowrap uppercase tracking-wider">
+                                পাইকারি (Wholesale)
                               </span>
                             )}
                           </div>
@@ -1402,6 +1457,11 @@ export default function OrdersPage({
                           ) : (
                             <span className="px-1.5 py-0.5 bg-[#F5F5F5] text-[#111111] border border-neutral-200/80 rounded-md text-[9px] font-medium">
                               {order.OrderSource || 'অনলাইন'}
+                            </span>
+                          )}
+                          {checkIsWholesaleOrder(order) && (
+                            <span className="px-1.5 py-0.5 bg-[#0F172A] text-white rounded-md text-[9px] font-semibold uppercase tracking-wider">
+                              পাইকারি
                             </span>
                           )}
                         </div>

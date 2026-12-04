@@ -70,6 +70,7 @@ export default function Sidebar({
   heldCartsCount = 0,
   onOpenAbandonedCartModal,
   onOpenHeldCartsModal,
+  onOpenWholesaleModal,
   onOpenCustomerLedgerModal,
   onOpenSuppliersModal,
   onOpenPurchaseOrdersModal,
@@ -159,6 +160,11 @@ export default function Sidebar({
 
   const safeCustomers = Array.isArray(customers) ? customers : [];
   const totalDueAmount = safeCustomers.reduce((sum, c) => sum + (Number(c?.CurrentDue) || 0), 0);
+  const wholesaleParties = safeCustomers.filter(
+    (c) => String(c?.CustomerType || '').toLowerCase() === 'wholesale'
+  );
+  const wholesalePartiesCount = wholesaleParties.length;
+  const totalWholesaleDue = wholesaleParties.reduce((sum, c) => sum + (Number(c?.CurrentDue) || 0), 0);
 
   const handleAction = (callback) => {
     if (typeof callback === 'function') {
@@ -379,6 +385,18 @@ export default function Sidebar({
       title: 'গ্রাহক ও লেজার',
       items: [
         {
+          id: 'wholesale',
+          title: 'পাইকারি বিক্রয় ও পার্টি খাতা',
+          icon: Building2,
+          isActive: currentView === 'wholesale',
+          onClick: () => (onNavigate ? onNavigate('wholesale') : onOpenWholesaleModal && onOpenWholesaleModal()),
+          badge: totalWholesaleDue > 0
+            ? { text: `${currencySymbol}${Math.round(totalWholesaleDue).toLocaleString('en-IN')}`, variant: 'warning' }
+            : wholesalePartiesCount > 0
+              ? { text: wholesalePartiesCount, variant: 'neutral' }
+              : null,
+        },
+        {
           id: 'customer_ledger',
           title: 'বাকির খাতা ও লেজার',
           icon: BookOpen,
@@ -491,14 +509,14 @@ export default function Sidebar({
   ], [
     currentView, cartCount, tailoringOrdersCount, returnsCount, heldCartsCount,
     lowStockCount, godownLowStockCount, expiringProductsCount, transfersInTransitCount,
-    pendingPOCount, suppliersCount, totalDueAmount, abandonedCartsCount, expensesCount,
+    pendingPOCount, suppliersCount, totalDueAmount, wholesalePartiesCount, totalWholesaleDue, abandonedCartsCount, expensesCount,
     isRegisterOpen, totalBankBalance, currencySymbol, isAdmin,
     onNavigate, onOpenCartDrawer, onOpenTailoringModal, onOpenSalesReturnModal,
     onOpenInvoiceLookupModal, onOpenHeldCartsModal, onOpenShopStockModal,
     onOpenStockTransferModal, onOpenGodownStockModal, onOpenStockModal,
     onOpenProductModal, onOpenFabricWastageModal, onOpenBarcodeModal,
     onOpenLowStockModal, onOpenGodownLowStockModal, onOpenExpiryAlertModal,
-    onOpenPurchaseOrdersModal, onOpenSuppliersModal, onOpenCustomerLedgerModal,
+    onOpenPurchaseOrdersModal, onOpenSuppliersModal, onOpenWholesaleModal, onOpenCustomerLedgerModal,
     onOpenRFMCampaignModal, onOpenCouponModal, onOpenAbandonedCartModal,
     onOpenExpensesModal, onOpenCashRegisterModal, onOpenBankModal,
     onOpenAnalyticsModal, onOpenCalculator, onOpenAuditLogsModal, onOpenUsersModal,

@@ -46,7 +46,10 @@ export default function CartPage({
   onHoldCart,
   onResumeHeldCart,
   onOpenHeldCartsModal,
-  onSendToTailoring
+  onSendToTailoring,
+  posPriceMode = 'retail',
+  onSwitchPriceMode,
+  isStaff = false,
 }) {
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState('');
@@ -505,7 +508,34 @@ export default function CartPage({
               </div>
 
               {/* অ্যাকশন বাটনসমূহ */}
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {isStaff && onSwitchPriceMode && (
+                  <div className="inline-flex bg-[#F5F5F5] p-0.5 rounded-md border border-neutral-200/80">
+                    <button
+                      type="button"
+                      onClick={() => onSwitchPriceMode('retail')}
+                      className={`min-h-[44px] sm:min-h-[32px] px-3 py-1 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
+                        posPriceMode !== 'wholesale'
+                          ? 'bg-[#0F172A] text-white'
+                          : 'text-[#525252] hover:text-[#111111]'
+                      }`}
+                    >
+                      খুচরা
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSwitchPriceMode('wholesale')}
+                      className={`min-h-[44px] sm:min-h-[32px] px-3 py-1 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
+                        posPriceMode === 'wholesale'
+                          ? 'bg-[#15803D] text-white'
+                          : 'text-[#525252] hover:text-[#111111]'
+                      }`}
+                    >
+                      পাইকারি
+                    </button>
+                  </div>
+                )}
+
                 {onHoldCart && (
                   <button
                     type="button"

@@ -2748,6 +2748,7 @@ export function normalizeOrder(order) {
     CustomerPhone: String(order.CustomerPhone || order.customerPhone || order.phone || '').trim(),
     AltPhone: String(order.AltPhone || order.altPhone || '').trim(),
     CustomerAddress: String(order.CustomerAddress || order.customerAddress || order.address || '').trim(),
+    CustomerType: String(order.CustomerType || order.customerType || '').trim(),
     Division: String(order.Division || order.division || '').trim(),
     District: String(order.District || order.district || '').trim(),
     Thana: String(order.Thana || order.thana || '').trim(),
