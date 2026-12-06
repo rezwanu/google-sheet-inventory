@@ -20,6 +20,7 @@ import {
   FileText,
   Building2,
 } from 'lucide-react';
+import { isAdminUser, isStaffUser, canAccessView, canManageProducts } from '../utils/permissionUtils';
 
 /**
  * CommandPaletteModal - Cmd+K / Ctrl+K গ্লোবাল কুইক-জাম্প ও সার্চ প্যালেট (UX-5)
@@ -34,6 +35,8 @@ export default function CommandPaletteModal({
   onToggleTheme,
   isDark = false,
   isAdmin = false,
+  activeUser = null,
+  isPinAuthorized = false,
   products = [],
   salesHistory = [],
   currencySymbol = '৳',
@@ -54,26 +57,35 @@ export default function CommandPaletteModal({
 
   const commands = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const isStaff = activeUser ? isStaffUser(activeUser) : isAdmin;
+    const isTrueAdmin = activeUser ? isAdminUser(activeUser) : isAdmin;
+    const canSeeInvoices = isTrueAdmin || canAccessView(activeUser, 'orders', isPinAuthorized) || canAccessView(activeUser, 'pos', isPinAuthorized);
+
+    const staffCommands = isStaff
+      ? [
+          { perm: 'overview', id: 'nav-overview', group: 'মডিউল ও ভিউ', label: 'ড্যাশবোর্ড ওভারভিউ (Overview)', keywords: 'dashboard home overview', icon: LayoutDashboard, run: () => onNavigate?.('overview') },
+          { perm: 'pos', id: 'nav-pos', group: 'মডিউল ও ভিউ', label: 'POS সেলস টার্মিনাল', keywords: 'pos sell sale billing', icon: ShoppingCart, run: () => onNavigate?.('pos') },
+          { perm: 'inventory', id: 'nav-inventory', group: 'মডিউল ও ভিউ', label: 'ইনভেন্টরি ও স্টক তালিকা', keywords: 'inventory stock products', icon: Package, run: () => onNavigate?.('inventory') },
+          { customCheck: () => canManageProducts(activeUser, isPinAuthorized), id: 'nav-add-product', group: 'কুইক অ্যাকশন', label: 'নতুন পণ্য যোগ করুন', keywords: 'add product new', icon: PlusCircle, run: () => onOpenModal?.('addProduct') },
+          { perm: 'orders', id: 'nav-orders', group: 'মডিউল ও ভিউ', label: 'অর্ডার ম্যানেজমেন্ট (Orders)', keywords: 'orders courier steadfast', icon: Truck, run: () => onNavigate?.('orders') },
+          { perm: 'expenses', id: 'nav-expenses', group: 'মডিউল ও ভিউ', label: 'খরচ ও ক্যাশ বুক (Expenses)', keywords: 'expense khata cash', icon: Receipt, run: () => onOpenModal?.('expenses') },
+          { perm: 'wholesale', id: 'nav-wholesale', group: 'মডিউল ও ভিউ', label: 'পাইকারি বিক্রয় ও ডিলার হাব (Wholesale)', keywords: 'wholesale dealer party challan b2b paikari', icon: Building2, run: () => onNavigate?.('wholesale') },
+          { perm: 'customer_ledger', id: 'nav-ledger', group: 'মডিউল ও ভিউ', label: 'গ্রাহক বকেয়া খাতা (Ledger)', keywords: 'due baki ledger customer', icon: BookOpen, run: () => onOpenModal?.('ledger') },
+          { perm: 'bank', id: 'nav-bank', group: 'মডিউল ও ভিউ', label: 'ব্যাংক ও MFS ম্যানেজমেন্ট', keywords: 'bank bkash nagad account', icon: Landmark, run: () => onOpenModal?.('bank') },
+          { perm: 'tailoring', id: 'nav-tailor', group: 'মডিউল ও ভিউ', label: 'টেইলারিং ও মাপ', keywords: 'tailor stitching cut', icon: Scissors, run: () => onOpenModal?.('tailoring') },
+          { perm: 'analytics', id: 'nav-analytics', group: 'মডিউল ও ভিউ', label: 'বিক্রয় ও লাভ-ক্ষতি রিপোর্ট (P&L)', keywords: 'analytics report profit pnl', icon: BarChart3, run: () => onNavigate?.('analytics') },
+          { perm: 'settings', id: 'nav-settings', group: 'মডিউল ও ভিউ', label: 'সিস্টেম সেটিংস ও গুগল শিট', keywords: 'settings config sheet store', icon: Settings, run: () => onNavigate?.('settings') },
+        ].filter((c) => {
+          if (!activeUser) return isTrueAdmin;
+          if (typeof c.customCheck === 'function') return c.customCheck();
+          return canAccessView(activeUser, c.perm, isPinAuthorized);
+        })
+      : [
+          { id: 'nav-pos-cust', group: 'মডিউল ও ভিউ', label: 'পণ্য ক্যাটালগ দেখুন', keywords: 'catalog shop products', icon: ShoppingCart, run: () => onNavigate?.('pos') },
+        ];
 
     const baseActions = [
-      ...(isAdmin
-        ? [
-            { id: 'nav-overview', group: 'মডিউল ও ভিউ', label: 'ড্যাশবোর্ড ওভারভিউ (Overview)', keywords: 'dashboard home overview', icon: LayoutDashboard, run: () => onNavigate?.('overview') },
-            { id: 'nav-pos', group: 'মডিউল ও ভিউ', label: 'POS সেলস টার্মিনাল', keywords: 'pos sell sale billing', icon: ShoppingCart, run: () => onNavigate?.('pos') },
-            { id: 'nav-inventory', group: 'মডিউল ও ভিউ', label: 'ইনভেন্টরি ও স্টক তালিকা', keywords: 'inventory stock products', icon: Package, run: () => onNavigate?.('inventory') },
-            { id: 'nav-add-product', group: 'কুইক অ্যাকশন', label: 'নতুন পণ্য যোগ করুন', keywords: 'add product new', icon: PlusCircle, run: () => onOpenModal?.('addProduct') },
-            { id: 'nav-orders', group: 'মডিউল ও ভিউ', label: 'অর্ডার ম্যানেজমেন্ট (Orders)', keywords: 'orders courier steadfast', icon: Truck, run: () => onNavigate?.('orders') },
-            { id: 'nav-expenses', group: 'মডিউল ও ভিউ', label: 'খরচ ও ক্যাশ বুক (Expenses)', keywords: 'expense khata cash', icon: Receipt, run: () => onOpenModal?.('expenses') },
-            { id: 'nav-wholesale', group: 'মডিউল ও ভিউ', label: 'পাইকারি বিক্রয় ও ডিলার হাব (Wholesale)', keywords: 'wholesale dealer party challan b2b paikari', icon: Building2, run: () => onNavigate?.('wholesale') },
-            { id: 'nav-ledger', group: 'মডিউল ও ভিউ', label: 'গ্রাহক বকেয়া খাতা (Ledger)', keywords: 'due baki ledger customer', icon: BookOpen, run: () => onOpenModal?.('ledger') },
-            { id: 'nav-bank', group: 'মডিউল ও ভিউ', label: 'ব্যাংক ও MFS ম্যানেজমেন্ট', keywords: 'bank bkash nagad account', icon: Landmark, run: () => onOpenModal?.('bank') },
-            { id: 'nav-tailor', group: 'মডিউল ও ভিউ', label: 'টেইলারিং ও মাপ', keywords: 'tailor stitching cut', icon: Scissors, run: () => onOpenModal?.('tailoring') },
-            { id: 'nav-analytics', group: 'মডিউল ও ভিউ', label: 'বিক্রয় ও লাভ-ক্ষতি রিপোর্ট (P&L)', keywords: 'analytics report profit pnl', icon: BarChart3, run: () => onNavigate?.('analytics') },
-            { id: 'nav-settings', group: 'মডিউল ও ভিউ', label: 'সিস্টেম সেটিংস ও গুগল শিট', keywords: 'settings config sheet store', icon: Settings, run: () => onNavigate?.('settings') },
-          ]
-        : [
-            { id: 'nav-pos-cust', group: 'মডিউল ও ভিউ', label: 'পণ্য ক্যাটালগ দেখুন', keywords: 'catalog shop products', icon: ShoppingCart, run: () => onNavigate?.('pos') },
-          ]),
+      ...staffCommands,
       { id: 'act-sync', group: 'কুইক অ্যাকশন', label: 'গুগল শিট ডাটা সিঙ্ক করুন (Sync Now)', keywords: 'sync refresh cloud', icon: RefreshCw, run: () => onSync?.() },
       {
         id: 'act-theme',
@@ -116,7 +128,7 @@ export default function CommandPaletteModal({
         : [];
 
     const matchedInvoices =
-      isAdmin && q.length >= 1
+      canSeeInvoices && q.length >= 1
         ? (Array.isArray(salesHistory) ? salesHistory : [])
             .filter(
               (s) =>
@@ -137,7 +149,7 @@ export default function CommandPaletteModal({
         : [];
 
     return [...filteredActions, ...matchedProducts, ...matchedInvoices];
-  }, [query, isAdmin, isDark, products, salesHistory, currencySymbol, onNavigate, onOpenModal, onSync, onToggleTheme, onAddToCart, onSelectInvoice]);
+  }, [query, isAdmin, activeUser, isPinAuthorized, isDark, products, salesHistory, currencySymbol, onNavigate, onOpenModal, onSync, onToggleTheme, onAddToCart, onSelectInvoice]);
 
   useEffect(() => {
     setActiveIndex(0);

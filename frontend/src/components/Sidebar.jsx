@@ -38,7 +38,7 @@ import {
   Boxes,
   Lock
 } from 'lucide-react';
-import { isAdminUser } from '../utils/permissionUtils';
+import { isAdminUser, isStaffUser, canAccessView } from '../utils/permissionUtils';
 import StoreLogo from './StoreLogo';
 
 /**
@@ -55,6 +55,7 @@ export default function Sidebar({
   onCloseMobile,
   settings = {},
   activeUser = null,
+  isPinAuthorized = false,
   currentView = 'overview',
   onNavigate,
   cartCount = 0,
@@ -111,6 +112,7 @@ export default function Sidebar({
   syncStatus = 'offline',
 }) {
   const isLoggedIn = Boolean(activeUser && activeUser.Role && activeUser.UserID !== 'USER-GUEST');
+  const isStaff = isStaffUser(activeUser);
   const isAdmin = isLoggedIn && isAdminUser(activeUser);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -175,10 +177,11 @@ export default function Sidebar({
     }
   };
 
-  // ১. কোর প্রাইমারি নেভিগেশন (Top 6 Core Views)
+  // ১. কোর প্রাইমারি নেভিগেশন (Top 6 Core Views — পারমিশন অনুযায়ী ফিল্টারকৃত)
   const coreItems = useMemo(() => [
     {
       id: 'overview',
+      permKey: 'overview',
       title: 'Overview',
       icon: LayoutDashboard,
       isActive: currentView === 'overview',
@@ -187,6 +190,7 @@ export default function Sidebar({
     },
     {
       id: 'pos_terminal',
+      permKey: 'pos',
       title: 'POS Terminal',
       icon: LayoutGrid,
       isActive: currentView === 'pos' || currentView === 'cart' || currentView === 'checkout',
@@ -195,6 +199,7 @@ export default function Sidebar({
     },
     {
       id: 'inventory_hub',
+      permKey: 'inventory',
       title: 'Inventory',
       icon: Boxes,
       isActive: currentView === 'inventory',
@@ -203,6 +208,7 @@ export default function Sidebar({
     },
     {
       id: 'invoices_sales',
+      permKey: 'orders',
       title: 'Invoices / Sales',
       icon: Receipt,
       isActive: currentView === 'orders' || currentView === 'invoice_lookup',
@@ -211,6 +217,7 @@ export default function Sidebar({
     },
     {
       id: 'customers_main',
+      permKey: 'customers',
       title: 'Customers',
       icon: Users,
       isActive: currentView === 'customers' || currentView === 'customer_ledger',
@@ -219,15 +226,17 @@ export default function Sidebar({
     },
     {
       id: 'settings_main',
+      permKey: 'settings',
       title: 'Settings',
       icon: Settings,
       isActive: currentView === 'settings',
       onClick: () => onNavigate ? onNavigate('settings') : onOpenSettingsModal && onOpenSettingsModal(),
       badge: null,
+      locked: !isAdmin && !isPinAuthorized,
     },
-  ], [currentView, cartCount, lowStockCount, pendingOrdersCount, safeCustomers.length, onNavigate, onOpenCustomersModal, onOpenSettingsModal]);
+  ], [currentView, cartCount, lowStockCount, pendingOrdersCount, safeCustomers.length, isAdmin, isPinAuthorized, onNavigate, onOpenCustomersModal, onOpenSettingsModal]);
 
-  // ২. সেকেন্ডারি মডিউল গ্রুপ (বিদ্যমান সব বিজনেস অপারেশন সংরক্ষণ)
+  // ২. সেকেন্ডারি মডিউল গ্রুপ (পারমিশন অনুযায়ী ফিল্টারকৃত)
   const menuCategories = useMemo(() => [
     {
       id: 'salesOps',
@@ -235,6 +244,7 @@ export default function Sidebar({
       items: [
         {
           id: 'cart_drawer',
+          permKey: 'pos',
           title: 'শপিং কার্ট ড্রয়ার',
           icon: ShoppingCart,
           isActive: false,
@@ -243,6 +253,7 @@ export default function Sidebar({
         },
         {
           id: 'tailoring_orders',
+          permKey: 'tailoring',
           title: 'টেইলারিং ও সেলাই',
           icon: Scissors,
           isActive: currentView === 'tailoring',
@@ -251,6 +262,7 @@ export default function Sidebar({
         },
         {
           id: 'sales_returns',
+          permKey: 'sales_returns',
           title: 'পণ্য রিটার্ন ও এক্সচেঞ্জ',
           icon: RotateCcw,
           isActive: currentView === 'sales_returns',
@@ -259,6 +271,7 @@ export default function Sidebar({
         },
         {
           id: 'invoice_lookup',
+          permKey: 'orders',
           title: 'ইনভয়েস অনুসন্ধান',
           icon: Search,
           isActive: currentView === 'invoice_lookup',
@@ -267,6 +280,7 @@ export default function Sidebar({
         },
         {
           id: 'held_carts',
+          permKey: 'held_carts',
           title: 'হোল্ডকৃত অর্ডার',
           icon: PauseCircle,
           isActive: false,
@@ -282,6 +296,7 @@ export default function Sidebar({
       items: [
         {
           id: 'shop_stock',
+          permKey: 'shop_stock',
           title: 'দোকানের স্টক ও চালান',
           icon: Store,
           isActive: currentView === 'shop_stock' || currentView === 'shop_challans' || currentView === 'shop_outflow',
@@ -290,6 +305,7 @@ export default function Sidebar({
         },
         {
           id: 'godown_stock',
+          permKey: 'godown_stock',
           title: 'গোডাউন মজুত ও ট্রান্সফার',
           icon: Warehouse,
           isActive: currentView === 'godown_stock' || currentView === 'godown_transfer' || currentView === 'godown_outflow',
@@ -298,6 +314,7 @@ export default function Sidebar({
         },
         {
           id: 'stock_restock',
+          permKey: 'quick_restock',
           title: 'স্টক রিস্টক / নতুন লট',
           icon: PlusCircle,
           isActive: currentView === 'stock_restock',
@@ -306,6 +323,7 @@ export default function Sidebar({
         },
         {
           id: 'add_product',
+          permKey: 'add_product',
           title: 'নতুন পণ্য যোগ করুন',
           icon: PackagePlus,
           isActive: currentView === 'add_product',
@@ -314,6 +332,7 @@ export default function Sidebar({
         },
         {
           id: 'fabric_wastage',
+          permKey: 'fabric_wastage',
           title: 'কাপড়ের ছাঁট ও অপচয়',
           icon: Layers,
           isActive: currentView === 'fabric_wastage',
@@ -322,6 +341,7 @@ export default function Sidebar({
         },
         {
           id: 'barcode_print',
+          permKey: 'inventory',
           title: 'বারকোড ও প্রাইস ট্যাগ',
           icon: BarcodeIcon,
           isActive: currentView === 'barcode_print',
@@ -330,6 +350,7 @@ export default function Sidebar({
         },
         {
           id: 'low_stock_alerts',
+          permKey: 'low_stock',
           title: 'দোকান কম স্টক সতর্কতা',
           icon: AlertTriangle,
           isAlert: lowStockCount > 0,
@@ -339,6 +360,7 @@ export default function Sidebar({
         },
         {
           id: 'godown_low_stock',
+          permKey: 'godown_low_stock',
           title: 'গোডাউন স্টক অ্যালার্ট',
           icon: AlertTriangle,
           isAlert: godownLowStockCount > 0,
@@ -348,6 +370,7 @@ export default function Sidebar({
         },
         {
           id: 'expiry_alerts',
+          permKey: 'expiry_alerts',
           title: 'মেয়াদ ও ব্যাচ সতর্কতা',
           icon: CalendarClock,
           isAlert: expiringProductsCount > 0,
@@ -364,6 +387,7 @@ export default function Sidebar({
       items: [
         {
           id: 'purchase_orders',
+          permKey: 'purchase_orders',
           title: 'পারচেজ অর্ডার (PO)',
           icon: PackageCheck,
           isActive: currentView === 'purchase_orders',
@@ -372,6 +396,7 @@ export default function Sidebar({
         },
         {
           id: 'suppliers_list',
+          permKey: 'suppliers',
           title: 'মহাজন ও দেনা খাতা',
           icon: Building2,
           isActive: currentView === 'suppliers',
@@ -386,6 +411,7 @@ export default function Sidebar({
       items: [
         {
           id: 'wholesale',
+          permKey: 'wholesale',
           title: 'পাইকারি বিক্রয় ও পার্টি খাতা',
           icon: Building2,
           isActive: currentView === 'wholesale',
@@ -398,6 +424,7 @@ export default function Sidebar({
         },
         {
           id: 'customer_ledger',
+          permKey: 'customer_ledger',
           title: 'বাকির খাতা ও লেজার',
           icon: BookOpen,
           isActive: currentView === 'customer_ledger',
@@ -406,6 +433,7 @@ export default function Sidebar({
         },
         {
           id: 'rfm_campaigns',
+          permKey: 'rfm_campaigns',
           title: 'RFM ও SMS ক্যাম্পেইন',
           icon: BarChart3,
           isActive: currentView === 'rfm_campaigns',
@@ -414,6 +442,7 @@ export default function Sidebar({
         },
         {
           id: 'coupons_offers',
+          permKey: 'coupons',
           title: 'কুপন ও ছাড় কোড',
           icon: Ticket,
           isActive: currentView === 'coupons',
@@ -422,6 +451,7 @@ export default function Sidebar({
         },
         {
           id: 'abandoned_carts',
+          permKey: 'abandoned_carts',
           title: 'অসম্পূর্ণ কার্ট রিকভারি',
           icon: ShoppingBag,
           isActive: currentView === 'abandoned_carts',
@@ -436,6 +466,7 @@ export default function Sidebar({
       items: [
         {
           id: 'store_expenses',
+          permKey: 'expenses',
           title: 'দোকানের খরচের খাতা',
           icon: Receipt,
           isActive: currentView === 'expenses',
@@ -444,6 +475,7 @@ export default function Sidebar({
         },
         {
           id: 'cash_register',
+          permKey: 'cash_register',
           title: 'দৈনিক ক্যাশ ড্রয়ার (EOD)',
           icon: Coins,
           isActive: currentView === 'cash_register',
@@ -452,6 +484,7 @@ export default function Sidebar({
         },
         {
           id: 'bank_management',
+          permKey: 'bank',
           title: 'ব্যাংক হিসাব ও ডিপোজিট',
           icon: Landmark,
           isActive: currentView === 'bank_accounts',
@@ -460,14 +493,16 @@ export default function Sidebar({
         },
         {
           id: 'pnl_analytics',
+          permKey: 'analytics',
           title: 'লাভ-ক্ষতি ও P&L রিপোর্ট',
           icon: TrendingUp,
           isActive: currentView === 'analytics',
           onClick: () => (onNavigate ? onNavigate('analytics') : onOpenAnalyticsModal && onOpenAnalyticsModal()),
-          locked: !isAdmin,
+          locked: !isAdmin && !isPinAuthorized,
         },
         {
           id: 'quick_calculator',
+          permKey: 'calculator',
           title: 'কাটা কাপড় ক্যালকুলেটর',
           icon: Scissors,
           onClick: () => onOpenCalculator && onOpenCalculator(),
@@ -475,6 +510,7 @@ export default function Sidebar({
         },
         {
           id: 'audit_logs',
+          permKey: 'audit_logs',
           title: 'অডিট ট্রেইল',
           icon: ShieldAlert,
           isActive: currentView === 'audit_logs',
@@ -483,22 +519,25 @@ export default function Sidebar({
         },
         {
           id: 'users_staff',
+          permKey: 'users',
           title: 'ইউজার ও স্টাফ',
           icon: UserCog,
           isActive: currentView === 'users',
           onClick: () => (onNavigate ? onNavigate('users') : onOpenUsersModal && onOpenUsersModal()),
-          locked: !isAdmin,
+          locked: !isAdmin && !isPinAuthorized,
         },
         {
           id: 'backup_restore',
+          permKey: 'backup',
           title: 'ডাটা ব্যাকআপ ও এক্সপোর্ট',
           icon: Database,
           isActive: currentView === 'backup',
           onClick: () => onOpenBackupModal && onOpenBackupModal(),
-          locked: !isAdmin,
+          locked: !isAdmin && !isPinAuthorized,
         },
         {
           id: 'switch_to_customer',
+          permKey: '__STAFF_COMMON__',
           title: 'গ্রাহক স্টোর ভিউ',
           icon: Store,
           onClick: onSwitchToCustomerMode,
@@ -510,7 +549,7 @@ export default function Sidebar({
     currentView, cartCount, tailoringOrdersCount, returnsCount, heldCartsCount,
     lowStockCount, godownLowStockCount, expiringProductsCount, transfersInTransitCount,
     pendingPOCount, suppliersCount, totalDueAmount, wholesalePartiesCount, totalWholesaleDue, abandonedCartsCount, expensesCount,
-    isRegisterOpen, totalBankBalance, currencySymbol, isAdmin,
+    isRegisterOpen, totalBankBalance, currencySymbol, isAdmin, isPinAuthorized,
     onNavigate, onOpenCartDrawer, onOpenTailoringModal, onOpenSalesReturnModal,
     onOpenInvoiceLookupModal, onOpenHeldCartsModal, onOpenShopStockModal,
     onOpenStockTransferModal, onOpenGodownStockModal, onOpenStockModal,
@@ -523,21 +562,32 @@ export default function Sidebar({
     onOpenBackupModal, onSwitchToCustomerMode
   ]);
 
+  const isSidebarItemVisible = (item) => {
+    if (item.permKey === '__STAFF_COMMON__') return isStaff;
+    return canAccessView(activeUser, item.permKey, isPinAuthorized);
+  };
+
   const q = searchQuery.trim().toLowerCase();
   const filteredCore = useMemo(() => {
-    if (!q) return coreItems;
-    return coreItems.filter((item) => item.title.toLowerCase().includes(q));
-  }, [coreItems, q]);
+    const allowed = coreItems.filter(isSidebarItemVisible);
+    if (!q) return allowed;
+    return allowed.filter((item) => item.title.toLowerCase().includes(q));
+  }, [coreItems, q, activeUser, isPinAuthorized, isStaff]);
 
   const filteredCategories = useMemo(() => {
-    if (!q) return menuCategories;
     return menuCategories
-      .map((cat) => ({
-        ...cat,
-        items: cat.items.filter((item) => item.title.toLowerCase().includes(q)),
-      }))
+      .map((cat) => {
+        const permittedItems = cat.items.filter(isSidebarItemVisible);
+        const matchingItems = q
+          ? permittedItems.filter((item) => item.title.toLowerCase().includes(q))
+          : permittedItems;
+        return {
+          ...cat,
+          items: matchingItems,
+        };
+      })
       .filter((cat) => cat.items.length > 0);
-  }, [menuCategories, q]);
+  }, [menuCategories, q, activeUser, isPinAuthorized, isStaff]);
 
   const getBadgeClass = (variant, isActive) => {
     if (isActive) return 'bg-white/15 text-white border-white/20';

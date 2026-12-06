@@ -52,7 +52,8 @@ import {
   saveLocalRecurringBills,
   getLocalExpenseBudgets,
   saveLocalExpenseBudgets,
-  getStaffKhurakiSummary
+  getStaffKhurakiSummary,
+  getLocalDateYYYYMMDD
 } from '../services/storage';
 import { postSaveCustomExpenseCategory } from '../services/api';
 
@@ -81,6 +82,8 @@ export default function ExpensesModal({
   activeUser = null,
   onSaveExpense,
   onDeleteExpense,
+  initialPrefill = null,
+  onClearPrefill,
   apiUrl = '',
   storeName = 'দোকানের খরচের খাতা',
   storeAddress = '',
@@ -133,7 +136,7 @@ export default function ExpensesModal({
 
   // খরচের ফর্ম স্টেট
   const [formData, setFormData] = useState({
-    date: new Date().toISOString().split('T')[0],
+    date: getLocalDateYYYYMMDD(),
     category: 'Refreshments',
     amount: '',
     paymentMethod: 'Cash',
@@ -148,15 +151,38 @@ export default function ExpensesModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
 
+  // পে-রোল বা অন্য মডিউল থেকে সরাসরি প্রিফিল করা হলে ফর্ম সেট করা
+  useEffect(() => {
+    if (!initialPrefill) return;
+    setFormData(prev => ({
+      ...prev,
+      date: initialPrefill.date || getLocalDateYYYYMMDD(),
+      category: initialPrefill.category || 'Salary',
+      staffId: initialPrefill.staffId || '',
+      payee: initialPrefill.payee || '',
+      amount: initialPrefill.amount || '',
+      isKhuraki: Boolean(initialPrefill.isKhuraki),
+      description: initialPrefill.description || ''
+    }));
+    setEditingExpenseId(null);
+    setActiveTab('add');
+    if (typeof onClearPrefill === 'function') {
+      onClearPrefill();
+    }
+  }, [initialPrefill, onClearPrefill]);
+
   // নির্বাচিত স্টাফের চলতি মাসের উপস্থিতি দিন সংখ্যা
   const selectedStaffAttendanceDays = useMemo(() => {
     if (!formData.staffId || !Array.isArray(attendance)) return null;
-    const currentMonth = (formData.date || new Date().toISOString().split('T')[0]).slice(0, 7);
-    return attendance.filter(a =>
-      String(a.UserID || a.userId) === String(formData.staffId) &&
-      String(a.Date || a.date).startsWith(currentMonth) &&
-      (String(a.Status || a.status).toLowerCase() === 'present')
-    ).length;
+    const currentMonth = (formData.date || getLocalDateYYYYMMDD()).slice(0, 7);
+    const validStatuses = new Set(['present', 'onduty', 'completed', 'autoclosed']);
+    return attendance.filter(a => {
+      const matchesUser = String(a.UserID || a.userId || '').trim() === String(formData.staffId).trim();
+      const matchesMonth = String(a.Date || a.date || '').startsWith(currentMonth);
+      const stLower = String(a.Status || a.status || '').trim().toLowerCase();
+      const hasShiftRecord = validStatuses.has(stLower) || Boolean(a.ClockIn || a.clockIn);
+      return matchesUser && matchesMonth && hasShiftRecord;
+    }).length;
   }, [formData.staffId, formData.date, attendance]);
 
   // ফিল্টারকৃত খরচের তালিকা

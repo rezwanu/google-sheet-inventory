@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { formatFabricQuantity } from '../utils/fabricUtils';
 import { notifyToast, askConfirm, useUnsavedChangesGuard } from '../utils/uxFeedback';
+import { isStaffUser, canAccessView } from '../utils/permissionUtils';
 import { FieldError } from './ui';
 import {
   User,
@@ -47,8 +48,9 @@ export default function CheckoutPage({
   posPriceMode = 'retail',
   onSwitchPriceMode,
 }) {
-  const isStaffCheckout = Boolean(activeUser && activeUser.Role !== 'Customer');
-  const isAdmin = Boolean(activeUser && (activeUser.Role === 'Admin' || activeUser.Role === 'Cashier' || activeUser.Role === 'Manager' || activeUser.Role === 'Salesman'));
+  const isStaffCheckout = isStaffUser(activeUser);
+  const isAdmin = isStaffCheckout;
+  const allowWholesaleSwitch = isStaffCheckout && canAccessView(activeUser, 'wholesale');
   const isCustomer = !isAdmin;
   const isGuest = !activeUser;
 
@@ -602,7 +604,7 @@ export default function CheckoutPage({
           )}
 
           {/* গ্রাহক বাকির তথ্য ও ক্রেডিট লিমিট কার্ড (Customer Due & Credit Limit Pill) */}
-          {isStaffCheckout && (customerType === 'Wholesale' || selectedCustomerObj?.CustomerType === 'Wholesale') && posPriceMode !== 'wholesale' && onSwitchPriceMode && (
+          {allowWholesaleSwitch && (customerType === 'Wholesale' || selectedCustomerObj?.CustomerType === 'Wholesale') && posPriceMode !== 'wholesale' && onSwitchPriceMode && (
             <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
                 <p className="text-xs font-semibold text-[#111111]">

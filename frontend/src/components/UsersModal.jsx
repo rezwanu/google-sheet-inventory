@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { askConfirm, getFriendlyErrorMessage } from '../utils/uxFeedback';
-import { ActionMenu } from './ui';
+import { notifyToast, askConfirm, getFriendlyErrorMessage, useUnsavedChangesGuard } from '../utils/uxFeedback';
+import { ActionMenu, EmptyState, FieldError, KpiSkeletonStrip, TableSkeletonRows } from './ui';
 import {
   X,
   Users,
@@ -65,7 +65,8 @@ import {
   clockOutStaffLocally,
   syncAttendanceWithRemote,
   updateAttendanceLocally,
-  applyAutoShiftCutoffLocally
+  applyAutoShiftCutoffLocally,
+  getLocalDateYYYYMMDD
 } from '../services/storage';
 import {
   postClockInStaff,
@@ -74,6 +75,14 @@ import {
   fetchAttendance,
   postAdjustAttendance
 } from '../services/api';
+import {
+  MODULE_PERMISSION_DEFINITIONS,
+  ACTION_PERMISSION_DEFINITIONS,
+  ALL_PERMISSION_DEFINITIONS,
+  ROLE_DEFAULT_PERMISSIONS,
+  PERMISSIONS_INITIALIZED_MARKER,
+  getEffectivePermissions
+} from '../utils/permissionUtils';
 
 export const ROLES = [
   {
@@ -85,7 +94,7 @@ export const ROLES = [
     cardBorder: 'border-[#0F172A] bg-[#FAFAFA] text-[#111111]',
     avatarBg: 'bg-[#0F172A]',
     description: 'সম্পূর্ণ সিস্টেম, সেটিংস, রিপোর্ট ও ব্যবহারকারী নিয়ন্ত্রণ',
-    defaultPermissions: ['canGiveDiscount', 'canViewBuyingPrice', 'canDeleteOrders', 'canTransferStock', 'canManageExpenses', 'canViewReports']
+    defaultPermissions: ROLE_DEFAULT_PERMISSIONS.admin
   },
   {
     id: 'Manager',
@@ -96,7 +105,7 @@ export const ROLES = [
     cardBorder: 'border-[#0F172A] bg-[#FAFAFA] text-[#111111]',
     avatarBg: 'bg-slate-800',
     description: 'ইনভেন্টরি, পণ্য স্টক, ক্রয়-বিক্রয় ও হিস্ট্রি ব্যবস্থাপনা',
-    defaultPermissions: ['canGiveDiscount', 'canTransferStock', 'canManageExpenses', 'canViewReports']
+    defaultPermissions: ROLE_DEFAULT_PERMISSIONS.manager
   },
   {
     id: 'Cashier',
@@ -107,7 +116,7 @@ export const ROLES = [
     cardBorder: 'border-[#B45309] bg-amber-50/40 text-[#111111]',
     avatarBg: 'bg-[#B45309]',
     description: 'POS কাউন্টারে দ্রুত বিক্রয় এবং ইনভয়েস মেমো তৈরি',
-    defaultPermissions: ['canGiveDiscount', 'canManageExpenses']
+    defaultPermissions: ROLE_DEFAULT_PERMISSIONS.cashier
   },
   {
     id: 'Salesman',
@@ -118,7 +127,7 @@ export const ROLES = [
     cardBorder: 'border-[#0F172A] bg-[#FAFAFA] text-[#111111]',
     avatarBg: 'bg-slate-700',
     description: 'কাউন্টার ও ফিল্ড সেলস, পণ্য অর্ডার নেওয়া ও ক্যাটালগ প্রদর্শন',
-    defaultPermissions: ['canGiveDiscount']
+    defaultPermissions: ROLE_DEFAULT_PERMISSIONS.salesman
   },
   {
     id: 'Customer',
@@ -133,25 +142,23 @@ export const ROLES = [
   },
 ];
 
-export const PERMISSION_DEFINITIONS = [
-  { id: 'canGiveDiscount', label: 'ডিসকাউন্ট ও বিশেষ ছাড়', desc: 'বিল কাটার সময় কুপন ছাড়াও ম্যানুয়াল ডিসকাউন্ট দেওয়ার অনুমতি' },
-  { id: 'canViewBuyingPrice', label: 'পণ্যের কেনা দাম (Cost Price)', desc: 'পণ্যের পাইকারি কেনা দর ও লাভ-ক্ষতির গোপনীয় হিসাব দেখার অনুমতি' },
-  { id: 'canDeleteOrders', label: 'অর্ডার ও ইনভয়েস বাতিল/মুছুন', desc: 'পূর্ববর্তী ইনভয়েস বা ভাউচার মুছে ফেলার প্রশাসনিক ক্ষমতা' },
-  { id: 'canTransferStock', label: 'গোডাউন স্টক ট্রান্সফার ও চালান', desc: 'গোডাউন থেকে দোকানে পণ্য আনা-নেওয়া ও চালান প্রস্তুতের ক্ষমতা' },
-  { id: 'canManageExpenses', label: 'খরচের খাতা এন্ট্রি', desc: 'দোকানের দৈনন্দিন নাস্তা, বিল ও অন্যান্য খরচের ভাউচার এন্ট্রি' },
-  { id: 'canViewReports', label: 'P&L লাভ-ক্ষতি ও অডিট রিপোর্ট', desc: 'মালিকানা রিপোর্ট, অডিট হিস্ট্রি ও ক্যাশ ড্রয়ার EOD রিপোর্ট' },
-];
+export const PERMISSION_DEFINITIONS = ALL_PERMISSION_DEFINITIONS;
 
 export default function UsersModal({
   isOpen,
   onClose,
   embedded = false,
   users = [],
+  customers = [],
+  orders = [],
+  attendance = null,
+  onAttendanceChange,
   activeUser = null,
   onAddUser,
   onUpdateUser,
   onDeleteUser,
   onRefreshUsers,
+  onOpenPaySalary,
   isLoading = false,
   salesHistory = [],
   expenses = [],
@@ -167,13 +174,15 @@ export default function UsersModal({
   const [sortBy, setSortBy] = useState('default');
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
 
-  // তারিখ ভিত্তিক হাজিরা অনুসন্ধান
-  const [selectedAttendanceDate, setSelectedAttendanceDate] = useState(() => new Date().toISOString().split('T')[0]);
+  // তারিখ ভিত্তিক হাজিরা অনুসন্ধান (বাংলাদেশ সময়)
+  const [selectedAttendanceDate, setSelectedAttendanceDate] = useState(() => getLocalDateYYYYMMDD());
 
   // নতুন/এডিট ফর্ম স্টেট
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState(null);
   const [formActiveTab, setFormActiveTab] = useState('basic'); // 'basic' | 'finance' | 'kyc' | 'permissions'
+  const [recentlyCreatedCreds, setRecentlyCreatedCreds] = useState(null);
+  const [qrImageFailed, setQrImageFailed] = useState(false);
 
   // সাব-মোডালসমূহ (ID Card, Deep Profile, Payslip)
   const [selectedStaffForIdCard, setSelectedStaffForIdCard] = useState(null);
@@ -183,8 +192,27 @@ export default function UsersModal({
   const [revealedPinId, setRevealedPinId] = useState(null);
   const pinTimeoutRef = useRef(null);
 
-  // হাজিরা স্টেট
-  const [attendanceRecords, setAttendanceRecords] = useState(() => getLocalStaffAttendance());
+  // হাজিরা স্টেট (বাহ্যিক প্রপের সাথে রিঅ্যাক্টিভ সিঙ্ক)
+  const [attendanceRecords, setAttendanceRecords] = useState(() =>
+    Array.isArray(attendance) ? attendance : getLocalStaffAttendance()
+  );
+
+  useEffect(() => {
+    if (Array.isArray(attendance)) {
+      setAttendanceRecords(attendance);
+    }
+  }, [attendance]);
+
+  const updateAttendanceState = (nextList) => {
+    setAttendanceRecords(nextList);
+    if (typeof onAttendanceChange === 'function') {
+      onAttendanceChange(nextList);
+    }
+  };
+
+  useEffect(() => {
+    setQrImageFailed(false);
+  }, [selectedStaffForIdCard?.UserID]);
 
   // হাজিরা সমন্বয় মডাল স্টেট (ভুলে ক্লক-আউট না করা বা ম্যানুয়াল সময় এডিট)
   const [adjustingAttendance, setAdjustingAttendance] = useState(null); // { user, record, date }
@@ -196,6 +224,7 @@ export default function UsersModal({
   });
   const [isAdjustingSubmitting, setIsAdjustingSubmitting] = useState(false);
   const [adjustSuccessMsg, setAdjustSuccessMsg] = useState('');
+  const [adjustErrorMsg, setAdjustErrorMsg] = useState('');
 
   // ফর্ম ফিল্ড স্টেট
   const [formData, setFormData] = useState({
@@ -225,14 +254,18 @@ export default function UsersModal({
   const [formSuccess, setFormSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const isFormDirty = Boolean(isFormOpen && (formData.FullName || formData.Phone || formData.PIN));
+  useUnsavedChangesGuard(isFormDirty);
+
   // হাজিরা রিফ্রেশ
   const refreshAttendance = () => {
-    setAttendanceRecords(getLocalStaffAttendance());
+    const localAtt = getLocalStaffAttendance();
+    updateAttendanceState(localAtt);
     if (settings?.apiUrl && settings.apiUrl.trim()) {
       fetchAttendance(settings.apiUrl, selectedAttendanceDate).then(rem => {
         if (Array.isArray(rem) && rem.length > 0) {
           const synced = syncAttendanceWithRemote(rem);
-          setAttendanceRecords(synced);
+          updateAttendanceState(synced);
         }
       }).catch(e => console.warn('Attendance sync delayed:', e));
     }
@@ -243,7 +276,7 @@ export default function UsersModal({
       fetchAttendance(settings.apiUrl, selectedAttendanceDate).then(rem => {
         if (Array.isArray(rem) && rem.length > 0) {
           const synced = syncAttendanceWithRemote(rem);
-          setAttendanceRecords(synced);
+          updateAttendanceState(synced);
         }
       }).catch(e => console.warn('Attendance sync delayed:', e));
     }
@@ -276,7 +309,7 @@ export default function UsersModal({
     const activeStaff = staffList.filter((u) => u.Status !== 'Inactive').length;
     const inactiveStaff = staff - activeStaff;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalDateYYYYMMDD();
     const targetDate = selectedAttendanceDate || todayStr;
     const dateRecords = attendanceRecords.filter(r => r.Date === targetDate);
     
@@ -332,7 +365,7 @@ export default function UsersModal({
       };
     }
     if (att.ClockIn && !att.ClockOut) {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getLocalDateYYYYMMDD();
       if (dateStr && dateStr < todayStr) {
         return {
           status: 'completed',
@@ -366,7 +399,7 @@ export default function UsersModal({
       return '৯ ঘণ্টা (অটো)';
     }
     const start = new Date(clockIn).getTime();
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalDateYYYYMMDD();
     const isPastDate = date && date < todayStr;
 
     let end;
@@ -461,17 +494,26 @@ export default function UsersModal({
 
   // স্টাফ পারফরম্যান্স হিসাব ফাংশন
   const getStaffSalesMetrics = (user) => {
-    if (!user) return { totalSales: 0, orderCount: 0, commissionEarned: 0, aov: 0 };
+    if (!user) return { totalSales: 0, orderCount: 0, commissionEarned: 0, aov: 0, staffOrders: [] };
     const uName = String(user.FullName || '').trim().toLowerCase();
     const uId = String(user.UserID || '').trim().toLowerCase();
+    const uEmail = String(user.Email || '').trim().toLowerCase();
+    const uPhone = String(user.Phone || '').trim().toLowerCase();
 
     const staffOrders = salesHistory.filter(s => {
-      const createdBy = String(s.CreatedBy || s.createdBy || '').trim().toLowerCase();
+      const createdBy = String(s.CreatedBy || s.createdBy || s.CashierName || s.cashierName || '').trim().toLowerCase();
       const userId = String(s.UserID || s.userId || '').trim().toLowerCase();
-      return (createdBy && createdBy === uName) || (userId && userId === uId);
+      const cashierEmail = String(s.CashierEmail || s.cashierEmail || '').trim().toLowerCase();
+      const validCashierEmail = cashierEmail && cashierEmail !== 'pos cashier' ? cashierEmail : '';
+      return (
+        (uId && (userId === uId || validCashierEmail === uId)) ||
+        (uName && createdBy && createdBy === uName) ||
+        (uEmail && validCashierEmail === uEmail) ||
+        (uPhone && validCashierEmail === uPhone)
+      );
     });
 
-    const totalSales = staffOrders.reduce((sum, o) => sum + (Number(o.Total || o.GrandTotal || o.total) || 0), 0);
+    const totalSales = staffOrders.reduce((sum, o) => sum + (Number(o.grandTotal ?? o.GrandTotal ?? o.Total ?? o.total) || 0), 0);
     const orderCount = staffOrders.length;
     const aov = orderCount > 0 ? Math.round(totalSales / orderCount) : 0;
     const commRate = Number(user.CommissionRate) || 0;
@@ -480,27 +522,96 @@ export default function UsersModal({
     return { totalSales, orderCount, commissionEarned, aov, staffOrders };
   };
 
-  // স্টাফ বেতন ও অগ্রিম হিসাব
-  const getStaffSalaryMetrics = (user) => {
-    if (!user) return { baseSalary: 0, paidThisMonth: 0, balanceDue: 0 };
+  // স্টাফ বেতন ও অগ্রিম হিসাব (মূল বেতন + কমিশন - প্রদত্ত/খোরাকি)
+  const getStaffSalaryMetrics = (user, commissionEarned = 0) => {
+    if (!user) return { baseSalary: 0, paidThisMonth: 0, baseBalanceDue: 0, balanceDue: 0, salaryExpenses: [] };
     const uName = String(user.FullName || '').trim().toLowerCase();
     const uId = String(user.UserID || '').trim().toLowerCase();
     const baseSalary = Number(user.BaseSalary) || 0;
-    const currentMonthStr = new Date().toISOString().slice(0, 7);
+    const currentMonthStr = getLocalDateYYYYMMDD().slice(0, 7);
 
     const salaryExpenses = expenses.filter(exp => {
-      const payee = String(exp.Payee || '').trim().toLowerCase();
-      const desc = String(exp.Description || '').trim().toLowerCase();
+      const expStaffId = String(exp.staffId || exp.StaffID || exp.StaffId || '').trim().toLowerCase();
+      const payee = String(exp.Payee || exp.payee || '').trim().toLowerCase();
+      const desc = String(exp.Description || exp.description || '').trim().toLowerCase();
+      const category = String(exp.Category || exp.category || '').trim().toLowerCase();
+      const isKhurakiEntry = Boolean(exp.isKhuraki || String(exp.IsKhuraki || '').toLowerCase() === 'true');
       const dateStr = String(exp.Date || exp.date || '');
 
-      const isMatchingStaff = (payee && (payee === uName || payee === uId)) || (desc && desc.includes(uName));
-      return isMatchingStaff && dateStr.startsWith(currentMonthStr);
+      const matchesById = uId && expStaffId === uId;
+      const matchesByPayee = payee && (
+        payee === uName ||
+        (uId && payee === uId) ||
+        (uName && payee.startsWith(`${uName} (`))
+      );
+      const isSalaryScope = category === 'salary' || isKhurakiEntry || payee.includes(uName);
+      const matchesByDesc = isSalaryScope && uName && desc && desc.includes(uName);
+
+      return (matchesById || matchesByPayee || matchesByDesc) && dateStr.startsWith(currentMonthStr);
     });
 
-    const paidThisMonth = salaryExpenses.reduce((sum, e) => sum + (Number(e.Amount) || 0), 0);
-    const balanceDue = Math.max(0, baseSalary - paidThisMonth);
+    const paidThisMonth = salaryExpenses.reduce((sum, e) => sum + (Number(e.Amount ?? e.amount) || 0), 0);
+    const baseBalanceDue = Math.max(0, baseSalary - paidThisMonth);
+    const balanceDue = Math.max(0, (baseSalary + (Number(commissionEarned) || 0)) - paidThisMonth);
 
-    return { baseSalary, paidThisMonth, balanceDue, salaryExpenses };
+    return { baseSalary, paidThisMonth, baseBalanceDue, balanceDue, salaryExpenses };
+  };
+
+  // অনলাইন গ্রাহক মেট্রিক্স হিসাব (অর্ডার, মোট খরচ ও CurrentDue লিংক)
+  const getOnlineCustomerMetrics = (user) => {
+    const uPhone = String(user?.Phone || '').trim();
+    const uEmail = String(user?.Email || '').trim().toLowerCase();
+    const uId = String(user?.UserID || '').trim();
+    const matchedCust = (Array.isArray(customers) ? customers : []).find((c) => {
+      const cPhone = String(c.Phone || '').trim();
+      const cEmail = String(c.Email || '').trim().toLowerCase();
+      return (uPhone && cPhone && cPhone === uPhone) || (uEmail && cEmail && cEmail === uEmail);
+    });
+    const matchedOrders = (Array.isArray(orders) ? orders : []).filter((o) => {
+      const oPhone = String(o.CustomerPhone || o.customerPhone || '').trim();
+      const oEmail = String(o.CustomerEmail || o.customerEmail || '').trim().toLowerCase();
+      const oUid = String(o.UserID || o.userId || '').trim();
+      return (uId && oUid === uId) || (uPhone && oPhone === uPhone) || (uEmail && oEmail === uEmail);
+    });
+    const totalSpent = matchedOrders.reduce(
+      (sum, o) => sum + (Number(o.GrandTotal ?? o.grandTotal ?? o.TotalAmount ?? o.Total ?? 0) || 0),
+      0
+    );
+    const currentDue = Number(matchedCust?.CurrentDue ?? matchedCust?.currentDue ?? 0) || 0;
+    return {
+      orderCount: matchedOrders.length,
+      totalSpent,
+      currentDue,
+    };
+  };
+
+  // নিরাপদ ইউজার/স্টাফ ডিলিট হ্যান্ডলার (হিস্ট্রি থাকলে Inactive করার সতর্কতাসহ)
+  const handleDeleteStaffWithCheck = async (user) => {
+    if (!user || !onDeleteUser) return;
+    if (activeUser && String(activeUser.UserID || '').trim() === String(user.UserID || '').trim()) {
+      notifyToast('লগইন থাকা অবস্থায় নিজের অ্যাকাউন্ট ডিলিট করা যাবে না।', 'warning');
+      return;
+    }
+    const salesM = getStaffSalesMetrics(user);
+    const hasAttendance = attendanceRecords.some((r) => String(r.UserID || '').trim() === String(user.UserID || '').trim());
+    const hasExpenses = (Array.isArray(expenses) ? expenses : []).some(
+      (e) => String(e.staffId || e.StaffID || '').trim() === String(user.UserID || '').trim()
+    );
+    const hasHistory = salesM.orderCount > 0 || hasAttendance || hasExpenses;
+
+    const confirmMsg = hasHistory
+      ? `'${user.FullName}'-এর নামে পুরোনো বিক্রি (${salesM.orderCount}টি), হাজিরা বা বেতন/খরচের রেকর্ড রয়েছে। ডিলিট করলে পুরোনো হিসাব অনাথ হয়ে যেতে পারে — এর বদলে প্রোফাইল থেকে Status 'Inactive' করা নিরাপদ।\n\nতবুও কি স্থায়ীভাবে মুছে ফেলতে চান?`
+      : `আপনি কি নিশ্চিত যে '${user.FullName}' অ্যাকাউন্টটি স্থায়ীভাবে মুছে ফেলতে চান?`;
+
+    const confirmed = await askConfirm({
+      title: hasHistory ? 'ইতিহাস থাকা স্টাফ ডিলিট সতর্কতা' : 'অ্যাকাউন্ট মুছে ফেলুন',
+      message: confirmMsg,
+      confirmLabel: 'স্থায়ীভাবে মুছুন',
+      isDestructive: true,
+    });
+    if (confirmed) {
+      await onDeleteUser(user.UserID);
+    }
   };
 
   // ছবি হ্যান্ডলার
@@ -544,6 +655,12 @@ export default function UsersModal({
 
   const handleCopyText = (text, id) => {
     if (!text) return;
+    setAdjustErrorMsg('');
+    if (!adjustFormData.clockInTime && !adjustFormData.clockOutTime && adjustFormData.status !== 'Absent') {
+      setAdjustErrorMsg('প্রবেশ বা প্রস্থান সময় নির্ধারণ করুন অথবা Absent স্ট্যাটাস দিন।');
+      return;
+    }
+
     try {
       navigator.clipboard?.writeText?.(text);
       setCopiedId(id);
@@ -580,22 +697,22 @@ export default function UsersModal({
     if (presetKey === 'cashier') {
       setFormData(prev => ({
         ...prev,
-        Permissions: ['canGiveDiscount', 'canManageExpenses']
+        Permissions: [...ROLE_DEFAULT_PERMISSIONS.cashier]
       }));
     } else if (presetKey === 'salesman') {
       setFormData(prev => ({
         ...prev,
-        Permissions: ['canGiveDiscount']
+        Permissions: [...ROLE_DEFAULT_PERMISSIONS.salesman]
       }));
     } else if (presetKey === 'manager') {
       setFormData(prev => ({
         ...prev,
-        Permissions: ['canGiveDiscount', 'canTransferStock', 'canManageExpenses', 'canViewReports']
+        Permissions: [...ROLE_DEFAULT_PERMISSIONS.manager]
       }));
     } else if (presetKey === 'all') {
       setFormData(prev => ({
         ...prev,
-        Permissions: PERMISSION_DEFINITIONS.map(p => p.id)
+        Permissions: ALL_PERMISSION_DEFINITIONS.map(p => p.id)
       }));
     } else if (presetKey === 'clear') {
       setFormData(prev => ({
@@ -647,7 +764,9 @@ export default function UsersModal({
     if (fileInputRef.current) fileInputRef.current.value = '';
 
     const roleDef = ROLES.find(r => r.id === (user.Role || user.role));
-    const perms = Array.isArray(user.Permissions) ? user.Permissions : (Array.isArray(user.permissions) ? user.permissions : (roleDef ? roleDef.defaultPermissions : []));
+    const perms = getEffectivePermissions(user).length > 0
+      ? getEffectivePermissions(user).filter(p => p !== PERMISSIONS_INITIALIZED_MARKER)
+      : (Array.isArray(user.Permissions) ? user.Permissions : (roleDef ? roleDef.defaultPermissions : []));
 
     setFormData({
       FullName: String(user.FullName || user.fullName || user.Name || user.name || ''),
@@ -722,6 +841,12 @@ export default function UsersModal({
     }
 
     setIsSubmitting(true);
+    setAdjustErrorMsg('');
+    if (!adjustFormData.clockInTime && !adjustFormData.clockOutTime && adjustFormData.status !== 'Absent') {
+      setAdjustErrorMsg('প্রবেশ বা প্রস্থান সময় নির্ধারণ করুন অথবা Absent স্ট্যাটাস দিন।');
+      return;
+    }
+
     try {
       const userPayload = {
         ...formData,
@@ -735,7 +860,15 @@ export default function UsersModal({
         avatarUrl: formData.AvatarUrl || avatarPreview,
         imageBase64: avatarBase64,
         imageMimeType: avatarMimeType,
-        Permissions: Array.isArray(formData.Permissions) ? formData.Permissions : []
+        Permissions: (() => {
+          const cleanPerms = Array.isArray(formData.Permissions)
+            ? Array.from(new Set(formData.Permissions.filter(p => p && p !== PERMISSIONS_INITIALIZED_MARKER)))
+            : [];
+          if (formData.Role !== 'Customer' && !cleanPerms.includes(PERMISSIONS_INITIALIZED_MARKER)) {
+            cleanPerms.push(PERMISSIONS_INITIALIZED_MARKER);
+          }
+          return cleanPerms;
+        })()
       };
 
       if (editingUserId) {
@@ -746,17 +879,28 @@ export default function UsersModal({
           });
         }
         setFormSuccess('ব্যবহারকারীর তথ্য সফলভাবে আপডেট হয়েছে!');
+        notifyToast('ব্যবহারকারীর তথ্য সফলভাবে আপডেট হয়েছে!', 'success');
       } else {
+        let createdRecord = userPayload;
         if (onAddUser) {
-          await onAddUser(userPayload);
+          const resUser = await onAddUser(userPayload);
+          if (resUser) createdRecord = resUser;
         }
+        setRecentlyCreatedCreds({
+          FullName: createdRecord.FullName || cleanName,
+          Phone: createdRecord.Phone || cleanPhone,
+          Email: createdRecord.Email || cleanEmail,
+          PIN: createdRecord.PIN || cleanPIN,
+          Role: createdRecord.Role || formData.Role,
+        });
         setFormSuccess('নতুন ব্যবহারকারী সফলভাবে তৈরি হয়েছে!');
       }
       setTimeout(() => {
         handleCloseForm();
-      }, 700);
+      }, 650);
     } catch (err) {
       setFormError(getFriendlyErrorMessage(err, 'ইউজার সংরক্ষণ করতে ব্যর্থ হয়েছে।'));
+      notifyToast(getFriendlyErrorMessage(err, 'ইউজার সংরক্ষণ ব্যর্থ হয়েছে।'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -764,10 +908,10 @@ export default function UsersModal({
 
   // হাজিরা ক্লক-ইন / ক্লক-আউট হ্যান্ডলার
   const handleStaffClockIn = (user) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateYYYYMMDD();
     const nowIso = new Date().toISOString();
-    clockInStaffLocally(user.UserID, user.FullName, 'স্বয়ংক্রিয় শিফট শুরু');
-    refreshAttendance();
+    const updatedLocal = clockInStaffLocally(user.UserID, user.FullName, 'স্বয়ংক্রিয় শিফট শুরু');
+    updateAttendanceState(updatedLocal);
 
     if (settings?.apiUrl && settings.apiUrl.trim()) {
       postClockInStaff(settings.apiUrl, {
@@ -779,17 +923,17 @@ export default function UsersModal({
       }).then(res => {
         if (res && res.success && res.data) {
           const synced = syncAttendanceWithRemote([res.data]);
-          setAttendanceRecords(synced);
+          updateAttendanceState(synced);
         }
       }).catch(err => console.warn('Clock-in cloud sync delayed:', err));
     }
   };
 
   const handleStaffClockOut = (user) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateYYYYMMDD();
     const nowIso = new Date().toISOString();
-    clockOutStaffLocally(user.UserID, 'শিফট সমাপ্ত');
-    refreshAttendance();
+    const updatedLocal = clockOutStaffLocally(user.UserID, 'শিফট সমাপ্ত');
+    updateAttendanceState(updatedLocal);
 
     if (settings?.apiUrl && settings.apiUrl.trim()) {
       postClockOutStaff(settings.apiUrl, {
@@ -800,7 +944,7 @@ export default function UsersModal({
       }).then(res => {
         if (res && res.success && res.data) {
           const synced = syncAttendanceWithRemote([res.data]);
-          setAttendanceRecords(synced);
+          updateAttendanceState(synced);
         }
       }).catch(err => console.warn('Clock-out cloud sync delayed:', err));
     }
@@ -808,7 +952,7 @@ export default function UsersModal({
 
   // বাল্ক ক্লক-ইন (আজকের সক্রিয় সকল স্টাফ)
   const handleBulkClockIn = () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateYYYYMMDD();
     const activeStaff = users.filter(u => u.Role !== 'Customer' && u.Status !== 'Inactive');
     const toClockIn = [];
     activeStaff.forEach(u => {
@@ -820,13 +964,13 @@ export default function UsersModal({
         toClockIn.push(u);
       }
     });
-    refreshAttendance();
+    updateAttendanceState(getLocalStaffAttendance());
 
     if (settings?.apiUrl && settings.apiUrl.trim() && toClockIn.length > 0) {
       postBulkClockInStaff(settings.apiUrl, toClockIn, today).then(res => {
         if (res && res.success && Array.isArray(res.data)) {
           const synced = syncAttendanceWithRemote(res.data);
-          setAttendanceRecords(synced);
+          updateAttendanceState(synced);
         }
       }).catch(err => console.warn('Bulk clock-in cloud sync delayed:', err));
     }
@@ -834,7 +978,7 @@ export default function UsersModal({
 
   // হাজিরা সমন্বয় মডাল ওপেন
   const handleOpenAdjustModal = (user, attRecord) => {
-    const curDate = selectedAttendanceDate || new Date().toISOString().split('T')[0];
+    const curDate = selectedAttendanceDate || getLocalDateYYYYMMDD();
 
     let inTime = '09:30';
     if (attRecord?.ClockIn) {
@@ -879,6 +1023,12 @@ export default function UsersModal({
     setIsAdjustingSubmitting(true);
     setAdjustSuccessMsg('');
 
+    setAdjustErrorMsg('');
+    if (!adjustFormData.clockInTime && !adjustFormData.clockOutTime && adjustFormData.status !== 'Absent') {
+      setAdjustErrorMsg('প্রবেশ বা প্রস্থান সময় নির্ধারণ করুন অথবা Absent স্ট্যাটাস দিন।');
+      return;
+    }
+
     try {
       let clockInIso = null;
       if (adjustFormData.clockInTime) {
@@ -916,23 +1066,24 @@ export default function UsersModal({
 
       // ১. লোকাল আপডেট
       const updatedLocal = updateAttendanceLocally(payload);
-      setAttendanceRecords(updatedLocal);
+      updateAttendanceState(updatedLocal);
 
       // ২. গুগল শিট ক্লাউড আপডেট
       if (settings?.apiUrl && settings.apiUrl.trim()) {
         const res = await postAdjustAttendance(settings.apiUrl, payload);
         if (res && res.success && res.data) {
           const synced = syncAttendanceWithRemote([res.data]);
-          setAttendanceRecords(synced);
+          updateAttendanceState(synced);
         }
       }
 
       setAdjustSuccessMsg('হাজিরা ও কাজের সময় সফলভাবে সমন্বয় করা হয়েছে!');
+      notifyToast('হাজিরা ও কাজের সময় সমন্বয় করা হয়েছে!', 'success');
       setTimeout(() => {
         handleCloseAdjustModal();
       }, 700);
     } catch (err) {
-      console.error('Attendance adjustment error:', err);
+      setAdjustErrorMsg(getFriendlyErrorMessage(err, 'হাজিরা সমন্বয় করা যায়নি।'));
     } finally {
       setIsAdjustingSubmitting(false);
     }
@@ -941,12 +1092,12 @@ export default function UsersModal({
   // এক ক্লিকে সকল অসমাপ্ত শিফট অটো-ক্লোজ ও কাট-অফ
   const handleAutoClosePendingShifts = () => {
     const updated = applyAutoShiftCutoffLocally(attendanceRecords);
-    setAttendanceRecords(updated);
+    updateAttendanceState(updated);
     if (settings?.apiUrl && settings.apiUrl.trim()) {
       fetchAttendance(settings.apiUrl, selectedAttendanceDate).then(rem => {
         if (Array.isArray(rem) && rem.length > 0) {
           const synced = syncAttendanceWithRemote(rem);
-          setAttendanceRecords(synced);
+          updateAttendanceState(synced);
         }
       }).catch(e => console.warn(e));
     }
@@ -1043,6 +1194,11 @@ export default function UsersModal({
         {/* =========================================================================
             ২. ইন্টারঅ্যাক্টিভ KPI ফিল্টার ড্যাশবোর্ড
             ========================================================================= */}
+        {isLoading && users.length === 0 ? (
+          <div className="p-3 sm:p-3.5 bg-[#FAFAFA] border-b border-neutral-200/80 shrink-0">
+            <KpiSkeletonStrip count={5} />
+          </div>
+        ) : (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3 sm:p-3.5 bg-[#FAFAFA] border-b border-neutral-200/80 shrink-0">
           
           {/* কার্ড ১: মোট সক্রিয় কর্মী */}
@@ -1149,6 +1305,7 @@ export default function UsersModal({
           </div>
 
         </div>
+        )}
 
         {/* =========================================================================
             ৩. প্রধান নেভিগেশন ট্যাব
@@ -1241,6 +1398,60 @@ export default function UsersModal({
             ========================================================================= */}
         <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 bg-[#FAFAFA]">
           
+          {/* নতুন স্টাফ তৈরি শেষে ১-ক্লিক লগইন তথ্য কপি / WhatsApp ব্যানার */}
+          {recentlyCreatedCreds && !isFormOpen && (
+            <div className="mb-4 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 text-xs">
+                <p className="font-semibold text-[#15803D] flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>নতুন অ্যাকাউন্ট তৈরি হয়েছে — '{recentlyCreatedCreds.FullName}' ({recentlyCreatedCreds.Role})</span>
+                </p>
+                <p className="text-[11px] font-mono text-[#111111]">
+                  লগইন: {recentlyCreatedCreds.Phone || recentlyCreatedCreds.Email} • PIN: {recentlyCreatedCreds.PIN}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const text = `${storeName} লগইন তথ্য\nলিংক: ${window.location.origin}\nরোল: ${recentlyCreatedCreds.Role}\nমোবাইল/ইমেইল: ${recentlyCreatedCreds.Phone || recentlyCreatedCreds.Email}\nPIN: ${recentlyCreatedCreds.PIN}`;
+                    navigator.clipboard?.writeText(text);
+                    notifyToast('লগইন তথ্য ক্লিপবোর্ডে কপি হয়েছে!', 'success');
+                  }}
+                  className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-md bg-white border border-emerald-300 hover:bg-emerald-100 text-[#111111] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>তথ্য কপি করুন</span>
+                </button>
+                {recentlyCreatedCreds.Phone && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = String(recentlyCreatedCreds.Phone).replace(/\D/g, '');
+                      const formatted = clean.startsWith('880') ? clean : (clean.startsWith('0') ? '88' + clean : '880' + clean);
+                      const msg = encodeURIComponent(
+                        `আসসালামু আলাইকুম ${recentlyCreatedCreds.FullName},\n${storeName}-এ আপনার ${recentlyCreatedCreds.Role} অ্যাকাউন্ট তৈরি হয়েছে।\nলগইন লিংক: ${window.location.origin}\nমোবাইল: ${recentlyCreatedCreds.Phone}\nPIN: ${recentlyCreatedCreds.PIN}`
+                      );
+                      window.open(`https://wa.me/${formatted}?text=${msg}`, '_blank');
+                    }}
+                    className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-md bg-[#15803D] hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>WhatsApp-এ পাঠান</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRecentlyCreatedCreds(null)}
+                  aria-label="ব্যানার বন্ধ করুন"
+                  className="min-h-[44px] sm:min-h-[36px] min-w-[44px] sm:min-w-[36px] p-1.5 rounded-md hover:bg-emerald-100 text-[#525252] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* -----------------------------------------------------------------
               ফর্ম মোড: নতুন ইউজার তৈরি বা এডিট
               ----------------------------------------------------------------- */}
@@ -1381,9 +1592,11 @@ export default function UsersModal({
                           type="text"
                           placeholder="যেমন: মোঃ রফিকুল ইসলাম"
                           value={formData.FullName}
-                          onChange={(e) => setFormData(prev => ({ ...prev, FullName: e.target.value }))}
+                          aria-invalid={Boolean(formError && !String(formData.FullName || '').trim())}
+                          onChange={(e) => { setFormData(prev => ({ ...prev, FullName: e.target.value })); if (formError) setFormError(''); }}
                           className="w-full min-h-[44px] sm:min-h-[36px] px-3 py-2 text-sm rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F172A]/10 focus:border-[#0F172A]"
                         />
+                        {formError && !String(formData.FullName || '').trim() && <FieldError message={formError} />}
                       </div>
 
                       <div>
@@ -1394,9 +1607,11 @@ export default function UsersModal({
                           type="tel"
                           placeholder="017XXXXXXXX"
                           value={formData.Phone}
-                          onChange={(e) => setFormData(prev => ({ ...prev, Phone: e.target.value }))}
+                          aria-invalid={Boolean(formError && !String(formData.Phone || '').trim() && !String(formData.Email || '').trim())}
+                          onChange={(e) => { setFormData(prev => ({ ...prev, Phone: e.target.value })); if (formError) setFormError(''); }}
                           className="w-full min-h-[44px] sm:min-h-[36px] px-3 py-2 text-sm rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F172A]/10 focus:border-[#0F172A] font-mono tabular-nums"
                         />
+                        {formError && !String(formData.Phone || '').trim() && !String(formData.Email || '').trim() && <FieldError message={formError} />}
                       </div>
                     </div>
 
@@ -1432,9 +1647,11 @@ export default function UsersModal({
                           maxLength={6}
                           placeholder="যেমন: 1234"
                           value={formData.PIN}
-                          onChange={(e) => setFormData(prev => ({ ...prev, PIN: e.target.value }))}
+                          aria-invalid={Boolean(formError && String(formData.PIN || '').trim().length < 4)}
+                          onChange={(e) => { setFormData(prev => ({ ...prev, PIN: e.target.value })); if (formError) setFormError(''); }}
                           className="w-full min-h-[44px] sm:min-h-[36px] px-3 py-2 text-sm font-mono tabular-nums font-semibold text-[#111111] rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F172A]/10 focus:border-[#0F172A]"
                         />
+                        {formError && String(formData.PIN || '').trim().length < 4 && <FieldError message="কমপক্ষে ৪ ডিজিটের পিন দিন।" />}
                       </div>
 
                       <div>
@@ -1690,32 +1907,52 @@ export default function UsersModal({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {PERMISSION_DEFINITIONS.map(p => {
-                        const isGranted = formData.Permissions.includes(p.id);
-                        return (
-                          <div
-                            key={p.id}
-                            onClick={() => handleTogglePermission(p.id)}
-                            className={`p-3 rounded-lg border transition-colors cursor-pointer flex items-start space-x-3 ${
-                              isGranted
-                                ? 'bg-[#F5F5F5] border-[#0F172A] text-[#111111]'
-                                : 'bg-white border-neutral-200/80 text-[#525252] hover:bg-[#FAFAFA]'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isGranted}
-                              onChange={() => {}}
-                              className="mt-0.5 rounded text-[#0F172A] focus:ring-[#0F172A] cursor-pointer"
-                            />
-                            <div>
-                              <p className="text-xs font-semibold text-[#111111]">{p.label}</p>
-                              <p className="text-[11px] text-[#525252] mt-0.5 leading-relaxed">{p.desc}</p>
-                            </div>
+                    <div className="space-y-4">
+                      {[
+                        {
+                          key: 'modules',
+                          title: '১. মডিউল ও পেজ অ্যাক্সেস (কোন কোন পেজে ঢুকতে পারবে)',
+                          items: MODULE_PERMISSION_DEFINITIONS,
+                        },
+                        {
+                          key: 'actions',
+                          title: '২. বিশেষ অ্যাকশন ও ডাটা অনুমতি (কী কী করতে/দেখতে পারবে)',
+                          items: ACTION_PERMISSION_DEFINITIONS,
+                        },
+                      ].map((group) => (
+                        <div key={group.key}>
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#525252] mb-2">
+                            {group.title}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {group.items.map((p) => {
+                              const isGranted = formData.Permissions.includes(p.id);
+                              return (
+                                <div
+                                  key={p.id}
+                                  onClick={() => handleTogglePermission(p.id)}
+                                  className={`p-3 rounded-lg border transition-colors cursor-pointer flex items-start space-x-3 ${
+                                    isGranted
+                                      ? 'bg-[#F5F5F5] border-[#0F172A] text-[#111111]'
+                                      : 'bg-white border-neutral-200/80 text-[#525252] hover:bg-[#FAFAFA]'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isGranted}
+                                    onChange={() => {}}
+                                    className="mt-0.5 rounded text-[#0F172A] focus:ring-[#0F172A] cursor-pointer"
+                                  />
+                                  <div>
+                                    <p className="text-xs font-semibold text-[#111111]">{p.label}</p>
+                                    <p className="text-[11px] text-[#525252] mt-0.5 leading-relaxed">{p.desc}</p>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -1786,7 +2023,7 @@ export default function UsersModal({
 
                   <button
                     type="button"
-                    onClick={() => setSelectedAttendanceDate(new Date().toISOString().split('T')[0])}
+                    onClick={() => setSelectedAttendanceDate(getLocalDateYYYYMMDD())}
                     className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 text-xs font-semibold bg-[#F5F5F5] hover:bg-neutral-200 border border-neutral-200/80 text-[#111111] rounded-md cursor-pointer"
                   >
                     আজ
@@ -1823,8 +2060,86 @@ export default function UsersModal({
                 </div>
               </div>
 
-              {/* হাজিরা টেবিল */}
-              <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
+              {/* মোবাইল হাজিরা কার্ড (< md) */}
+              <div className="md:hidden space-y-2.5">
+                {users
+                  .filter(u => u.Role !== 'Customer')
+                  .map(u => {
+                    const targetDate = selectedAttendanceDate;
+                    const att = attendanceRecords.find(r => String(r.UserID).trim() === String(u.UserID).trim() && r.Date === targetDate);
+                    const isPresent = Boolean(att && att.ClockIn);
+                    const isClockedOut = Boolean(att && att.ClockOut);
+                    const durationStr = getShiftDuration(att?.ClockIn, att?.ClockOut, att?.Status, targetDate);
+
+                    return (
+                      <div key={`att-mob-${u.UserID}`} className="bg-white rounded-lg border border-neutral-200/80 p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-xs text-[#111111] truncate">{u.FullName} <span className="text-[#737373] font-normal">({u.Role})</span></p>
+                            <p className="text-[11px] font-mono text-[#737373]">{u.Phone || `#${u.UserID}`}</p>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border shrink-0 ${
+                            att?.Status === 'AutoClosed'
+                              ? 'bg-[#F5F5F5] text-[#525252] border-neutral-200/80'
+                              : isPresent && !isClockedOut
+                                ? 'bg-emerald-50 text-[#15803D] border-emerald-200'
+                                : isPresent && isClockedOut
+                                  ? 'bg-amber-50 text-[#B45309] border-amber-200'
+                                  : 'bg-[#F5F5F5] text-[#525252] border-neutral-200/80'
+                          }`}>
+                            {att?.Status === 'AutoClosed' ? 'অটো-ক্লোজড' : isPresent && !isClockedOut ? 'ডিউটিতে আছেন' : isPresent && isClockedOut ? 'শিফট শেষ' : 'অনুপস্থিত'}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums pt-2 border-t border-neutral-200/60">
+                          <div>
+                            <span className="text-[#737373] block text-[10px]">প্রবেশ</span>
+                            <span className="font-semibold text-[#15803D]">{att?.ClockIn ? new Date(att.ClockIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#737373] block text-[10px]">প্রস্থান</span>
+                            <span className="font-semibold text-[#B45309]">{att?.ClockOut ? new Date(att.ClockOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#737373] block text-[10px]">কাজের সময়</span>
+                            <span className="font-semibold text-[#111111]">{durationStr}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 pt-2 border-t border-neutral-200/60">
+                          {!isPresent ? (
+                            <button
+                              type="button"
+                              onClick={() => handleStaffClockIn(u)}
+                              className="flex-1 min-h-[44px] px-3 py-1.5 rounded-md bg-[#15803D] text-white font-semibold text-xs cursor-pointer"
+                            >
+                              ক্লক-ইন
+                            </button>
+                          ) : !isClockedOut && att?.Status !== 'AutoClosed' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleStaffClockOut(u)}
+                              className="flex-1 min-h-[44px] px-3 py-1.5 rounded-md bg-[#B45309] text-white font-semibold text-xs cursor-pointer"
+                            >
+                              ক্লক-আউট
+                            </button>
+                          ) : (
+                            <span className="flex-1 text-xs text-[#737373] font-semibold">শিফট সমাপ্ত</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAdjustModal(u, att)}
+                            className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-md bg-[#F5F5F5] border border-neutral-200/80 text-[#111111] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>সমন্বয়</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+
+              {/* হাজিরা টেবিল (ডেস্কটপ) */}
+              <div className="hidden md:block bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="sticky top-0 z-10">
@@ -1979,8 +2294,66 @@ export default function UsersModal({
                 </div>
               </div>
 
-              {/* পে-রোল টেবিল */}
-              <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
+              {/* মোবাইল পে-রোল কার্ড (< md) */}
+              <div className="md:hidden space-y-2.5">
+                {users
+                  .filter(u => u.Role !== 'Customer')
+                  .map(user => {
+                    const salesM = getStaffSalesMetrics(user);
+                    const sal = getStaffSalaryMetrics(user, salesM.commissionEarned);
+                    return (
+                      <div key={`pay-mob-${user.UserID}`} className="bg-white rounded-lg border border-neutral-200/80 p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-xs text-[#111111] truncate">{user.FullName}</p>
+                            <p className="text-[11px] font-mono text-[#737373]">{user.Role} • #{user.UserID?.slice(-6)}</p>
+                          </div>
+                          <div className="text-right font-mono tabular-nums">
+                            <span className="text-[10px] text-[#737373] block">অবশিষ্ট বকেয়া</span>
+                            <span className="text-sm font-bold text-[#111111]">{currencySymbol}{sal.balanceDue.toLocaleString('en-IN')}</span>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums pt-2 border-t border-neutral-200/60">
+                          <div>
+                            <span className="text-[#737373] block text-[10px]">মূল বেতন</span>
+                            <span className="font-semibold text-[#111111]">{sal.baseSalary > 0 ? `${currencySymbol}${sal.baseSalary.toLocaleString('en-IN')}` : '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#737373] block text-[10px]">কমিশন</span>
+                            <span className="font-semibold text-[#15803D]">{currencySymbol}{salesM.commissionEarned.toLocaleString('en-IN')}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#737373] block text-[10px]">প্রদত্ত/অগ্রিম</span>
+                            <span className="font-semibold text-[#B45309]">{currencySymbol}{sal.paidThisMonth.toLocaleString('en-IN')}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 pt-2 border-t border-neutral-200/60">
+                          {typeof onOpenPaySalary === 'function' && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenPaySalary(user, sal.balanceDue)}
+                              className="flex-1 min-h-[44px] px-3 py-1.5 rounded-md bg-emerald-50 border border-emerald-200/80 text-[#15803D] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Wallet className="w-3.5 h-3.5" />
+                              <span>বেতন দিন</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStaffForPayslip(user)}
+                            className="flex-1 min-h-[44px] px-3 py-1.5 rounded-md bg-[#F5F5F5] border border-neutral-200/80 text-[#111111] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>পে-স্লিপ</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+
+              {/* পে-রোল টেবিল (ডেস্কটপ) */}
+              <div className="hidden md:block bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="sticky top-0 z-10">
@@ -1999,7 +2372,7 @@ export default function UsersModal({
                         .filter(u => u.Role !== 'Customer')
                         .map(user => {
                           const salesM = getStaffSalesMetrics(user);
-                          const sal = getStaffSalaryMetrics(user);
+                          const sal = getStaffSalaryMetrics(user, salesM.commissionEarned);
 
                           return (
                             <tr key={user.UserID} className="hover:bg-[#FAFAFA] transition-colors">
@@ -2034,11 +2407,25 @@ export default function UsersModal({
                               </td>
 
                               <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#111111]">
-                                {currencySymbol}{sal.balanceDue.toLocaleString('en-IN')}
+                                <div>{currencySymbol}{sal.balanceDue.toLocaleString('en-IN')}</div>
+                                {salesM.commissionEarned > 0 && (
+                                  <span className="text-[10px] font-normal text-[#737373]">(বেতন + কমিশন নিট)</span>
+                                )}
                               </td>
 
                               <td className="py-3 px-4 text-center">
                                 <div className="flex items-center justify-center space-x-1.5">
+                                  {typeof onOpenPaySalary === 'function' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenPaySalary(user, sal.balanceDue)}
+                                      className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-[#15803D] font-semibold text-[11px] flex items-center space-x-1 cursor-pointer transition-colors"
+                                      title="সরাসরি বেতন বা অগ্রিম পরিশোধ করুন"
+                                    >
+                                      <Wallet className="w-3 h-3" />
+                                      <span>বেতন দিন</span>
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => setSelectedStaffForPayslip(user)}
@@ -2073,7 +2460,7 @@ export default function UsersModal({
             <div className="space-y-4">
               
               {/* সার্চ ও ফিল্টার বার */}
-              <div className="bg-white p-3 sm:p-3.5 rounded-lg border border-slate-200 shadow-xs flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between">
+              <div className="bg-white p-3 sm:p-3.5 rounded-lg border border-slate-200 flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between">
                 
                 {/* সার্চ বক্স */}
                 <div className="relative flex-1 min-w-[220px]">
@@ -2165,13 +2552,24 @@ export default function UsersModal({
 
               </div>
 
-              {/* গ্রিড ভিউ */}
-              {viewMode === 'grid' ? (
+              {/* লোডিং ও ফাঁকা অবস্থা অথবা গ্রিড/টেবিল ভিউ */}
+              {isLoading && users.length === 0 ? (
+                <TableSkeletonRows rows={6} cols={7} />
+              ) : filteredUsers.length === 0 ? (
+                <EmptyState
+                  icon={Users}
+                  title={activeMainTab === 'customers' ? 'কোনো অনলাইন গ্রাহক পাওয়া যায়নি' : 'কোনো স্টাফ বা ব্যবহারকারী পাওয়া যায়নি'}
+                  description="সার্চ বা ফিল্টার পরিবর্তন করুন অথবা নতুন ব্যবহারকারী যোগ করুন।"
+                  actionLabel={activeMainTab === 'customers' ? 'নতুন গ্রাহক যোগ করুন' : 'নতুন স্টাফ যোগ করুন'}
+                  onAction={() => handleOpenNewUserForm(activeMainTab === 'customers' ? 'Customer' : 'Salesman')}
+                />
+              ) : viewMode === 'grid' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {filteredUsers.map((user) => {
                     const roleDef = ROLES.find(r => r.id === user.Role) || ROLES[3];
                     const salesM = getStaffSalesMetrics(user);
-                    const salaryM = getStaffSalaryMetrics(user);
+                    const salaryM = getStaffSalaryMetrics(user, salesM.commissionEarned);
+                    const custM = user.Role === 'Customer' ? getOnlineCustomerMetrics(user) : null;
                     const isRevealed = revealedPinId === user.UserID;
                     const isInactive = user.Status === 'Inactive';
                     const duty = getStaffDutyStatus(user);
@@ -2179,7 +2577,7 @@ export default function UsersModal({
                     return (
                       <div
                         key={user.UserID}
-                        className={`bg-white rounded-lg border p-4 shadow-xs transition-all flex flex-col justify-between ${
+                        className={`bg-white rounded-lg border p-4 transition-colors flex flex-col justify-between ${
                           isInactive ? 'border-red-200 bg-red-50/20 opacity-80' : 'border-slate-200'
                         }`}
                       >
@@ -2187,7 +2585,7 @@ export default function UsersModal({
                           {/* কার্ড হেডার: ছবি, নাম, পদবী ও লাইভ ডিউটি স্ট্যাটাস */}
                           <div className="flex items-start justify-between">
                             <div className="flex items-center space-x-3">
-                              <div className={`w-12 h-12 rounded-md bg-[#0F172A] text-white font-bold text-lg flex items-center justify-center overflow-hidden shrink-0 shadow-xs border border-white`}>
+                              <div className="w-12 h-12 rounded-md bg-[#0F172A] text-white font-bold text-lg flex items-center justify-center overflow-hidden shrink-0 border border-white">
                                 {user.AvatarUrl ? (
                                   <img src={formatImageUrl(user.AvatarUrl)} alt="" className="w-full h-full object-cover" />
                                 ) : (
@@ -2285,8 +2683,8 @@ export default function UsersModal({
                             </div>
                           </div>
 
-                          {/* ফাইন্যান্স ও সেলস মেট্রিক্স স্ট্রিপ (যদি কাস্টমার না হয়) */}
-                          {user.Role !== 'Customer' && (
+                          {/* ফাইন্যান্স ও সেলস মেট্রিক্স স্ট্রিপ (স্টাফ vs অনলাইন গ্রাহক) */}
+                          {user.Role !== 'Customer' ? (
                             <div className="mt-3 p-2.5 rounded-md bg-slate-50 border border-slate-200/80 grid grid-cols-2 gap-2 text-[11px]">
                               <div>
                                 <span className="text-slate-400 block text-[10px]">মোট বিক্রি</span>
@@ -2309,6 +2707,21 @@ export default function UsersModal({
                                     বকেয়া: {currencySymbol}{salaryM.balanceDue.toLocaleString('en-IN')}
                                   </span>
                                 )}
+                              </div>
+                            </div>
+                          ) : custM && (
+                            <div className="mt-3 p-2.5 rounded-md bg-[#FAFAFA] border border-neutral-200/80 grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                              <div>
+                                <span className="text-[#737373] block text-[10px]">মোট অর্ডার</span>
+                                <span className="font-bold text-[#111111]">{custM.orderCount} টি</span>
+                              </div>
+                              <div>
+                                <span className="text-[#737373] block text-[10px]">মোট খরচ</span>
+                                <span className="font-bold text-[#15803D]">{currencySymbol}{custM.totalSpent.toLocaleString('en-IN')}</span>
+                              </div>
+                              <div>
+                                <span className="text-[#737373] block text-[10px]">বর্তমান বাকি</span>
+                                <span className={`font-bold ${custM.currentDue > 0 ? 'text-[#B91C1C]' : 'text-[#111111]'}`}>{currencySymbol}{custM.currentDue.toLocaleString('en-IN')}</span>
                               </div>
                             </div>
                           )}
@@ -2386,17 +2799,7 @@ export default function UsersModal({
                                   icon: Trash2,
                                   destructive: true,
                                   hidden: user.Role === 'Admin' || !onDeleteUser,
-                                  onClick: async () => {
-                                    const confirmed = await askConfirm({
-                                      title: 'অ্যাকাউন্ট মুছে ফেলুন',
-                                      message: `আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`,
-                                      confirmLabel: 'মুছে ফেলুন',
-                                      isDestructive: true,
-                                    });
-                                    if (confirmed) {
-                                      onDeleteUser(user.UserID);
-                                    }
-                                  },
+                                  onClick: () => handleDeleteStaffWithCheck(user),
                                 },
                               ]}
                             />
@@ -2471,17 +2874,7 @@ export default function UsersModal({
                                   icon: Trash2,
                                   destructive: true,
                                   hidden: user.Role === 'Admin' || !onDeleteUser,
-                                  onClick: async () => {
-                                    const confirmed = await askConfirm({
-                                      title: 'অ্যাকাউন্ট মুছে ফেলুন',
-                                      message: `আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`,
-                                      confirmLabel: 'মুছে ফেলুন',
-                                      isDestructive: true,
-                                    });
-                                    if (confirmed) {
-                                      onDeleteUser(user.UserID);
-                                    }
-                                  },
+                                  onClick: () => handleDeleteStaffWithCheck(user),
                                 },
                               ]}
                             />
@@ -2491,7 +2884,7 @@ export default function UsersModal({
                     })}
                   </div>
 
-                  <div className="hidden md:block bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
+                  <div className="hidden md:block bg-white rounded-lg border border-slate-200 overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead className="sticky top-0 z-10">
@@ -2608,17 +3001,7 @@ export default function UsersModal({
                                         icon: Trash2,
                                         destructive: true,
                                         hidden: user.Role === 'Admin' || !onDeleteUser,
-                                        onClick: async () => {
-                                          const confirmed = await askConfirm({
-                                            title: 'অ্যাকাউন্ট মুছে ফেলুন',
-                                            message: `আপনি কি নিশ্চিত যে '${user.FullName}' একাউন্টটি মুছে ফেলতে চান?`,
-                                            confirmLabel: 'মুছে ফেলুন',
-                                            isDestructive: true,
-                                          });
-                                          if (confirmed) {
-                                            onDeleteUser(user.UserID);
-                                          }
-                                        },
+                                        onClick: () => handleDeleteStaffWithCheck(user),
                                       },
                                     ]}
                                   />
@@ -2649,7 +3032,7 @@ export default function UsersModal({
           </p>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-md font-semibold cursor-pointer shadow-2xs"
+            className="min-h-[44px] sm:min-h-[36px] px-4 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-md font-semibold cursor-pointer"
           >
             বন্ধ করুন
           </button>
@@ -2692,7 +3075,7 @@ export default function UsersModal({
                 </div>
 
                 {/* ছবি */}
-                <div className="w-20 h-20 rounded-full border-2 border-[#0F172A] p-0.5 mb-2 shadow-xs overflow-hidden bg-slate-50 flex items-center justify-center">
+                <div className="w-20 h-20 rounded-full border-2 border-[#0F172A] p-0.5 mb-2 overflow-hidden bg-slate-50 flex items-center justify-center">
                   {selectedStaffForIdCard.AvatarUrl ? (
                     <img src={formatImageUrl(selectedStaffForIdCard.AvatarUrl)} alt="" className="w-full h-full rounded-full object-cover" />
                   ) : (
@@ -2726,14 +3109,45 @@ export default function UsersModal({
                   )}
                 </div>
 
-                {/* আসল স্ক্যানযোগ্য QR Code */}
+                {/* আসল স্ক্যানযোগ্য QR Code (অফলাইন SVG ম্যাট্রিক্স ফলব্যাক সহ) */}
                 <div className="mt-2.5 flex flex-col items-center">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(`STAFF:${selectedStaffForIdCard.UserID}|${selectedStaffForIdCard.FullName}|${selectedStaffForIdCard.Role}|${selectedStaffForIdCard.Phone}`)}`}
-                    alt="Staff QR"
-                    className="w-16 h-16 rounded-lg border border-slate-200 p-1 bg-white shadow-2xs"
-                  />
-                  <span className="text-[9px] text-slate-400 font-mono mt-0.5">স্মার্ট স্ক্যান ভেরিফাইড</span>
+                  {!qrImageFailed && (typeof navigator === 'undefined' || navigator.onLine !== false) ? (
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(`STAFF:${selectedStaffForIdCard.UserID}|${selectedStaffForIdCard.FullName}|${selectedStaffForIdCard.Role}|${selectedStaffForIdCard.Phone}`)}`}
+                      alt="Staff QR"
+                      onError={() => setQrImageFailed(true)}
+                      className="w-16 h-16 rounded-lg border border-slate-200 p-1 bg-white"
+                    />
+                  ) : (
+                    <svg
+                      viewBox="0 0 25 25"
+                      className="w-16 h-16 rounded-md border border-slate-200 p-1 bg-white"
+                      aria-label="Offline Staff Verification Matrix"
+                    >
+                      <rect x="0" y="0" width="25" height="25" fill="#FFFFFF" />
+                      <rect x="1" y="1" width="7" height="7" fill="#0F172A" />
+                      <rect x="2" y="2" width="5" height="5" fill="#FFFFFF" />
+                      <rect x="3" y="3" width="3" height="3" fill="#0F172A" />
+                      <rect x="17" y="1" width="7" height="7" fill="#0F172A" />
+                      <rect x="18" y="2" width="5" height="5" fill="#FFFFFF" />
+                      <rect x="19" y="3" width="3" height="3" fill="#0F172A" />
+                      <rect x="1" y="17" width="7" height="7" fill="#0F172A" />
+                      <rect x="2" y="18" width="5" height="5" fill="#FFFFFF" />
+                      <rect x="3" y="19" width="3" height="3" fill="#0F172A" />
+                      {Array.from({ length: 36 }).map((_, idx) => {
+                        const seed = String(selectedStaffForIdCard.UserID || 'STAFF') + String(selectedStaffForIdCard.Phone || '');
+                        const code = seed.charCodeAt(idx % seed.length) + idx * 7;
+                        if (code % 2 !== 0) return null;
+                        const x = 9 + (idx % 6) * 2;
+                        const y = 9 + Math.floor(idx / 6) * 2;
+                        if (x > 22 || y > 22) return null;
+                        return <rect key={idx} x={x} y={y} width="1.5" height="1.5" fill="#0F172A" />;
+                      })}
+                    </svg>
+                  )}
+                  <span className="text-[9px] text-slate-400 font-mono mt-0.5">
+                    স্মার্ট ভেরিফাইড • #{selectedStaffForIdCard.UserID?.slice(-6)}
+                  </span>
                 </div>
               </div>
 
@@ -2781,7 +3195,7 @@ export default function UsersModal({
               </button>
               <button
                 onClick={() => window.print()}
-                className="px-4 py-1.5 bg-[#0F172A] hover:bg-[#0F172A] text-white rounded-lg text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-sm"
+                className="min-h-[44px] sm:min-h-[36px] px-4 py-1.5 bg-[#0F172A] hover:bg-slate-800 text-white rounded-md text-xs font-bold flex items-center space-x-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>আইডি কার্ড প্রিন্ট করুন</span>
@@ -2816,7 +3230,7 @@ export default function UsersModal({
             <div className="p-6 bg-slate-50 overflow-y-auto max-h-[75vh]">
               <div
                 id="printable-payslip"
-                className="bg-white rounded-md border border-slate-300 p-5 shadow-xs font-sans text-xs space-y-4"
+                className="bg-white rounded-md border border-slate-300 p-5 font-sans text-xs space-y-4"
               >
                 {/* স্লিপ হেডার */}
                 <div className="text-center border-b border-slate-200 pb-3">
@@ -2850,9 +3264,9 @@ export default function UsersModal({
                 {/* হিসাব টেবিল */}
                 {(() => {
                   const salesM = getStaffSalesMetrics(selectedStaffForPayslip);
-                  const sal = getStaffSalaryMetrics(selectedStaffForPayslip);
+                  const sal = getStaffSalaryMetrics(selectedStaffForPayslip, salesM.commissionEarned);
                   const grossEarnings = sal.baseSalary + salesM.commissionEarned;
-                  const netPayable = Math.max(0, grossEarnings - sal.paidThisMonth);
+                  const netPayable = sal.balanceDue;
 
                   return (
                     <div className="space-y-3">
@@ -2919,7 +3333,7 @@ export default function UsersModal({
               </button>
               <button
                 onClick={() => window.print()}
-                className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-sm"
+                className="min-h-[44px] sm:min-h-[36px] px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-md text-xs font-bold flex items-center space-x-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>রসিদ প্রিন্ট করুন</span>
@@ -3006,7 +3420,8 @@ export default function UsersModal({
                     <span>চলতি মাসের বেতন ও অগ্রিম (Salary Ledger)</span>
                   </h4>
                   {(() => {
-                    const sal = getStaffSalaryMetrics(selectedStaffForProfile);
+                    const profSales = getStaffSalesMetrics(selectedStaffForProfile);
+                    const sal = getStaffSalaryMetrics(selectedStaffForProfile, profSales.commissionEarned);
                     return (
                       <div className="grid grid-cols-3 gap-2 text-xs">
                         <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
@@ -3198,9 +3613,9 @@ export default function UsersModal({
                       key={preset.time}
                       type="button"
                       onClick={() => setAdjustFormData(prev => ({ ...prev, clockOutTime: preset.time, status: 'Completed' }))}
-                      className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                      className={`min-h-[44px] sm:min-h-[36px] px-2 py-1 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
                         adjustFormData.clockOutTime === preset.time
-                          ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-2xs'
+                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
                           : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
                       }`}
                     >
@@ -3242,6 +3657,8 @@ export default function UsersModal({
                 />
               </div>
 
+              {adjustErrorMsg && <FieldError message={adjustErrorMsg} />}
+
               {adjustSuccessMsg && (
                 <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-md text-emerald-700 text-xs font-semibold flex items-center space-x-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -3255,7 +3672,7 @@ export default function UsersModal({
               <button
                 type="button"
                 onClick={handleCloseAdjustModal}
-                className="px-4 py-2 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] px-4 py-2 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
               >
                 বাতিল
               </button>

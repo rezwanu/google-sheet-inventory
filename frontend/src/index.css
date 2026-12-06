@@ -296,6 +296,8 @@ html.dark .text-\[\#0F172A\] {
   #printable-expense-voucher *,
   #printable-staff-id-card,
   #printable-staff-id-card *,
+  #printable-payslip,
+  #printable-payslip *,
   #money-receipt-print,
   #money-receipt-print *,
   #printable-customer-statement,
@@ -312,6 +314,7 @@ html.dark .text-\[\#0F172A\] {
   #printable-eod-slip,
   #printable-expense-voucher,
   #printable-staff-id-card,
+  #printable-payslip,
   #money-receipt-print,
   #printable-customer-statement {
     position: absolute !important;

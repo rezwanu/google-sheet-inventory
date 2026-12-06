@@ -29,11 +29,12 @@ export default function AdminPinModal({
 
   if (!isOpen) return null;
 
-  // অ্যাডমিন ব্যবহারকারীদের পিন তালিকা
+  // শুধুমাত্র সক্রিয় অ্যাডমিন ব্যবহারকারীদের পিন তালিকা
   const adminUsers = (Array.isArray(users) ? users : []).filter(
     (u) => {
-      const r = String(u.Role || u.role || '').toLowerCase();
-      return r === 'admin' || r === 'owner' || r === 'মালিক';
+      const r = String(u.Role || u.role || '').trim().toLowerCase();
+      const status = String(u.Status || u.status || 'Active').trim().toLowerCase();
+      return status !== 'inactive' && (r === 'admin' || r === 'owner' || r === 'মালিক');
     }
   );
 

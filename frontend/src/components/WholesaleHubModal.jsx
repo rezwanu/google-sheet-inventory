@@ -122,6 +122,7 @@ export default function WholesaleHubModal({
   bankAccounts = [],
   settings = {},
   activeUser = null,
+  isPinAuthorized = false,
   currencySymbol = '৳',
   storeName = 'Enterprise POS',
   onSaveCustomer,
@@ -143,8 +144,8 @@ export default function WholesaleHubModal({
     else notifyToast(msg, type, opts);
   };
 
-  const showCost = canViewCostPrice(activeUser);
-  const showProfit = canViewProfit(activeUser);
+  const showCost = canViewCostPrice(activeUser, isPinAuthorized);
+  const showProfit = canViewProfit(activeUser, isPinAuthorized);
 
   const [activeTab, setActiveTab] = useState('parties'); // 'parties' | 'create_challan' | 'invoices' | 'price_sheet'
 

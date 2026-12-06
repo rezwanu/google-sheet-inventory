@@ -23,10 +23,12 @@ import {
   X,
   Receipt,
   Sun,
-  Moon
+  Moon,
+  Clock
 } from 'lucide-react';
 import StoreLogo from './StoreLogo';
 import { formatImageUrl } from '../services/storage';
+import { isAdminUser, isStaffUser, canAccessView, getFirstAllowedView } from '../utils/permissionUtils';
 
 /**
  * Minimal Utilitarian Top Bar (Linear & Stripe Style)
@@ -42,6 +44,7 @@ export default function Navbar({
   onSync,
   onOpenSettingsModal,
   onOpenUsersModal,
+  onOpenSelfService,
   onOpenAuthModal,
   onOpenCustomerOrdersModal,
   onSwitchToCustomerMode,
@@ -75,7 +78,9 @@ export default function Navbar({
 
   const isLoggedIn = Boolean(activeUser && activeUser.Role && activeUser.UserID !== 'USER-GUEST');
   const isCustomer = isLoggedIn && activeUser.Role === 'Customer';
-  const isAdmin = isLoggedIn && ['Admin', 'Cashier', 'Manager', 'Salesman', 'Staff'].includes(activeUser.Role);
+  const isTrueAdmin = isLoggedIn && isAdminUser(activeUser);
+  const isAdmin = isStaffUser(activeUser); // টপ নেভিগেশন স্টাফ টুলবারের জন্য
+  const canSeeInvoiceSearch = isTrueAdmin || canAccessView(activeUser, 'orders') || canAccessView(activeUser, 'pos');
   const currencySymbol = settings?.CurrencySymbol || '৳';
 
   useEffect(() => {
@@ -120,7 +125,7 @@ export default function Navbar({
       })
       .slice(0, 5);
 
-    const matchedSales = isAdmin
+    const matchedSales = canSeeInvoiceSearch
       ? (Array.isArray(salesHistory) ? salesHistory : [])
           .filter((s) => {
             const inv = String(s.invoiceNo || s.InvoiceNumber || s.id || '').toLowerCase();
@@ -131,7 +136,7 @@ export default function Navbar({
       : [];
 
     return { products: matchedProducts, sales: matchedSales };
-  }, [globalQuery, searchCategory, products, salesHistory, isAdmin]);
+  }, [globalQuery, searchCategory, products, salesHistory, isAdmin, canSeeInvoiceSearch]);
 
   const handleNewSale = () => {
     if (onNavigate) onNavigate('pos');
@@ -166,7 +171,7 @@ export default function Navbar({
 
           <button
             type="button"
-            onClick={() => onNavigate && onNavigate(isAdmin ? 'overview' : 'pos')}
+            onClick={() => onNavigate && onNavigate(isAdmin ? getFirstAllowedView(activeUser) : 'pos')}
             className="flex items-center gap-2 text-left cursor-pointer group min-w-0"
           >
             <StoreLogo
@@ -509,18 +514,33 @@ export default function Navbar({
                         </>
                       ) : (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsUserMenuOpen(false);
-                              if (onNavigate) onNavigate('settings');
-                              else if (onOpenSettingsModal) onOpenSettingsModal();
-                            }}
-                            className="w-full text-left px-2.5 py-2 rounded-sm hover:bg-neutral-100 text-[#111111] flex items-center gap-2 cursor-pointer"
-                          >
-                            <Settings className="w-3.5 h-3.5 text-[#525252]" />
-                            <span>সেটিংস (White-Label)</span>
-                          </button>
+                          {onOpenSelfService && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsUserMenuOpen(false);
+                                onOpenSelfService();
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-sm hover:bg-neutral-100 text-[#111111] flex items-center gap-2 cursor-pointer"
+                            >
+                              <Clock className="w-3.5 h-3.5 text-[#15803D]" />
+                              <span>আমার হাজিরা ও PIN</span>
+                            </button>
+                          )}
+                          {isTrueAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsUserMenuOpen(false);
+                                if (onNavigate) onNavigate('settings');
+                                else if (onOpenSettingsModal) onOpenSettingsModal();
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-sm hover:bg-neutral-100 text-[#111111] flex items-center gap-2 cursor-pointer"
+                            >
+                              <Settings className="w-3.5 h-3.5 text-[#525252]" />
+                              <span>সেটিংস (White-Label)</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -532,18 +552,20 @@ export default function Navbar({
                             <ShoppingBag className="w-3.5 h-3.5 text-[#525252]" />
                             <span>গ্রাহক স্টোর ভিউ</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsUserMenuOpen(false);
-                              if (onNavigate) onNavigate('users');
-                              else if (onOpenUsersModal) onOpenUsersModal();
-                            }}
-                            className="w-full text-left px-2.5 py-2 rounded-sm hover:bg-neutral-100 text-[#111111] flex items-center gap-2 cursor-pointer"
-                          >
-                            <Users className="w-3.5 h-3.5 text-[#525252]" />
-                            <span>ইউজার ও স্টাফ</span>
-                          </button>
+                          {isTrueAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsUserMenuOpen(false);
+                                if (onNavigate) onNavigate('users');
+                                else if (onOpenUsersModal) onOpenUsersModal();
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-sm hover:bg-neutral-100 text-[#111111] flex items-center gap-2 cursor-pointer"
+                            >
+                              <Users className="w-3.5 h-3.5 text-[#525252]" />
+                              <span>ইউজার ও স্টাফ</span>
+                            </button>
+                          )}
                         </>
                       )}
 

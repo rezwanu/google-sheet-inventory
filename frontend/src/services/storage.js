@@ -6,6 +6,31 @@
  * সংরক্ষিত থাকে এবং অফলাইনেও ক্যাশ থেকে নির্বিঘ্নে কাজ সম্পন্ন করা যায়।
  */
 
+/**
+ * বাংলাদেশ সময় (Asia/Dhaka) অনুযায়ী YYYY-MM-DD তারিখ স্ট্রিং তৈরি করে
+ * (রাত ১২টা-সকাল ৬টায় UTC তারিখ পিছিয়ে যাওয়ার বাগ প্রতিরোধে)
+ */
+export function getLocalDateYYYYMMDD(dateInput = new Date()) {
+  try {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
+    }
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(d);
+  } catch (e) {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+}
+
 const STORAGE_KEYS = {
   SETTINGS: 'pos_settings',
   PRODUCTS: 'pos_products',
@@ -1467,7 +1492,9 @@ export function normalizeSale(sale) {
   const customerEmail = String(sale.CustomerEmail || sale.customerEmail || '');
   const customerAddress = String(sale.CustomerAddress || sale.customerAddress || '');
   const customerType = String(sale.CustomerType || sale.customerType || 'Regular');
-  const cashierEmail = String(sale.CashierEmail || sale.cashierEmail || 'POS Cashier');
+  const createdBy = String(sale.CreatedBy || sale.createdBy || sale.CashierName || sale.cashierName || sale.SoldBy || '').trim();
+  const userId = String(sale.UserID || sale.userId || '').trim();
+  const cashierEmail = String(sale.CashierEmail || sale.cashierEmail || userId || createdBy || 'POS Cashier');
   const paymentMethod = String(sale.PaymentMethod || sale.paymentMethod || 'Cash');
   const status = String(sale.Status || sale.status || 'COMPLETED');
   const notes = String(sale.Notes || sale.notes || '');
@@ -1496,6 +1523,10 @@ export function normalizeSale(sale) {
     customerEmail,
     customerAddress,
     customerType,
+    createdBy,
+    CreatedBy: createdBy,
+    userId,
+    UserID: userId,
     cashierEmail,
     CashierEmail: cashierEmail,
     paymentMethod,
@@ -1707,11 +1738,20 @@ export function registerCustomerLocally({ FullName, Phone, Email, PIN, Address, 
   return newUser;
 }
 
+function normalizePhoneKey(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('880') && digits.length >= 13) return '0' + digits.slice(3);
+  if (digits.length === 10 && digits.startsWith('1')) return '0' + digits;
+  return digits;
+}
+
 /**
  * লগইন ভেরিফিকেশন (ফোন/ইমেইল এবং পিন/পাসওয়ার্ড)
  */
 export function authenticateUser({ identifier, pin, requestedRole = null }) {
   const cleanIdent = String(identifier || '').trim().toLowerCase();
+  const normIdentPhone = normalizePhoneKey(identifier);
   const cleanPin = String(pin || '').trim();
 
   if (!cleanIdent) {
@@ -1724,9 +1764,11 @@ export function authenticateUser({ identifier, pin, requestedRole = null }) {
   const users = getLocalUsers();
 
   const user = users.find((u) => {
-    const matchEmail = u.Email && String(u.Email).trim().toLowerCase() === cleanIdent;
-    const matchPhone = u.Phone && String(u.Phone).trim() === cleanIdent;
-    return (matchEmail || matchPhone);
+    const uEmail = u.Email ? String(u.Email).trim().toLowerCase() : '';
+    const uPhone = u.Phone ? String(u.Phone).trim().toLowerCase() : '';
+    const matchEmail = uEmail && uEmail === cleanIdent;
+    const matchPhone = uPhone && (uPhone === cleanIdent || (normIdentPhone && normalizePhoneKey(uPhone) === normIdentPhone));
+    return matchEmail || matchPhone;
   });
 
   if (!user) {
@@ -1797,10 +1839,18 @@ export function saveOrUpdateUserLocally(userData) {
     UpdatedAt: now,
   };
 
+  const {
+    imageBase64: _ignoredImgB64,
+    imageMimeType: _ignoredImgMime,
+    avatarBase64: _ignoredAvB64,
+    avatarMimeType: _ignoredAvMime,
+    ...safeUserData
+  } = userData;
+
   if (existingIndex >= 0) {
-    users[existingIndex] = { ...users[existingIndex], ...updatedRecord, ...userData };
+    users[existingIndex] = { ...users[existingIndex], ...safeUserData, ...updatedRecord };
   } else {
-    users.push({ ...updatedRecord, ...userData });
+    users.push({ ...safeUserData, ...updatedRecord });
   }
 
   saveLocalUsers(users);
@@ -1854,7 +1904,7 @@ export function saveLocalStaffAttendance(records) {
  */
 export function applyAutoShiftCutoffLocally(records) {
   if (!Array.isArray(records)) return [];
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getLocalDateYYYYMMDD();
   const nowMs = Date.now();
   let changed = false;
 
@@ -1928,7 +1978,7 @@ export function updateAttendanceLocally(updatedRecord) {
       UserID: userId,
       UserName: updatedRecord.FullName || updatedRecord.UserName || 'Staff',
       FullName: updatedRecord.FullName || updatedRecord.UserName || 'Staff',
-      Date: dateStr || new Date().toISOString().split('T')[0],
+      Date: dateStr || getLocalDateYYYYMMDD(),
       ClockIn: updatedRecord.ClockIn || null,
       ClockOut: updatedRecord.ClockOut || null,
       Duration: updatedRecord.Duration || '',
@@ -1946,9 +1996,9 @@ export function updateAttendanceLocally(updatedRecord) {
 export function clockInStaffLocally(userId, userName, notes = '') {
   if (!userId) return getLocalStaffAttendance();
   const records = getLocalStaffAttendance();
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalDateYYYYMMDD();
   const now = new Date().toISOString();
-  const existingIndex = records.findIndex(r => String(r.UserID).trim() === String(userId).trim() && r.Date === today);
+  const existingIndex = records.findIndex(r => String(r.UserID).trim() === String(userId).trim() && String(r.Date || '').trim() === today);
   
   if (existingIndex >= 0) {
     records[existingIndex] = {
@@ -1975,9 +2025,9 @@ export function clockInStaffLocally(userId, userName, notes = '') {
 export function clockOutStaffLocally(userId, notes = '') {
   if (!userId) return getLocalStaffAttendance();
   const records = getLocalStaffAttendance();
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalDateYYYYMMDD();
   const now = new Date().toISOString();
-  const existingIndex = records.findIndex(r => String(r.UserID).trim() === String(userId).trim() && r.Date === today);
+  const existingIndex = records.findIndex(r => String(r.UserID).trim() === String(userId).trim() && String(r.Date || '').trim() === today);
   
   if (existingIndex >= 0) {
     records[existingIndex] = {
@@ -3525,12 +3575,12 @@ export function saveLocalExpenseBudgets(budgets) {
 export function getStaffKhurakiSummary(staffId, targetMonth) {
   if (!staffId) return { totalKhuraki: 0, entries: [] };
   const expenses = getLocalExpenses();
-  const month = targetMonth || new Date().toISOString().slice(0, 7);
+  const month = targetMonth || getLocalDateYYYYMMDD().slice(0, 7);
 
   const staffKhurakiEntries = expenses.filter(e => {
-    const isThisStaff = String(e.staffId || '').trim() === String(staffId).trim();
+    const isThisStaff = String(e.staffId || e.StaffID || e.StaffId || '').trim() === String(staffId).trim();
     const isThisMonth = String(e.Date || e.date || '').startsWith(month);
-    const isKhurakiOrAdvance = Boolean(e.isKhuraki) || String(e.Description || '').toLowerCase().includes('খোরাকি') || String(e.Description || '').toLowerCase().includes('অগ্রিম');
+    const isKhurakiOrAdvance = Boolean(e.isKhuraki || String(e.IsKhuraki || '').toLowerCase() === 'true') || String(e.Description || '').toLowerCase().includes('খোরাকি') || String(e.Description || '').toLowerCase().includes('অগ্রিম');
     return isThisStaff && isThisMonth && isKhurakiOrAdvance;
   });
 

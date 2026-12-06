@@ -26,7 +26,7 @@ import {
   Ruler
 } from 'lucide-react';
 import BarcodeStickerModal from './BarcodeStickerModal';
-import { isAdminUser, canViewCostPrice, formatMaskedCostPrice } from '../utils/permissionUtils';
+import { isAdminUser, canViewCostPrice, canManageProducts, canAccessView, formatMaskedCostPrice } from '../utils/permissionUtils';
 import {
   isFabricUnit,
   isThanUnit,
@@ -48,9 +48,12 @@ export default function ProductDetailsModal({
   onEditProduct,
   onDeleteProduct,
   activeUser,
+  isPinAuthorized = false,
   settings = {},
 }) {
-  const isAdmin = isAdminUser(activeUser);
+  const isAdmin = isAdminUser(activeUser) || isPinAuthorized;
+  const canEditOrDelete = canManageProducts(activeUser, isPinAuthorized);
+  const canRestock = canAccessView(activeUser, 'inventory', isPinAuthorized);
   const [quantity, setQuantity] = useState(1);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -202,7 +205,7 @@ export default function ProductDetailsModal({
           </div>
 
           <div className="flex items-center space-x-1.5">
-            {isAdmin && (
+            {canEditOrDelete && (
               <>
                 {/* এডিট বাটন */}
                 <button
@@ -366,7 +369,7 @@ export default function ProductDetailsModal({
                 </div>
 
                 {/* ফেজ ৩: ক্যাশিয়ারের জন্য কেনা দাম সুরক্ষা */}
-                {canViewCostPrice(activeUser) ? (
+                {canViewCostPrice(activeUser, isPinAuthorized) ? (
                   <div className="text-center px-3 border-x border-neutral-200/80">
                     <span className="text-[11px] text-[#525252] font-semibold block">
                       {isFabric ? 'কেনা দাম (গজ)' : 'কেনা দাম'}
@@ -777,10 +780,10 @@ export default function ProductDetailsModal({
         </div>
 
         {/* ফুটার অ্যাকশন বাটন */}
-        <div className={`px-6 py-4 border-t border-neutral-200/80 bg-[#FAFAFA] flex flex-col sm:flex-row items-center gap-3 ${isAdmin ? 'justify-between' : 'justify-end'}`}>
+        <div className={`px-6 py-4 border-t border-neutral-200/80 bg-[#FAFAFA] flex flex-col sm:flex-row items-center gap-3 ${canRestock ? 'justify-between' : 'justify-end'}`}>
           
-          {/* কুইক রিস্টক বাটন (শুধু এডমিনদের জন্য) */}
-          {isAdmin && (
+          {/* কুইক রিস্টক বাটন (অনুমোদিত স্টাফ ও এডমিনদের জন্য) */}
+          {canRestock && (
             <button
               type="button"
               onClick={handleRestockClick}

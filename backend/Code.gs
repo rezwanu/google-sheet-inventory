@@ -123,6 +123,50 @@ function formatGoogleDriveImageUrl(url) {
 }
 
 /**
+ * বাংলাদেশ সময় (Asia/Dhaka) অনুযায়ী yyyy-MM-dd তারিখ ফরম্যাট করে
+ */
+function getDhakaDateYYYYMMDD(dateInput) {
+  const d = dateInput ? (dateInput instanceof Date ? dateInput : new Date(dateInput)) : new Date();
+  const tz = 'Asia/Dhaka';
+  if (isNaN(d.getTime())) {
+    return Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  }
+  return Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+}
+
+/**
+ * ফোন নম্বর ম্যাচিংয়ের জন্য +880/880/0 প্রিফিক্স নর্মালাইজ করে
+ */
+function normalizePhoneForMatch(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('880') && digits.length >= 13) {
+    return '0' + digits.slice(3);
+  }
+  if (digits.length === 10 && digits.startsWith('1')) {
+    return '0' + digits;
+  }
+  return digits;
+}
+
+/**
+ * Attendance.Date সেলের JS Date অবজেক্ট বা টেক্সটকে নিরাপদ yyyy-MM-dd স্ট্রিংয়ে রূপান্তর করে
+ */
+function formatAttendanceDateValue(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return getDhakaDateYYYYMMDD(val);
+  }
+  const str = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    return getDhakaDateYYYYMMDD(parsed);
+  }
+  return str;
+}
+
+/**
  * শিটের হেডার রো অনুযায়ী প্রতিটি সারির ডাটাকে জাভাস্ক্রিপ্ট অবজেক্টে রূপান্তর করার হেল্পার
  * @param {string} sheetName - শিটের নাম
  * @return {Array<Object>} অবজেক্টের অ্যারে
@@ -136,7 +180,10 @@ function getSheetRowsAsObjects(sheetName) {
   const lastColumn = sheet.getLastColumn();
   if (lastRow <= 1 || lastColumn === 0) return [];
 
-  const values = sheet.getRange(1, 1, lastRow, lastColumn).getValues();
+  const range = sheet.getRange(1, 1, lastRow, lastColumn);
+  const values = range.getValues();
+  const needsDisplayText = sheetName === SHEETS.USERS || sheetName === SHEETS.ATTENDANCE;
+  const displayValues = needsDisplayText ? range.getDisplayValues() : null;
   const headers = values[0];
   const rows = [];
 
@@ -145,7 +192,14 @@ function getSheetRowsAsObjects(sheetName) {
     for (let j = 0; j < headers.length; j++) {
       const headerName = String(headers[j] || '').trim();
       if (headerName) {
-        rowObj[headerName] = values[i][j];
+        let cellVal = values[i][j];
+        if (sheetName === SHEETS.USERS && (headerName === 'Phone' || headerName === 'PIN' || headerName === 'EmergencyPhone')) {
+          const disp = displayValues ? String(displayValues[i][j] || '').trim() : '';
+          cellVal = disp || String(cellVal !== undefined && cellVal !== null ? cellVal : '').trim();
+        } else if (sheetName === SHEETS.ATTENDANCE && headerName === 'Date') {
+          cellVal = formatAttendanceDateValue(cellVal);
+        }
+        rowObj[headerName] = cellVal;
       }
     }
 
@@ -744,7 +798,8 @@ function ensureExpensesSheet(spreadsheet) {
 
   const defaultHeaders = [
     'ExpenseID', 'Date', 'Category', 'Amount', 'PaymentMethod',
-    'Description', 'ReceiptImage', 'CreatedBy', 'Timestamp'
+    'Description', 'ReceiptImage', 'CreatedBy', 'Timestamp',
+    'Payee', 'StaffID', 'IsKhuraki'
   ];
 
   if (expensesSheet.getLastRow() === 0) {
@@ -1772,12 +1827,24 @@ function setupDatabase() {
   if (!salesSheet) {
     salesSheet = spreadsheet.insertSheet(SHEETS.SALES);
   }
+  const salesDefaultHeaders = [
+    'SaleID', 'InvoiceNo', 'Timestamp', 'CustomerName', 'CustomerPhone',
+    'ItemsJSON', 'ItemsSummary', 'SubTotal', 'TaxPercent', 'TaxAmount',
+    'DiscountAmount', 'GrandTotal', 'PaymentMethod', 'CashierEmail', 'Status', 'Notes',
+    'CreatedBy', 'UserID'
+  ];
   if (salesSheet.getLastRow() === 0) {
-    salesSheet.appendRow([
-      'SaleID', 'InvoiceNo', 'Timestamp', 'CustomerName', 'CustomerPhone',
-      'ItemsJSON', 'ItemsSummary', 'SubTotal', 'TaxPercent', 'TaxAmount', 
-      'DiscountAmount', 'GrandTotal', 'PaymentMethod', 'CashierEmail', 'Status', 'Notes'
-    ]);
+    salesSheet.appendRow(salesDefaultHeaders);
+  } else {
+    const sLastCol = salesSheet.getLastColumn();
+    if (sLastCol > 0) {
+      const sHeaders = salesSheet.getRange(1, 1, 1, sLastCol).getValues()[0];
+      salesDefaultHeaders.forEach(col => {
+        if (findCol(sHeaders, col) === -1) {
+          salesSheet.getRange(1, salesSheet.getLastColumn() + 1).setValue(col);
+        }
+      });
+    }
   }
 
   // ৪. StockLogs শিট তৈরি ও ইনিশিয়ালাইজেশন
@@ -2092,6 +2159,9 @@ function handleCreateSale(spreadsheet, payload) {
     cashierEmail,
     notes
   } = payload;
+  const createdByStaff = String(payload.CreatedBy || payload.createdBy || '').trim();
+  const createdByUserId = String(payload.UserID || payload.userId || '').trim();
+  const effectiveCashier = String(cashierEmail || payload.CashierEmail || createdByUserId || createdByStaff || 'POS Cashier').trim();
 
   if (!items || !Array.isArray(items) || items.length === 0) {
     return {
@@ -2303,24 +2373,39 @@ function handleCreateSale(spreadsheet, payload) {
     isBundle: Boolean(i.isBundle)
   })));
 
-  salesSheet.appendRow([
-    saleId,
-    invoiceNo,
-    timestamp,
-    customerName || 'Walk-in Customer',
-    customerPhone || '',
-    itemsJsonString,
-    itemsSummaryText,
-    subTotal,
-    taxRatePercent,
-    taxAmount,
-    discount,
-    grandTotal,
-    paymentMethod || 'Cash',
-    cashierEmail || 'POS Cashier',
-    'COMPLETED',
-    notes || ''
-  ]);
+  const salesColsRequired = ['CreatedBy', 'UserID'];
+  let salesHeaders = salesSheet.getLastColumn() > 0 ? salesSheet.getRange(1, 1, 1, salesSheet.getLastColumn()).getValues()[0] : [];
+  salesColsRequired.forEach(col => {
+    if (findCol(salesHeaders, col) === -1) {
+      salesSheet.getRange(1, salesSheet.getLastColumn() + 1).setValue(col);
+    }
+  });
+  salesHeaders = salesSheet.getRange(1, 1, 1, salesSheet.getLastColumn()).getValues()[0];
+  const salesRowMap = {
+    SaleID: saleId,
+    InvoiceNo: invoiceNo,
+    Timestamp: timestamp,
+    CustomerName: customerName || 'Walk-in Customer',
+    CustomerPhone: customerPhone || '',
+    ItemsJSON: itemsJsonString,
+    ItemsSummary: itemsSummaryText,
+    SubTotal: subTotal,
+    TaxPercent: taxRatePercent,
+    TaxAmount: taxAmount,
+    DiscountAmount: discount,
+    GrandTotal: grandTotal,
+    PaymentMethod: paymentMethod || 'Cash',
+    CashierEmail: effectiveCashier,
+    Status: 'COMPLETED',
+    Notes: notes || '',
+    CreatedBy: createdByStaff,
+    UserID: createdByUserId
+  };
+  const newSalesRow = salesHeaders.map(h => {
+    const key = String(h || '').trim();
+    return Object.prototype.hasOwnProperty.call(salesRowMap, key) ? salesRowMap[key] : '';
+  });
+  salesSheet.appendRow(newSalesRow);
 
   // ৫. কাস্টমার ডাটাবেসে তথ্য স্বয়ংক্রিয় সংরক্ষণ ও হালনাগাদ (বকেয়া ও লেজারসহ)
   const cName = String(customerName || '').trim();
@@ -3653,10 +3738,10 @@ function doGet(e) {
         return {
           UserID: user.UserID,
           FullName: user.FullName,
-          Phone: user.Phone || '',
+          Phone: String(user.Phone !== undefined && user.Phone !== null ? user.Phone : '').trim(),
           Email: user.Email || '',
           Role: user.Role || 'Customer',
-          PIN: user.PIN || '',
+          PIN: String(user.PIN !== undefined && user.PIN !== null ? user.PIN : '').trim(),
           Address: user.Address || '',
           AvatarUrl: formatGoogleDriveImageUrl(user.AvatarUrl || user.Avatar || user.Photo || user.ProfilePicture || ''),
           Status: user.Status || 'Active',
@@ -3859,10 +3944,10 @@ function doGet(e) {
         return {
           UserID: user.UserID,
           FullName: user.FullName,
-          Phone: user.Phone || '',
+          Phone: String(user.Phone !== undefined && user.Phone !== null ? user.Phone : '').trim(),
           Email: user.Email || '',
           Role: user.Role || 'Customer',
-          PIN: user.PIN || '',
+          PIN: String(user.PIN !== undefined && user.PIN !== null ? user.PIN : '').trim(),
           Address: user.Address || '',
           AvatarUrl: formatGoogleDriveImageUrl(user.AvatarUrl || user.Avatar || user.Photo || user.ProfilePicture || ''),
           Status: user.Status || 'Active',
@@ -5577,10 +5662,14 @@ function handleAddUser(spreadsheet, payload) {
     return { success: false, message: 'কমপক্ষে ৪ ডিজিটের পিন বা পাসওয়ার্ড আবশ্যক।' };
   }
 
-  // ডুপ্লিকেট ইউজার যাচাই (মোবাইল বা ইমেইল)
+  // ডুপ্লিকেট ইউজার যাচাই (নরমালাইজড মোবাইল বা ইমেইল)
   const usersData = getSheetRowsAsObjects(SHEETS.USERS);
+  const normNewPhone = normalizePhoneForMatch(phone);
   const existingUser = usersData.find(u => {
-    const matchPhone = phone && u.Phone && String(u.Phone).trim() === phone;
+    const matchPhone = phone && u.Phone && (
+      String(u.Phone).trim() === phone ||
+      (normNewPhone && normalizePhoneForMatch(u.Phone) === normNewPhone)
+    );
     const matchEmail = email && u.Email && String(u.Email).trim().toLowerCase() === email;
     return matchPhone || matchEmail;
   });
@@ -5666,6 +5755,13 @@ function handleAddUser(spreadsheet, payload) {
   if (colMap.UpdatedAt !== -1) newRow[colMap.UpdatedAt] = now;
 
   usersSheet.appendRow(newRow);
+  const insertedRowIdx = usersSheet.getLastRow();
+  if (colMap.Phone !== -1 && insertedRowIdx > 1) {
+    usersSheet.getRange(insertedRowIdx, colMap.Phone + 1).setNumberFormat('@').setValue(phone);
+  }
+  if (colMap.PIN !== -1 && insertedRowIdx > 1) {
+    usersSheet.getRange(insertedRowIdx, colMap.PIN + 1).setNumberFormat('@').setValue(pin);
+  }
   SpreadsheetApp.flush();
 
   // যদি গ্রাহক (Customer) রোল হয়, তবে গ্রাহক ডাটাবেসেও (Customers) নিশ্চিত করা
@@ -5771,9 +5867,35 @@ function handleUpdateUser(spreadsheet, payload) {
     UpdatedAt: findCol(headers, 'UpdatedAt', 'Updated')
   };
 
-  const fullName = payload.fullName || payload.FullName;
-  const newPhone = payload.phone || payload.Phone;
-  const newEmail = payload.email || payload.Email;
+  const newPhone = payload.phone !== undefined ? payload.phone : payload.Phone;
+  const newEmail = payload.email !== undefined ? payload.email : payload.Email;
+  const targetUserIdStr = String(target.UserID || userId || '').trim();
+
+  // অন্য কোনো ব্যবহারকারীর সাথে মোবাইল বা ইমেইল ডুপ্লিকেট চেক
+  if (newPhone !== undefined && String(newPhone).trim()) {
+    const cleanNewPhone = String(newPhone).trim();
+    const normCleanNewPhone = normalizePhoneForMatch(cleanNewPhone);
+    const dupPhoneUser = usersData.find(u => {
+      if (String(u.UserID || '').trim() === targetUserIdStr) return false;
+      const uPhone = String(u.Phone || '').trim();
+      return uPhone && (uPhone === cleanNewPhone || (normCleanNewPhone && normalizePhoneForMatch(uPhone) === normCleanNewPhone));
+    });
+    if (dupPhoneUser) {
+      return { success: false, message: 'এই মোবাইল নম্বরটি অন্য একজন ব্যবহারকারীর জন্য ইতিমধ্যে নিবন্ধিত।' };
+    }
+  }
+  if (newEmail !== undefined && String(newEmail).trim()) {
+    const cleanNewEmail = String(newEmail).trim().toLowerCase();
+    const dupEmailUser = usersData.find(u =>
+      String(u.UserID || '').trim() !== targetUserIdStr &&
+      String(u.Email || '').trim().toLowerCase() === cleanNewEmail
+    );
+    if (dupEmailUser) {
+      return { success: false, message: 'এই ইমেইল ঠিকানাটি অন্য একজন ব্যবহারকারীর জন্য ইতিমধ্যে নিবন্ধিত।' };
+    }
+  }
+
+  const fullName = payload.fullName !== undefined ? payload.fullName : payload.FullName;
   const role = payload.role || payload.Role;
   const pin = payload.pin || payload.PIN || payload.password;
   const address = payload.address || payload.Address;
@@ -5802,10 +5924,14 @@ function handleUpdateUser(spreadsheet, payload) {
   }
 
   if (fullName !== undefined && colMap.FullName !== -1) usersSheet.getRange(target._rowIndex, colMap.FullName + 1).setValue(String(fullName).trim());
-  if (newPhone !== undefined && colMap.Phone !== -1) usersSheet.getRange(target._rowIndex, colMap.Phone + 1).setValue(String(newPhone).trim());
+  if (newPhone !== undefined && colMap.Phone !== -1) {
+    usersSheet.getRange(target._rowIndex, colMap.Phone + 1).setNumberFormat('@').setValue(String(newPhone).trim());
+  }
   if (newEmail !== undefined && colMap.Email !== -1) usersSheet.getRange(target._rowIndex, colMap.Email + 1).setValue(String(newEmail).trim().toLowerCase());
   if (role !== undefined && colMap.Role !== -1) usersSheet.getRange(target._rowIndex, colMap.Role + 1).setValue(String(role).trim());
-  if (pin !== undefined && String(pin).trim() && colMap.PIN !== -1) usersSheet.getRange(target._rowIndex, colMap.PIN + 1).setValue(String(pin).trim());
+  if (pin !== undefined && String(pin).trim() && colMap.PIN !== -1) {
+    usersSheet.getRange(target._rowIndex, colMap.PIN + 1).setNumberFormat('@').setValue(String(pin).trim());
+  }
   if (address !== undefined && colMap.Address !== -1) usersSheet.getRange(target._rowIndex, colMap.Address + 1).setValue(String(address).trim());
   if (avatarUrl !== undefined && colMap.AvatarUrl !== -1) usersSheet.getRange(target._rowIndex, colMap.AvatarUrl + 1).setValue(String(avatarUrl).trim());
   if (status !== undefined && colMap.Status !== -1) usersSheet.getRange(target._rowIndex, colMap.Status + 1).setValue(String(status).trim());
@@ -5836,9 +5962,10 @@ function handleUpdateUser(spreadsheet, payload) {
     data: {
       UserID: target.UserID || userId,
       FullName: fullName || target.FullName,
-      Phone: newPhone || target.Phone,
-      Email: newEmail || target.Email,
+      Phone: newPhone !== undefined ? String(newPhone).trim() : String(target.Phone || ''),
+      Email: newEmail !== undefined ? String(newEmail).trim().toLowerCase() : (target.Email || ''),
       Role: role || target.Role,
+      PIN: (pin !== undefined && String(pin).trim()) ? String(pin).trim() : String(target.PIN || ''),
       Address: address !== undefined ? address : target.Address,
       AvatarUrl: formatGoogleDriveImageUrl(avatarUrl !== undefined ? avatarUrl : target.AvatarUrl),
       Status: status || target.Status,
@@ -5910,10 +6037,12 @@ function handleLoginUser(spreadsheet, payload) {
   }
 
   const usersData = getSheetRowsAsObjects(SHEETS.USERS);
+  const normIdentPhone = normalizePhoneForMatch(identifier);
   const user = usersData.find(u => {
     const p = String(u.Phone || '').trim().toLowerCase();
     const e = String(u.Email || '').trim().toLowerCase();
-    return p === identifier || e === identifier;
+    const matchNormalizedPhone = normIdentPhone && p && normalizePhoneForMatch(p) === normIdentPhone;
+    return p === identifier || e === identifier || matchNormalizedPhone;
   });
 
   if (!user) {
@@ -5991,7 +6120,7 @@ function handleClockInStaff(spreadsheet, payload) {
   const attSheet = ensureAttendanceSheet(spreadsheet);
   const userId = String(payload.userId || payload.UserID || '').trim();
   const userName = String(payload.userName || payload.FullName || payload.fullName || '').trim();
-  const dateStr = String(payload.date || payload.Date || new Date().toISOString().split('T')[0]).trim();
+  const dateStr = formatAttendanceDateValue(payload.date || payload.Date) || getDhakaDateYYYYMMDD();
   const now = new Date();
   const nowIso = payload.clockIn || now.toISOString();
   const notes = String(payload.notes || payload.Notes || '').trim();
@@ -6001,7 +6130,7 @@ function handleClockInStaff(spreadsheet, payload) {
   }
 
   const rows = getSheetRowsAsObjects(SHEETS.ATTENDANCE);
-  const existing = rows.find(r => String(r.UserID).trim() === userId && String(r.Date).trim() === dateStr);
+  const existing = rows.find(r => String(r.UserID).trim() === userId && formatAttendanceDateValue(r.Date) === dateStr);
 
   const lastCol = attSheet.getLastColumn();
   const headers = attSheet.getRange(1, 1, 1, lastCol).getValues()[0];
@@ -6053,6 +6182,10 @@ function handleClockInStaff(spreadsheet, payload) {
   if (colMap.UpdatedAt !== -1) newRow[colMap.UpdatedAt] = now;
 
   attSheet.appendRow(newRow);
+  const attInsertedRow = attSheet.getLastRow();
+  if (colMap.Date !== -1 && attInsertedRow > 1) {
+    attSheet.getRange(attInsertedRow, colMap.Date + 1).setNumberFormat('@').setValue(dateStr);
+  }
   SpreadsheetApp.flush();
 
   return {
@@ -6080,7 +6213,7 @@ function handleClockInStaff(spreadsheet, payload) {
 function handleClockOutStaff(spreadsheet, payload) {
   const attSheet = ensureAttendanceSheet(spreadsheet);
   const userId = String(payload.userId || payload.UserID || '').trim();
-  const dateStr = String(payload.date || payload.Date || new Date().toISOString().split('T')[0]).trim();
+  const dateStr = formatAttendanceDateValue(payload.date || payload.Date) || getDhakaDateYYYYMMDD();
   const now = new Date();
   const nowIso = payload.clockOut || now.toISOString();
   const notes = String(payload.notes || payload.Notes || '').trim();
@@ -6090,7 +6223,7 @@ function handleClockOutStaff(spreadsheet, payload) {
   }
 
   const rows = getSheetRowsAsObjects(SHEETS.ATTENDANCE);
-  const existing = rows.find(r => String(r.UserID).trim() === userId && String(r.Date).trim() === dateStr);
+  const existing = rows.find(r => String(r.UserID).trim() === userId && formatAttendanceDateValue(r.Date) === dateStr);
 
   if (!existing || !existing._rowIndex) {
     return { success: false, message: 'আজকের কোনো প্রবেশ (Clock-in) রেকর্ড পাওয়া যায়নি।' };
@@ -6151,7 +6284,7 @@ function handleBulkClockInStaff(spreadsheet, payload) {
       const res = handleClockInStaff(spreadsheet, {
         userId: s.UserID || s.userId,
         userName: s.FullName || s.fullName || '',
-        date: payload.date || new Date().toISOString().split('T')[0],
+        date: payload.date || getDhakaDateYYYYMMDD(),
         notes: 'বাল্ক ক্লক-ইন'
       });
       if (res && res.data) results.push(res.data);
@@ -6173,7 +6306,7 @@ function handleAdjustAttendance(spreadsheet, payload) {
   const attId = String(payload.attendanceId || payload.AttendanceID || '').trim();
   const userId = String(payload.userId || payload.UserID || '').trim();
   const userName = String(payload.userName || payload.FullName || payload.fullName || '').trim();
-  const dateStr = String(payload.date || payload.Date || new Date().toISOString().split('T')[0]).trim();
+  const dateStr = formatAttendanceDateValue(payload.date || payload.Date) || getDhakaDateYYYYMMDD();
   const now = new Date();
 
   if (!userId && !attId) {
@@ -6186,7 +6319,7 @@ function handleAdjustAttendance(spreadsheet, payload) {
     existing = rows.find(r => String(r.AttendanceID).trim() === attId);
   }
   if (!existing && userId && dateStr) {
-    existing = rows.find(r => String(r.UserID).trim() === userId && String(r.Date).trim() === dateStr);
+    existing = rows.find(r => String(r.UserID).trim() === userId && formatAttendanceDateValue(r.Date) === dateStr);
   }
 
   const lastCol = attSheet.getLastColumn();
@@ -6294,7 +6427,7 @@ function autoCloseExpiredAttendanceRows(spreadsheet) {
   if (!rows || rows.length === 0) return rows;
 
   const now = new Date();
-  const todayStr = Utilities.formatDate(now, Session.getScriptTimeZone() || 'Asia/Dhaka', 'yyyy-MM-dd');
+  const todayStr = getDhakaDateYYYYMMDD(now);
   const nowMs = now.getTime();
   const lastCol = attSheet.getLastColumn();
   const headers = attSheet.getRange(1, 1, 1, lastCol).getValues()[0];
@@ -7548,12 +7681,15 @@ function handleSaveExpense(spreadsheet, payload) {
   const description = payload.description || payload.Description || '';
   const receiptImage = payload.receiptImage || payload.ReceiptImage || '';
   const createdBy = payload.createdBy || payload.CreatedBy || 'Admin';
+  const payee = payload.Payee || payload.payee || '';
+  const staffId = payload.staffId || payload.StaffID || payload.StaffId || '';
+  const isKhuraki = Boolean(payload.isKhuraki || String(payload.IsKhuraki || '').toLowerCase() === 'true');
 
   const rows = getSheetRowsAsObjects(SHEETS.EXPENSES);
   const existing = rows.find(r => String(r.ExpenseID).trim() === String(expenseId).trim());
+  const headers = expensesSheet.getRange(1, 1, 1, expensesSheet.getLastColumn()).getValues()[0];
 
   if (existing && existing._rowIndex) {
-    const headers = expensesSheet.getRange(1, 1, 1, expensesSheet.getLastColumn()).getValues()[0];
     const dateCol = findCol(headers, 'Date');
     const catCol = findCol(headers, 'Category');
     const amtCol = findCol(headers, 'Amount');
@@ -7561,6 +7697,9 @@ function handleSaveExpense(spreadsheet, payload) {
     const descCol = findCol(headers, 'Description');
     const imgCol = findCol(headers, 'ReceiptImage');
     const timeCol = findCol(headers, 'Timestamp');
+    const payeeCol = findCol(headers, 'Payee');
+    const staffCol = findCol(headers, 'StaffID', 'staffId');
+    const khurakiCol = findCol(headers, 'IsKhuraki', 'isKhuraki');
 
     if (dateCol !== -1) expensesSheet.getRange(existing._rowIndex, dateCol + 1).setValue(dateStr);
     if (catCol !== -1) expensesSheet.getRange(existing._rowIndex, catCol + 1).setValue(category);
@@ -7569,18 +7708,29 @@ function handleSaveExpense(spreadsheet, payload) {
     if (descCol !== -1) expensesSheet.getRange(existing._rowIndex, descCol + 1).setValue(description);
     if (imgCol !== -1) expensesSheet.getRange(existing._rowIndex, imgCol + 1).setValue(receiptImage);
     if (timeCol !== -1) expensesSheet.getRange(existing._rowIndex, timeCol + 1).setValue(timestampStr);
+    if (payeeCol !== -1) expensesSheet.getRange(existing._rowIndex, payeeCol + 1).setValue(payee);
+    if (staffCol !== -1) expensesSheet.getRange(existing._rowIndex, staffCol + 1).setValue(staffId);
+    if (khurakiCol !== -1) expensesSheet.getRange(existing._rowIndex, khurakiCol + 1).setValue(isKhuraki);
   } else {
-    expensesSheet.appendRow([
-      expenseId,
-      dateStr,
-      category,
-      amount,
-      paymentMethod,
-      description,
-      receiptImage,
-      createdBy,
-      timestampStr
-    ]);
+    const expRowMap = {
+      ExpenseID: expenseId,
+      Date: dateStr,
+      Category: category,
+      Amount: amount,
+      PaymentMethod: paymentMethod,
+      Description: description,
+      ReceiptImage: receiptImage,
+      CreatedBy: createdBy,
+      Timestamp: timestampStr,
+      Payee: payee,
+      StaffID: staffId,
+      IsKhuraki: isKhuraki
+    };
+    const newExpRow = headers.map(h => {
+      const key = String(h || '').trim();
+      return Object.prototype.hasOwnProperty.call(expRowMap, key) ? expRowMap[key] : '';
+    });
+    expensesSheet.appendRow(newExpRow);
   }
 
   SpreadsheetApp.flush();
@@ -7597,7 +7747,12 @@ function handleSaveExpense(spreadsheet, payload) {
       Description: description,
       ReceiptImage: receiptImage,
       CreatedBy: createdBy,
-      Timestamp: timestampStr
+      Timestamp: timestampStr,
+      Payee: payee,
+      StaffID: staffId,
+      staffId: staffId,
+      IsKhuraki: isKhuraki,
+      isKhuraki: isKhuraki
     }
   };
 }

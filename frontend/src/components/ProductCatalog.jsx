@@ -26,6 +26,7 @@ import BarcodeScannerModal from './BarcodeScannerModal';
 import { calculateExpiryStatus } from '../services/storage';
 import { isFabricUnit } from '../utils/fabricUtils';
 import { StatusBadge, CatalogGridSkeleton, EmptyState, ConfirmDialog } from './ui';
+import { isStaffUser, isAdminUser, canManageProducts } from '../utils/permissionUtils';
 
 const CATALOG_PAGE_SIZE = 40;
 
@@ -59,9 +60,9 @@ export default function ProductCatalog({
   onEditProduct,
   isLoading = false
 }) {
-  const isAdmin = Boolean(
-    activeUser && ['Admin', 'Cashier', 'Manager', 'Salesman', 'Staff'].includes(activeUser.Role)
-  );
+  const isAdmin = isStaffUser(activeUser);
+  const isTrueAdmin = isAdminUser(activeUser);
+  const canEditOrDeleteCatalog = canManageProducts(activeUser);
   const isCustomer = !isAdmin;
   const [deleteConfirmProduct, setDeleteConfirmProduct] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -634,7 +635,7 @@ export default function ProductCatalog({
                 icon={Database}
                 title="গুগল শিট API কনফিগার করা হয়নি"
                 description="Products ডাটাবেস থেকে পণ্য দেখতে Settings-এ গিয়ে Apps Script Web App URL সংযুক্ত করুন।"
-                actionLabel={isAdmin && onOpenSettings ? 'Open Settings' : ''}
+                actionLabel={isTrueAdmin && onOpenSettings ? 'Open Settings' : ''}
                 onAction={onOpenSettings}
               />
             ) : (
@@ -733,8 +734,8 @@ export default function ProductCatalog({
                         </div>
                       ) : null}
 
-                      {/* অ্যাডমিন কুইক এডিট/ডিলিট (মোবাইলে ভিজিবল, ডেস্কটপে হোভারে) */}
-                      {isAdmin && (onEditProduct || onDeleteProduct) && (
+                      {/* অনুমোদিত স্টাফ/অ্যাডমিনের কুইক এডিট/ডিলিট */}
+                      {canEditOrDeleteCatalog && (onEditProduct || onDeleteProduct) && (
                         <div className="absolute top-1.5 right-1.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity flex items-center gap-1 bg-white border border-neutral-200/80 rounded-sm p-0.5">
                           {onEditProduct && (
                             <button
@@ -1048,7 +1049,7 @@ export default function ProductCatalog({
                               </div>
                             )}
 
-                            {isAdmin && onEditProduct && (
+                            {canEditOrDeleteCatalog && onEditProduct && (
                               <button
                                 type="button"
                                 onClick={() => onEditProduct(product)}
@@ -1057,7 +1058,7 @@ export default function ProductCatalog({
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
                             )}
-                            {isAdmin && onDeleteProduct && (
+                            {canEditOrDeleteCatalog && onDeleteProduct && (
                               <button
                                 type="button"
                                 onClick={() => setDeleteConfirmProduct(product)}

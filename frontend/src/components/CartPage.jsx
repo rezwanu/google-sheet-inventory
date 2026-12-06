@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { isFabricUnit, parseGojGira, calculateTotalYards } from '../utils/fabricUtils';
 import { askConfirm, askPrompt } from '../utils/uxFeedback';
+import { isStaffUser, canGiveDiscount as checkCanGiveDiscount, canAccessView } from '../utils/permissionUtils';
 import {
   ShoppingCart,
   Trash2,
@@ -62,13 +63,9 @@ export default function CartPage({
 
   // ব্যবহারকারীর অথেনটিকেশন ও রোল নির্ধারণ
   const isLoggedIn = Boolean(activeUser && activeUser.Role && activeUser.UserID !== 'USER-GUEST');
-  const isAdmin = Boolean(
-    activeUser &&
-      (activeUser.Role === 'Admin' ||
-        activeUser.Role === 'Owner' ||
-        activeUser.Role === 'Manager' ||
-        activeUser.Role === 'Cashier')
-  );
+  const isAdmin = isStaffUser(activeUser);
+  const allowManualDiscount = checkCanGiveDiscount(activeUser);
+  const allowWholesaleSwitch = canAccessView(activeUser, 'wholesale');
 
   // মোট আইটেম সংখ্যা এবং ইউনিট হিসাব
   const totalItemsCount = cartItems.length;
@@ -509,7 +506,7 @@ export default function CartPage({
 
               {/* অ্যাকশন বাটনসমূহ */}
               <div className="flex flex-wrap items-center gap-2">
-                {isStaff && onSwitchPriceMode && (
+                {isStaff && allowWholesaleSwitch && onSwitchPriceMode && (
                   <div className="inline-flex bg-[#F5F5F5] p-0.5 rounded-md border border-neutral-200/80">
                     <button
                       type="button"
@@ -1203,8 +1200,8 @@ export default function CartPage({
                     </div>
                   )}
 
-                  {/* ম্যানুয়াল ক্যাশ ডিসকাউন্ট (শুধুমাত্র অ্যাডমিন/ম্যানেজার/ক্যাশিয়ারদের জন্য) */}
-                  {isAdmin && (
+                  {/* ম্যানুয়াল ক্যাশ ডিসকাউন্ট (শুধুমাত্র ডিসকাউন্ট পারমিশনপ্রাপ্ত স্টাফ ও অ্যাডমিনের জন্য) */}
+                  {allowManualDiscount && (
                     <div className="pt-2 flex items-center justify-between text-xs border-t border-neutral-200/80">
                       <span className="text-[#525252] font-medium">ম্যানুয়াল ক্যাশ ডিসকাউন্ট ({currencySymbol}):</span>
                       <input

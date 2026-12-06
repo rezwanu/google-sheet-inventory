@@ -903,11 +903,18 @@ export default function AnalyticsDashboard({
         let staffSalesTotal = 0;
         const uId = String(u.UserID || u.id || '').trim().toLowerCase();
         const uName = String(u.FullName || u.fullName || u.name || '').trim().toLowerCase();
+        const uEmail = String(u.Email || u.email || '').trim().toLowerCase();
+        const uPhone = String(u.Phone || u.phone || '').trim().toLowerCase();
 
         (Array.isArray(filteredSales) ? filteredSales : []).forEach(s => {
-          const sCashier = String(s.cashierName || s.Cashier || s.SoldBy || s.userId || s.UserID || '').trim().toLowerCase();
-          if (sCashier && (sCashier === uId || sCashier === uName || sCashier.includes(uName))) {
-            staffSalesTotal += Number(s.grandTotal || s.GrandTotal || 0);
+          const sUserId = String(s.UserID || s.userId || '').trim().toLowerCase();
+          const sCreatedBy = String(s.CreatedBy || s.createdBy || s.cashierName || s.Cashier || s.SoldBy || '').trim().toLowerCase();
+          const sCashierEmail = String(s.CashierEmail || s.cashierEmail || '').trim().toLowerCase();
+          const matchesId = uId && (sUserId === uId || sCashierEmail === uId);
+          const matchesName = uName && sCreatedBy && (sCreatedBy === uName || sCreatedBy.includes(uName));
+          const matchesEmailOrPhone = (uEmail && sCashierEmail === uEmail) || (uPhone && sCashierEmail === uPhone);
+          if (matchesId || matchesName || matchesEmailOrPhone) {
+            staffSalesTotal += Number(s.grandTotal ?? s.GrandTotal ?? s.Total ?? s.total ?? 0);
           }
         });
         periodStaffCommissions += (staffSalesTotal * (commRate / 100));

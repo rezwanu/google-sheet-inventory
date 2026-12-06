@@ -60,7 +60,16 @@ const BackupRestoreModal = lazyWithRetry(() => import('./components/BackupRestor
 const AdminPinModal = lazyWithRetry(() => import('./components/AdminPinModal'));
 const QuickCalculatorModal = lazyWithRetry(() => import('./components/QuickCalculatorModal'));
 const PosQuickExpenseModal = lazyWithRetry(() => import('./components/PosQuickExpenseModal'));
-import { isAdminUser } from './utils/permissionUtils';
+const StaffSelfServiceModal = lazyWithRetry(() => import('./components/StaffSelfServiceModal'));
+import {
+  isAdminUser,
+  isStaffUser,
+  canAccessView,
+  getFirstAllowedView,
+  canDeleteOrders,
+  ROLE_DEFAULT_PERMISSIONS,
+  PERMISSIONS_INITIALIZED_MARKER,
+} from './utils/permissionUtils';
 import { isFabricUnit, calculateThanBreakdown, formatFabricQuantity } from './utils/fabricUtils';
 import { Clock, CheckCircle2, AlertCircle, X, ChevronRight, RefreshCw, CloudOff } from 'lucide-react';
 import {
@@ -132,6 +141,7 @@ import {
   getLocalStaffAttendance,
   clockInStaffLocally,
   clockOutStaffLocally,
+  getLocalDateYYYYMMDD,
   deleteUserLocally,
   registerCustomerLocally,
   authenticateUser,
@@ -378,6 +388,15 @@ export default function App() {
   const [tailoringPreloadData, setTailoringPreloadData] = useState(null);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [isPosQuickExpenseModalOpen, setIsPosQuickExpenseModalOpen] = useState(false);
+  const [isStaffSelfServiceModalOpen, setIsStaffSelfServiceModalOpen] = useState(false);
+  const [staffAttendance, setStaffAttendance] = useState(() => {
+    try {
+      const att = getLocalStaffAttendance();
+      return Array.isArray(att) ? att : [];
+    } catch {
+      return [];
+    }
+  });
 
   // ফেজ ৪: সাপ্লায়ার ও ভেন্ডর, পারচেজ অর্ডার এবং লেজার স্টেট
   const [suppliers, setSuppliers] = useState(() => {
@@ -505,8 +524,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState(() => {
     try {
       const u = getActiveUser();
-      const isStaffOrAdmin = u && u.UserID !== 'USER-GUEST' && u.UserID !== 'GUEST-CUSTOMER' && ['Admin', 'Cashier', 'Manager', 'Salesman', 'Staff'].includes(u.Role);
-      return isStaffOrAdmin ? 'overview' : 'pos';
+      return getFirstAllowedView(u);
     } catch {
       return 'pos';
     }
@@ -521,6 +539,25 @@ export default function App() {
   const [pendingAdminAction, setPendingAdminAction] = useState(null);
   const [isPinAuthorizedSession, setIsPinAuthorizedSession] = useState(false);
 
+  // অস্থায়ী অ্যাডমিন পিন আনলক সেশন ১৫ মিনিট নিষ্ক্রিয় থাকলে স্বয়ংক্রিয়ভাবে রিসেট হবে
+  useEffect(() => {
+    if (!isPinAuthorizedSession) return undefined;
+    let timerId = null;
+    const resetTimer = () => {
+      if (timerId) clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        setIsPinAuthorizedSession(false);
+      }, 15 * 60 * 1000);
+    };
+    resetTimer();
+    const events = ['mousedown', 'keydown', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    return () => {
+      if (timerId) clearTimeout(timerId);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [isPinAuthorizedSession]);
+
   // অ্যাডমিন অনুমতি যাচাই ও পিন শিল্ড প্রোটেকশন
   const executeAdminAction = useCallback((actionCallback, actionName = 'এই সুরক্ষিত সেকশনটি ব্যবহার করতে') => {
     if (isAdminUser(activeUser) || isPinAuthorizedSession) {
@@ -532,13 +569,36 @@ export default function App() {
     }
   }, [activeUser, isPinAuthorizedSession]);
 
+  const handleSecureOpenModal = useCallback((permOrViewKey, openCallback, actionLabel = 'এই মডিউলটি ব্যবহার করতে') => {
+    if (!isStaffUser(activeUser)) {
+      setIsAuthModalOpen(true);
+      showToast('স্টাফ বা অ্যাডমিন অ্যাকাউন্টে লগইন করুন।', 'warning');
+      return;
+    }
+    if (canAccessView(activeUser, permOrViewKey, isPinAuthorizedSession)) {
+      if (typeof openCallback === 'function') openCallback();
+    } else {
+      executeAdminAction(openCallback, `${actionLabel} অ্যাডমিন অনুমতি প্রয়োজন`);
+    }
+  }, [activeUser, isPinAuthorizedSession, executeAdminAction, showToast]);
+
   const handleSecureNavigate = useCallback((view) => {
-    if (view === 'godown_low_stock') {
-      setCurrentView('godown_low_stock');
+    const publicViews = ['pos', 'cart', 'checkout'];
+    if (!isStaffUser(activeUser)) {
+      if (publicViews.includes(view)) {
+        setCurrentView(view);
+      } else {
+        setCurrentView('pos');
+        setIsAuthModalOpen(true);
+      }
+      return;
+    }
+    if (view === 'settings') {
+      executeAdminAction(() => setCurrentView('settings'), 'সিস্টেম সেটিংস ও কনফিগারেশন পরিবর্তন করতে');
       return;
     }
     if (view === 'analytics') {
-      executeAdminAction(() => setCurrentView('analytics'), 'লাভ-ক্ষতি ও P&L অ্যানালিটিক্স রিপোর্ট দেখতে');
+      handleSecureOpenModal('analytics', () => setCurrentView('analytics'), 'লাভ-ক্ষতি ও P&L অ্যানালিটিক্স রিপোর্ট দেখতে');
       return;
     }
     if (view === 'users') {
@@ -549,8 +609,12 @@ export default function App() {
       executeAdminAction(() => setCurrentView('backup'), '১-ক্লিক সম্পূর্ণ ডাটা ব্যাকআপ ও এক্সেল ডাউনলোড করতে');
       return;
     }
-    setCurrentView(view);
-  }, [executeAdminAction]);
+    if (canAccessView(activeUser, view, isPinAuthorizedSession)) {
+      setCurrentView(view);
+    } else {
+      executeAdminAction(() => setCurrentView(view), `এই মডিউলে (${view}) প্রবেশ করতে অ্যাডমিন অনুমতি প্রয়োজন`);
+    }
+  }, [activeUser, isPinAuthorizedSession, executeAdminAction, handleSecureOpenModal]);
 
   const [isCustomersModalOpen, setIsCustomersModalOpen] = useState(false);
   const [isCustomerLedgerModalOpen, setIsCustomerLedgerModalOpen] = useState(false);
@@ -564,6 +628,7 @@ export default function App() {
   const [isPurchaseOrdersModalOpen, setIsPurchaseOrdersModalOpen] = useState(false);
   const [isBarcodeModalOpen, setIsBarcodeModalOpen] = useState(false);
   const [isExpensesModalOpen, setIsExpensesModalOpen] = useState(false);
+  const [expensePrefill, setExpensePrefill] = useState(null);
   const [isCashRegisterModalOpen, setIsCashRegisterModalOpen] = useState(false);
   const [isAuditLogsModalOpen, setIsAuditLogsModalOpen] = useState(false);
   const [isBankModalOpen, setIsBankModalOpen] = useState(false);
@@ -820,6 +885,49 @@ export default function App() {
     notifyToast(message, type, options);
   };
 
+  // স্টাফের আজকের স্বয়ংক্রিয় হাজিরা (Clock-In) নিশ্চিত করার শেয়ার্ড হেল্পার
+  const ensureTodayAutoClockIn = useCallback(async (targetUser, reasonNote = 'স্বয়ংক্রিয় লগইন শিফট শুরু') => {
+    if (!targetUser || !isStaffUser(targetUser)) return false;
+    const todayStr = getLocalDateYYYYMMDD();
+    const attList = getLocalStaffAttendance();
+    const existingAtt = attList.find(
+      (r) => String(r.UserID || r.userId || '').trim() === String(targetUser.UserID || '').trim() &&
+             String(r.Date || r.date || '').trim() === todayStr
+    );
+    if (existingAtt && (existingAtt.ClockIn || existingAtt.ClockOut || existingAtt.Status === 'Completed' || existingAtt.Status === 'AutoClosed')) {
+      return false;
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedAtt = clockInStaffLocally(targetUser.UserID, targetUser.FullName || targetUser.fullName, reasonNote);
+    setStaffAttendance(updatedAtt);
+
+    const clockPayload = {
+      userId: targetUser.UserID,
+      userName: targetUser.FullName || targetUser.fullName,
+      date: todayStr,
+      clockIn: nowIso,
+      notes: reasonNote,
+    };
+
+    const effectiveApiUrl = (settings.apiUrl || '').trim();
+    if (effectiveApiUrl) {
+      try {
+        const res = await postClockInStaff(effectiveApiUrl, clockPayload);
+        if (res && res.success && res.data) {
+          setStaffAttendance(syncAttendanceWithRemote([res.data]));
+        } else if (!res || res.offline || !res.success) {
+          addToOfflineQueue({ _queueType: 'CLOCK_IN_STAFF', payload: clockPayload });
+        }
+      } catch {
+        addToOfflineQueue({ _queueType: 'CLOCK_IN_STAFF', payload: clockPayload });
+      }
+    } else {
+      addToOfflineQueue({ _queueType: 'CLOCK_IN_STAFF', payload: clockPayload });
+    }
+    return true;
+  }, [settings.apiUrl]);
+
   // ইউজার অথেনটিকেশন ও রোল হ্যান্ডলারসমূহ
   const handleLoginSuccess = async ({ identifier, pin, requestedRole }) => {
     let user = null;
@@ -834,59 +942,35 @@ export default function App() {
           throw new Error(res.message || 'ভুল মোবাইল নম্বর বা পাসওয়ার্ড।');
         }
       } catch (apiErr) {
-        // যদি নির্দিষ্ট প্রমাণীকরণ ত্রুটি বা নিষ্ক্রিয় একাউন্ট বার্তা হয়
         if (apiErr.message && !apiErr.message.includes('Failed to fetch') && !apiErr.message.includes('NetworkError') && !apiErr.message.includes('সার্ভার এরর')) {
           throw apiErr;
         }
-        // অফলাইনে নেটওয়ার্ক না থাকলে নিচে লোকাল স্টোরেজ দিয়ে চলবে
       }
     }
 
     // ২. অফলাইন মোডে লোকাল স্টোরেজ থেকে অথেনটিকেশন যাচাই
     if (!user) {
-      try {
-        user = authenticateUser({ identifier, pin, requestedRole });
-      } catch (err) {
-        throw err;
-      }
+      user = authenticateUser({ identifier, pin, requestedRole });
     }
 
     if (user) {
       saveActiveUser(user);
       setActiveUser(user);
+      setIsPinAuthorizedSession(false);
       setIsAuthModalOpen(false);
       setUsers(getLocalUsers());
-      if (user.Role !== 'Customer' && user.UserID !== 'GUEST-CUSTOMER') {
-        setCurrentView((prev) => (prev === 'pos' ? 'overview' : prev));
+      if (isStaffUser(user)) {
+        setCurrentView(getFirstAllowedView(user));
+      } else {
+        setCurrentView('pos');
       }
 
-      // ৩. স্টাফদের জন্য স্বয়ংক্রিয় ক্লক-ইন (যদি আজকের প্রথম লগইন হয়)
+      // ৩. স্টাফদের জন্য স্বয়ংক্রিয় ক্লক-ইন (আজকের প্রথম লগইন হলে)
       let autoClockInMessage = '';
-      if (user.Role !== 'Customer' && user.UserID !== 'GUEST-CUSTOMER') {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const attList = getLocalStaffAttendance();
-        const existingAtt = attList.find(
-          r => String(r.UserID).trim() === String(user.UserID).trim() && r.Date === todayStr
-        );
-
-        if (!existingAtt || !existingAtt.ClockIn) {
-          const nowIso = new Date().toISOString();
-          clockInStaffLocally(user.UserID, user.FullName || user.fullName, 'স্বয়ংক্রিয় লগইন শিফট শুরু');
+      if (isStaffUser(user)) {
+        const didClockIn = await ensureTodayAutoClockIn(user, 'স্বয়ংক্রিয় লগইন শিফট শুরু');
+        if (didClockIn) {
           autoClockInMessage = ' ও উপস্থিতি (Clock-In) রেকর্ড সম্পন্ন';
-
-          if (settings.apiUrl && settings.apiUrl.trim()) {
-            postClockInStaff(settings.apiUrl, {
-              userId: user.UserID,
-              userName: user.FullName || user.fullName,
-              date: todayStr,
-              clockIn: nowIso,
-              notes: 'স্বয়ংক্রিয় লগইন শিফট শুরু'
-            }).then(res => {
-              if (res && res.success && res.data) {
-                syncAttendanceWithRemote([res.data]);
-              }
-            }).catch(e => console.warn('Auto clock-in cloud sync delayed:', e));
-          }
         }
       }
 
@@ -952,7 +1036,7 @@ export default function App() {
       ...adminData,
       Role: 'Admin',
       Status: 'Active',
-      Permissions: ['canGiveDiscount', 'canViewBuyingPrice', 'canDeleteOrders', 'canTransferStock', 'canManageExpenses', 'canViewReports']
+      Permissions: [...ROLE_DEFAULT_PERMISSIONS.admin, PERMISSIONS_INITIALIZED_MARKER]
     });
     saveActiveUser(localAdmin);
     setActiveUser(localAdmin);
@@ -969,37 +1053,45 @@ export default function App() {
       setUsers(getLocalUsers());
       showToast(`ব্যবহারকারী '${newUser.FullName}' সফলভাবে তৈরি হয়েছে!`, 'success');
 
+      const apiPayload = {
+        ...userData,
+        userId: newUser.UserID,
+        fullName: newUser.FullName,
+        phone: newUser.Phone,
+        email: newUser.Email,
+        role: newUser.Role,
+        pin: newUser.PIN,
+        address: newUser.Address,
+        avatarUrl: newUser.AvatarUrl || userData.AvatarUrl || '',
+        imageBase64: userData.imageBase64 || '',
+        imageMimeType: userData.imageMimeType || '',
+        status: newUser.Status,
+        baseSalary: newUser.BaseSalary,
+        commissionRate: newUser.CommissionRate,
+        nid: newUser.NID,
+        emergencyContact: newUser.EmergencyContact,
+        emergencyPhone: newUser.EmergencyPhone,
+        bloodGroup: newUser.BloodGroup,
+        permissions: newUser.Permissions
+      };
+
       if (settings.apiUrl && settings.apiUrl.trim()) {
         try {
-          const res = await postAddUser(settings.apiUrl, {
-            ...userData,
-            userId: newUser.UserID,
-            fullName: newUser.FullName,
-            phone: newUser.Phone,
-            email: newUser.Email,
-            role: newUser.Role,
-            pin: newUser.PIN,
-            address: newUser.Address,
-            avatarUrl: newUser.AvatarUrl || userData.AvatarUrl || '',
-            imageBase64: userData.imageBase64 || '',
-            imageMimeType: userData.imageMimeType || '',
-            status: newUser.Status,
-            baseSalary: newUser.BaseSalary,
-            commissionRate: newUser.CommissionRate,
-            nid: newUser.NID,
-            emergencyContact: newUser.EmergencyContact,
-            emergencyPhone: newUser.EmergencyPhone,
-            bloodGroup: newUser.BloodGroup,
-            permissions: newUser.Permissions
-          });
+          const res = await postAddUser(settings.apiUrl, apiPayload);
           if (res && res.success && res.data) {
             saveOrUpdateUserLocally(res.data);
             setUsers(getLocalUsers());
+          } else if (!res || res.offline) {
+            addToOfflineQueue({ _queueType: 'ADD_USER', payload: apiPayload });
           }
         } catch (apiErr) {
           console.warn('Add user sheet sync delayed:', apiErr);
+          addToOfflineQueue({ _queueType: 'ADD_USER', payload: apiPayload });
         }
+      } else {
+        addToOfflineQueue({ _queueType: 'ADD_USER', payload: apiPayload });
       }
+      return newUser;
     } catch (err) {
       showToast(getFriendlyErrorMessage(err, 'ব্যবহারকারী তৈরি ব্যর্থ হয়েছে।'), 'error');
       throw err;
@@ -1008,6 +1100,30 @@ export default function App() {
 
   const handleUpdateUser = async (userData) => {
     try {
+      const targetUserId = String(userData.UserID || userData.userId || '').trim();
+      const targetRole = String(userData.Role || userData.role || '').trim();
+      const targetStatus = String(userData.Status || userData.status || '').trim();
+      const currentUsersList = getLocalUsers();
+      const targetExisting = currentUsersList.find((u) => String(u.UserID || '').trim() === targetUserId);
+      const isTargetAdmin = targetExisting && String(targetExisting.Role || '').trim().toLowerCase() === 'admin';
+
+      // অ্যাডমিন সেলফ-লকআউট ও একমাত্র সক্রিয় অ্যাডমিন সুরক্ষা
+      if (activeUser && targetUserId && String(activeUser.UserID || '').trim() === targetUserId && isAdminUser(activeUser)) {
+        if ((targetRole && targetRole.toLowerCase() !== 'admin') || targetStatus.toLowerCase() === 'inactive') {
+          throw new Error('নিরাপত্তার স্বার্থে লগইন থাকা অবস্থায় নিজের Admin রোল বা Active স্ট্যাটাস বন্ধ করা যাবে না।');
+        }
+      }
+      if (isTargetAdmin && ((targetRole && targetRole.toLowerCase() !== 'admin') || targetStatus.toLowerCase() === 'inactive')) {
+        const otherActiveAdmins = currentUsersList.filter(
+          (u) => String(u.UserID || '').trim() !== targetUserId &&
+                 String(u.Role || '').trim().toLowerCase() === 'admin' &&
+                 String(u.Status || 'Active').trim().toLowerCase() !== 'inactive'
+        );
+        if (otherActiveAdmins.length === 0) {
+          throw new Error('সিস্টেমে অন্তত একজন সক্রিয় অ্যাডমিন থাকা আবশ্যক!');
+        }
+      }
+
       const updated = saveOrUpdateUserLocally(userData);
       if (activeUser && updated && (activeUser.UserID === updated.UserID || (activeUser.Phone && activeUser.Phone === updated.Phone))) {
         setActiveUser(updated);
@@ -1015,8 +1131,8 @@ export default function App() {
       setUsers(getLocalUsers());
       showToast(`ব্যবহারকারীর তথ্য সফলভাবে আপডেট হয়েছে!`, 'success');
 
-      if (settings.apiUrl && settings.apiUrl.trim() && updated) {
-        postUpdateUser(settings.apiUrl, {
+      if (updated) {
+        const updatePayload = {
           ...userData,
           userId: updated.UserID,
           fullName: updated.FullName,
@@ -1034,17 +1150,26 @@ export default function App() {
           emergencyPhone: updated.EmergencyPhone,
           bloodGroup: updated.BloodGroup,
           permissions: updated.Permissions
-        }).then(res => {
-          if (res && res.success && res.data) {
-            const synced = saveOrUpdateUserLocally(res.data);
-            if (activeUser && activeUser.UserID === synced.UserID) {
-              setActiveUser(synced);
+        };
+
+        if (settings.apiUrl && settings.apiUrl.trim()) {
+          postUpdateUser(settings.apiUrl, updatePayload).then(res => {
+            if (res && res.success && res.data) {
+              const synced = saveOrUpdateUserLocally(res.data);
+              if (activeUser && activeUser.UserID === synced.UserID) {
+                setActiveUser(synced);
+              }
+              setUsers(getLocalUsers());
+            } else if (!res || res.offline) {
+              addToOfflineQueue({ _queueType: 'UPDATE_USER', payload: updatePayload });
             }
-            setUsers(getLocalUsers());
-          }
-        }).catch(apiErr => {
-          console.warn('Update user sheet sync delayed:', apiErr);
-        });
+          }).catch(apiErr => {
+            console.warn('Update user sheet sync delayed:', apiErr);
+            addToOfflineQueue({ _queueType: 'UPDATE_USER', payload: updatePayload });
+          });
+        } else {
+          addToOfflineQueue({ _queueType: 'UPDATE_USER', payload: updatePayload });
+        }
       }
     } catch (err) {
       showToast(getFriendlyErrorMessage(err, 'তথ্য আপডেট ব্যর্থ হয়েছে।'), 'error');
@@ -1060,10 +1185,16 @@ export default function App() {
 
       if (settings.apiUrl && settings.apiUrl.trim()) {
         try {
-          await postDeleteUser(settings.apiUrl, userId);
+          const res = await postDeleteUser(settings.apiUrl, userId);
+          if (!res || res.offline) {
+            addToOfflineQueue({ _queueType: 'DELETE_USER', payload: { userId } });
+          }
         } catch (apiErr) {
           console.warn('Delete user sheet sync delayed:', apiErr);
+          addToOfflineQueue({ _queueType: 'DELETE_USER', payload: { userId } });
         }
+      } else {
+        addToOfflineQueue({ _queueType: 'DELETE_USER', payload: { userId } });
       }
     } catch (err) {
       showToast(getFriendlyErrorMessage(err, 'মুছে ফেলতে সমস্যা হয়েছে।'), 'error');
@@ -1072,12 +1203,12 @@ export default function App() {
 
   const handleLogout = () => {
     // যদি কোনো স্টাফ মেম্বারের আজকের শিফট চালু থাকে, তাহলে কনফার্মেশন ডায়ালগ দেখানো
-    if (activeUser && activeUser.Role !== 'Customer' && activeUser.UserID !== 'GUEST-CUSTOMER') {
-      const todayStr = new Date().toISOString().split('T')[0];
+    if (isStaffUser(activeUser)) {
+      const todayStr = getLocalDateYYYYMMDD();
       const attList = getLocalStaffAttendance();
       const openShift = attList.find(
         r => String(r.UserID).trim() === String(activeUser.UserID).trim() &&
-             r.Date === todayStr &&
+             String(r.Date || '').trim() === todayStr &&
              r.ClockIn && !r.ClockOut && r.Status !== 'AutoClosed'
       );
 
@@ -1094,21 +1225,31 @@ export default function App() {
 
   const executeLogout = (withClockOut = false) => {
     if (withClockOut && activeUser && activeUser.Role !== 'Customer') {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getLocalDateYYYYMMDD();
       const nowIso = new Date().toISOString();
-      clockOutStaffLocally(activeUser.UserID, 'লগআউট শিফট সমাপ্ত');
+      const updatedAtt = clockOutStaffLocally(activeUser.UserID, 'লগআউট শিফট সমাপ্ত');
+      setStaffAttendance(updatedAtt);
+
+      const clockOutPayload = {
+        userId: activeUser.UserID,
+        date: todayStr,
+        clockOut: nowIso,
+        notes: 'লগআউট শিফট সমাপ্ত'
+      };
 
       if (settings.apiUrl && settings.apiUrl.trim()) {
-        postClockOutStaff(settings.apiUrl, {
-          userId: activeUser.UserID,
-          date: todayStr,
-          clockOut: nowIso,
-          notes: 'লগআউট শিফট সমাপ্ত'
-        }).then(res => {
+        postClockOutStaff(settings.apiUrl, clockOutPayload).then(res => {
           if (res && res.success && res.data) {
-            syncAttendanceWithRemote([res.data]);
+            setStaffAttendance(syncAttendanceWithRemote([res.data]));
+          } else if (!res || res.offline) {
+            addToOfflineQueue({ _queueType: 'CLOCK_OUT_STAFF', payload: clockOutPayload });
           }
-        }).catch(err => console.warn('Auto clock-out cloud sync delayed:', err));
+        }).catch(err => {
+          console.warn('Auto clock-out cloud sync delayed:', err);
+          addToOfflineQueue({ _queueType: 'CLOCK_OUT_STAFF', payload: clockOutPayload });
+        });
+      } else {
+        addToOfflineQueue({ _queueType: 'CLOCK_OUT_STAFF', payload: clockOutPayload });
       }
     }
 
@@ -1223,6 +1364,21 @@ export default function App() {
                 break;
               case 'DELETE_FABRIC_WASTAGE':
                 res = await postDeleteFabricWastage(effectiveApiUrl, item.payload?.wastageId);
+                break;
+              case 'ADD_USER':
+                res = await postAddUser(effectiveApiUrl, item.payload);
+                break;
+              case 'UPDATE_USER':
+                res = await postUpdateUser(effectiveApiUrl, item.payload);
+                break;
+              case 'DELETE_USER':
+                res = await postDeleteUser(effectiveApiUrl, item.payload?.userId);
+                break;
+              case 'CLOCK_IN_STAFF':
+                res = await postClockInStaff(effectiveApiUrl, item.payload);
+                break;
+              case 'CLOCK_OUT_STAFF':
+                res = await postClockOutStaff(effectiveApiUrl, item.payload);
                 break;
               default:
                 remainingQueue.push(item);
@@ -1396,15 +1552,64 @@ export default function App() {
         saveLocalCoupons(data.coupons);
       }
 
-      // ব্যবহারকারী ডাটাবেস আপডেট (গুগল শিট Users ট্যাব থেকে ক্লাউড ডাটা)
+      // ব্যবহারকারী ডাটাবেস আপডেট (পেন্ডিং অফলাইন ইউজার-কিউ সুরক্ষিত রেখে ও activeUser লাইভ রিফ্রেশসহ)
       if (data && data.users && Array.isArray(data.users) && data.users.length > 0) {
-        setUsers(data.users);
-        saveLocalUsers(data.users);
+        const pendingUserOps = getOfflineQueue().filter((q) =>
+          q && ['ADD_USER', 'UPDATE_USER', 'DELETE_USER'].includes(q._queueType)
+        );
+        const pendingDeleteIds = new Set(
+          pendingUserOps.filter((q) => q._queueType === 'DELETE_USER').map((q) => String(q.payload?.userId || '').trim())
+        );
+        const localUsersBeforeSync = getLocalUsers();
+        let mergedUsers = data.users.filter((u) => !pendingDeleteIds.has(String(u.UserID || '').trim()));
+
+        pendingUserOps.forEach((op) => {
+          const opId = String(op.payload?.userId || op.payload?.UserID || '').trim();
+          if (!opId) return;
+          const localMatch = localUsersBeforeSync.find((lu) => String(lu.UserID || '').trim() === opId);
+          if (op._queueType === 'ADD_USER' && localMatch && !mergedUsers.some((u) => String(u.UserID || '').trim() === opId)) {
+            mergedUsers.push(localMatch);
+          } else if (op._queueType === 'UPDATE_USER' && localMatch) {
+            mergedUsers = mergedUsers.map((u) => (String(u.UserID || '').trim() === opId ? { ...u, ...localMatch } : u));
+          }
+        });
+
+        setUsers(mergedUsers);
+        saveLocalUsers(mergedUsers);
+
+        // বর্তমানে লগইন করা activeUser সেশন লাইভ রিফ্রেশ ও Inactive হলে ফোর্স-লগআউট
+        const curActive = getActiveUser();
+        if (curActive && curActive.UserID && curActive.UserID !== 'USER-GUEST' && curActive.UserID !== 'GUEST-CUSTOMER') {
+          const matchedRemote = mergedUsers.find(
+            (u) => String(u.UserID || '').trim() === String(curActive.UserID || '').trim()
+          );
+          if (matchedRemote) {
+            if (String(matchedRemote.Status || 'Active').trim().toLowerCase() === 'inactive') {
+              const guest = logoutUser();
+              setActiveUser(guest);
+              setIsPinAuthorizedSession(false);
+              setCurrentView('pos');
+              setIsAuthModalOpen(true);
+              showToast('অ্যাডমিন আপনার অ্যাকাউন্টটি নিষ্ক্রিয় করেছেন।', 'warning');
+            } else {
+              const refreshedActive = { ...curActive, ...matchedRemote };
+              saveActiveUser(refreshedActive);
+              setActiveUser(refreshedActive);
+            }
+          } else if (curActive.Role !== 'Customer') {
+            const guest = logoutUser();
+            setActiveUser(guest);
+            setIsPinAuthorizedSession(false);
+            setCurrentView('pos');
+            setIsAuthModalOpen(true);
+            showToast('আপনার স্টাফ অ্যাকাউন্টটি সিস্টেম থেকে সরানো হয়েছে।', 'warning');
+          }
+        }
       }
 
       // ডিজিটাল হাজিরা ডাটাবেস আপডেট (গুগল শিট Attendance ট্যাব থেকে ক্লাউড ডাটা)
       if (data && data.attendance && Array.isArray(data.attendance)) {
-        syncAttendanceWithRemote(data.attendance);
+        setStaffAttendance(syncAttendanceWithRemote(data.attendance));
       }
 
       // কাস্টমার লেজার ডাটাবেস আপডেট (গুগল শিট CustomerLedger ট্যাব থেকে ক্লাউড ডাটা)
@@ -1640,6 +1845,15 @@ export default function App() {
       if (Array.isArray(freshUsers)) {
         setUsers(freshUsers);
         saveLocalUsers(freshUsers);
+        const curActive = getActiveUser();
+        if (curActive && curActive.UserID && curActive.UserID !== 'USER-GUEST' && curActive.UserID !== 'GUEST-CUSTOMER') {
+          const matched = freshUsers.find((u) => String(u.UserID || '').trim() === String(curActive.UserID || '').trim());
+          if (matched && String(matched.Status || 'Active').trim().toLowerCase() !== 'inactive') {
+            const refreshedActive = { ...curActive, ...matched };
+            saveActiveUser(refreshedActive);
+            setActiveUser(refreshedActive);
+          }
+        }
         showToast(`গুগল শিট থেকে ${freshUsers.length} জন ব্যবহারকারীর তথ্য সিঙ্ক হয়েছে!`, 'success');
       }
     } catch (err) {
@@ -1658,6 +1872,13 @@ export default function App() {
       handleSync(true, targetUrl);
     }
   }, [settings.apiUrl]);
+
+  // সেশন রিস্টোর (F5/নতুন দিনে): আগের দিন লগইন থাকা স্টাফের আজকের হাজিরা না থাকলে স্বয়ংক্রিয় Clock-In
+  useEffect(() => {
+    if (syncStatus === 'syncing') return;
+    if (!isStaffUser(activeUser)) return;
+    ensureTodayAutoClockIn(activeUser, 'নতুন দিনের স্বয়ংক্রিয় সেশন হাজিরা').catch(() => {});
+  }, [activeUser?.UserID, syncStatus, ensureTodayAutoClockIn]);
 
   // কার্ট পরিবর্তন হলে লোকাল স্টোরেজে সংরক্ষণ
   useEffect(() => {
@@ -1752,10 +1973,10 @@ export default function App() {
       },
     ],
     onToggleShortcutsModal: () => setIsShortcutsModalOpen((prev) => !prev),
-    onToggleQuickExpense: () => setIsPosQuickExpenseModalOpen((prev) => !prev),
+    onToggleQuickExpense: () => handleSecureOpenModal('quick_expense', () => setIsPosQuickExpenseModalOpen((prev) => !prev), 'কুইক খরচ এন্ট্রি করতে'),
     onToggleCalculator: () => setIsCalculatorOpen((prev) => !prev),
     onFocusPosSearch: () => {
-      setCurrentView('pos');
+      handleSecureNavigate('pos');
       setTimeout(() => {
         const el = document.getElementById('pos-product-search-input');
         if (el) {
@@ -1765,16 +1986,16 @@ export default function App() {
       }, 50);
     },
     onHoldCart: () => handleHoldCurrentCart(),
-    onToggleHeldCarts: () => setIsHeldCartsModalOpen((prev) => !prev),
-    onOpenBarcode: () => {
+    onToggleHeldCarts: () => handleSecureOpenModal('held_carts', () => setIsHeldCartsModalOpen((prev) => !prev), 'হোল্ড কার্ট দেখতে'),
+    onOpenBarcode: () => handleSecureOpenModal('barcode', () => {
       setCurrentView('pos');
       setIsBarcodeModalOpen(true);
-    },
-    onOpenTailoring: () => {
+    }, 'বারকোড প্রিন্ট করতে'),
+    onOpenTailoring: () => handleSecureOpenModal('tailoring', () => {
       setTailoringPreloadData(null);
       setCurrentView('tailoring');
       setIsTailoringModalOpen(true);
-    },
+    }, 'টেইলারিং ও মাপ খুলতে'),
     onOpenCartFocusCoupon: () => {
       setCurrentView('cart');
       setTimeout(() => {
@@ -1790,7 +2011,7 @@ export default function App() {
       showToast('চেকআউটে যেতে কার্টে পণ্য যোগ করুন!', 'warning');
       playWarningBeep();
     },
-    onOpenInvoiceLookup: () => handleOpenInvoiceLookup(''),
+    onOpenInvoiceLookup: () => handleSecureOpenModal('invoice_lookup', () => handleOpenInvoiceLookup(''), 'ইনভয়েস লুকআপ দেখতে'),
     onToggleCommandPalette: () => setIsCommandPaletteOpen((prev) => !prev),
   });
 
@@ -3300,6 +3521,10 @@ export default function App() {
       const salePaid = Number(saleOrder.paidAmount !== undefined ? saleOrder.paidAmount : (saleOrder.paymentMethod === 'Due' ? 0 : saleOrder.grandTotal));
       const saleDue = Number(saleOrder.dueAmount !== undefined ? saleOrder.dueAmount : (saleOrder.paymentMethod === 'Due' ? saleOrder.grandTotal : 0));
 
+      const saleStaffEmail = activeUser?.Email || activeUser?.Phone || activeUser?.UserID || '';
+      const saleCreatedBy = activeUser?.FullName || activeUser?.Email || activeUser?.Phone || 'POS Cashier';
+      const saleUserId = activeUser?.UserID || '';
+
       const completedSaleRecord = {
         saleId: `SALE-${new Date().getTime()}`,
         invoiceNo: localInvoiceNo,
@@ -3320,7 +3545,9 @@ export default function App() {
         dueAmount: saleDue,
         splitPayments: saleOrder.splitPayments || null,
         paymentMethod: saleOrder.paymentMethod,
-        cashierEmail: activeUser?.Email || '',
+        cashierEmail: saleStaffEmail,
+        CreatedBy: saleCreatedBy,
+        UserID: saleUserId,
       };
 
       saveSaleLocally(completedSaleRecord);
@@ -3552,7 +3779,9 @@ export default function App() {
             loyaltyEarned: Number(saleOrder.loyaltyEarned) || 0,
             loyaltyRedeemed: Number(saleOrder.loyaltyRedeemed) || 0,
             cartId: saleOrder.cartId || '',
-            cashierEmail: activeUser?.Email || '',
+            cashierEmail: saleStaffEmail,
+            CreatedBy: saleCreatedBy,
+            UserID: saleUserId,
           });
 
           if (response.success && response.data) {
@@ -6795,7 +7024,9 @@ export default function App() {
   };
 
   const isLoggedIn = Boolean(activeUser && activeUser.Role && activeUser.UserID !== 'USER-GUEST');
-  const isAdmin = isLoggedIn && (activeUser.Role === 'Admin' || activeUser.Role === 'Cashier' || activeUser.Role === 'Manager' || activeUser.Role === 'Salesman' || activeUser.Role === 'Staff');
+  const isStaff = isStaffUser(activeUser);
+  const isTrueAdmin = isAdminUser(activeUser);
+  const isAdmin = isStaff; // সাইডবার ও স্টাফ ওয়ার্কস্পেস লেআউটের জন্য
 
   return (
     <div className="min-h-dvh bg-[#FAFAFA] flex flex-col font-sans text-[#111111] overflow-x-hidden">
@@ -6806,9 +7037,10 @@ export default function App() {
         activeUser={activeUser}
         syncStatus={syncStatus}
         onSync={() => handleSync(true)}
-        onOpenSettingsModal={() => (isAdmin ? handleSecureNavigate('settings') : setIsSettingsModalOpen(true))}
-        onOpenHistoryModal={() => setIsHistoryModalOpen(true)}
+        onOpenSettingsModal={() => handleSecureNavigate('settings')}
+        onOpenHistoryModal={() => handleSecureOpenModal('orders', () => setIsHistoryModalOpen(true), 'বিক্রয়ের ইতিহাস দেখতে')}
         onOpenUsersModal={() => executeAdminAction(() => setIsUsersModalOpen(true), 'ইউজার ও স্টাফ একাউন্ট ম্যানেজ করতে')}
+        onOpenSelfService={() => setIsStaffSelfServiceModalOpen(true)}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onOpenCustomerOrdersModal={() => setIsCustomerOrdersOpen(true)}
         onSwitchToCustomerMode={handleSwitchToCustomerMode}
@@ -6851,6 +7083,7 @@ export default function App() {
             onCloseMobile={() => setIsMobileSidebarOpen(false)}
             settings={settings}
             activeUser={activeUser}
+            isPinAuthorized={isPinAuthorizedSession}
             currentView={currentView}
             onNavigate={handleSecureNavigate}
             cartCount={Array.isArray(cart) ? cart.length : 0}
@@ -7000,7 +7233,7 @@ export default function App() {
                   onEditProduct={handleOpenEditProduct}
                   activeUser={activeUser}
                   apiUrl={settings.apiUrl}
-                  onOpenSettings={() => (isAdmin ? handleSecureNavigate('settings') : setIsSettingsModalOpen(true))}
+                  onOpenSettings={() => handleSecureNavigate('settings')}
                   onSync={() => handleSync(true)}
                   coupons={coupons}
                   onOpenVariantSelector={(prod) => setVariantSelectModalProduct(prod)}
@@ -7033,10 +7266,10 @@ export default function App() {
                   onQuickCashCheckout={() => setCurrentView('checkout')}
                   onDirectCompleteSale={handleCompleteSale}
                   isProcessingSale={isProcessingSale}
-                  onOpenQuickExpenseModal={() => setIsPosQuickExpenseModalOpen(true)}
+                  onOpenQuickExpenseModal={() => handleSecureOpenModal('quick_expense', () => setIsPosQuickExpenseModalOpen(true), 'কুইক খরচ এন্ট্রি করতে')}
                   posPriceMode={posPriceMode}
                   onSwitchPriceMode={handleSwitchPriceMode}
-                  isStaff={Boolean(activeUser && activeUser.Role !== 'Customer')}
+                  isStaff={isStaff}
                 />
               </div>
             </div>
@@ -7071,7 +7304,7 @@ export default function App() {
             />
           )}
 
-          {currentView === 'settings' && (
+          {currentView === 'settings' && (isTrueAdmin || isPinAuthorizedSession) && (
             <SettingsView
               settings={settings}
               onSaveSettings={handleSaveSettings}
@@ -7144,7 +7377,7 @@ export default function App() {
               onSteadfastCheckStatus={handleSteadfastCheckStatus}
               onSendSmsNotification={handleSendSmsNotification}
               onResolveRma={handleResolveRma}
-              onDeleteOrder={handleDeleteOrder}
+              onDeleteOrder={canDeleteOrders(activeUser, isPinAuthorizedSession) ? handleDeleteOrder : undefined}
               showToast={showToast}
               currencySymbol={settings.CurrencySymbol || '৳'}
               isLoading={syncStatus === 'syncing'}
@@ -7152,7 +7385,7 @@ export default function App() {
           )}
 
           {/* পূর্ণাঙ্গ ইন-প্লেস পেজ ভিউসমূহ (SPA Page Views - No Discarding Popups) */}
-          {currentView === 'analytics' && (
+          {currentView === 'analytics' && canAccessView(activeUser, 'analytics', isPinAuthorizedSession) && (
             <AnalyticsDashboard
               embedded={true}
               isOpen={true}
@@ -7347,6 +7580,7 @@ export default function App() {
               bankAccounts={bankAccounts}
               settings={settings}
               activeUser={activeUser}
+              isPinAuthorized={isPinAuthorizedSession}
               currencySymbol={settings.CurrencySymbol || '৳'}
               storeName={settings.StoreName || 'Enterprise POS'}
               onSaveCustomer={handleAddCustomer}
@@ -7392,11 +7626,13 @@ export default function App() {
               expenses={expenses}
               bankAccounts={bankAccounts}
               users={users}
-              attendance={getLocalStaffAttendance()}
+              attendance={staffAttendance}
               currencySymbol={settings.CurrencySymbol || '৳'}
               activeUser={activeUser}
               onSaveExpense={handleSaveExpense}
               onDeleteExpense={handleDeleteExpense}
+              initialPrefill={expensePrefill}
+              onClearPrefill={() => setExpensePrefill(null)}
               apiUrl={settings.apiUrl}
               storeName={settings.StoreName || 'Enterprise POS'}
               storeAddress={settings.Address || settings.StoreAddress || ''}
@@ -7484,17 +7720,33 @@ export default function App() {
             />
           )}
 
-          {currentView === 'users' && (
+          {currentView === 'users' && (isTrueAdmin || isPinAuthorizedSession) && (
             <UsersModal
               embedded={true}
               isOpen={true}
               onClose={() => setCurrentView('pos')}
               users={users}
+              customers={customers}
+              orders={orders}
+              attendance={staffAttendance}
+              onAttendanceChange={setStaffAttendance}
               activeUser={activeUser}
               onAddUser={handleAddUser}
               onUpdateUser={handleUpdateUser}
               onDeleteUser={handleDeleteUser}
               onRefreshUsers={handleRefreshUsers}
+              onOpenPaySalary={(staffUser, amountDue = 0) => {
+                if (!staffUser) return;
+                setExpensePrefill({
+                  category: 'Salary',
+                  staffId: staffUser.UserID || staffUser.id || '',
+                  payee: `${staffUser.FullName || ''} (${staffUser.Role || 'Staff'})`,
+                  amount: amountDue > 0 ? String(Math.round(amountDue)) : '',
+                  isKhuraki: false,
+                  description: `${staffUser.FullName || ''} — মাসিক বেতন/বকেয়া পরিশোধ`
+                });
+                setCurrentView('expenses');
+              }}
               isLoading={syncStatus === 'syncing'}
               salesHistory={salesHistory}
               expenses={expenses}
@@ -7727,6 +7979,7 @@ export default function App() {
             onEditProduct={handleOpenEditProduct}
             onDeleteProduct={handleDeleteProduct}
             activeUser={activeUser}
+            isPinAuthorized={isPinAuthorizedSession}
             settings={settings}
             cartQuantity={
               (activeProductForDetails || selectedProductForDetails)
@@ -7755,7 +8008,7 @@ export default function App() {
           />
         )}
 
-        {isAnalyticsModalOpen && currentView !== 'analytics' && (
+        {isAnalyticsModalOpen && currentView !== 'analytics' && canAccessView(activeUser, 'analytics', isPinAuthorizedSession) && (
           <AnalyticsDashboard
             isOpen={isAnalyticsModalOpen}
             onClose={() => setIsAnalyticsModalOpen(false)}
@@ -7843,7 +8096,7 @@ export default function App() {
           />
         )}
 
-        {isSettingsModalOpen && (
+        {isSettingsModalOpen && (isTrueAdmin || isPinAuthorizedSession) && (
           <SettingsModal
             isOpen={isSettingsModalOpen}
             onClose={() => setIsSettingsModalOpen(false)}
@@ -7950,8 +8203,9 @@ export default function App() {
             isOpen={isAuthModalOpen}
             onClose={() => setIsAuthModalOpen(false)}
             activeUser={activeUser}
+            isPinAuthorized={isPinAuthorizedSession}
             settings={settings}
-            isInitialSetup={users.length === 0}
+            isInitialSetup={users.length === 0 && syncStatus !== 'syncing'}
             onSetupInitialAdmin={handleSetupInitialAdmin}
             onLoginSuccess={handleLoginSuccess}
             onRegisterSuccess={handleRegisterSuccess}
@@ -7959,7 +8213,7 @@ export default function App() {
           />
         )}
 
-        {isUsersModalOpen && currentView !== 'users' && (
+        {isUsersModalOpen && currentView !== 'users' && (isTrueAdmin || isPinAuthorizedSession) && (
           <UsersModal
             isOpen={isUsersModalOpen}
             onClose={() => setIsUsersModalOpen(false)}
@@ -7983,6 +8237,7 @@ export default function App() {
             isOpen={isCustomerOrdersOpen}
             onClose={() => setIsCustomerOrdersOpen(false)}
             activeUser={activeUser}
+            isPinAuthorized={isPinAuthorizedSession}
             settings={settings}
             salesHistory={salesHistory}
             currencySymbol={settings.CurrencySymbol || '৳'}
@@ -8042,6 +8297,7 @@ export default function App() {
             bankAccounts={bankAccounts}
             settings={settings}
             activeUser={activeUser}
+            isPinAuthorized={isPinAuthorizedSession}
             currencySymbol={settings.CurrencySymbol || '৳'}
             storeName={settings.StoreName || 'Enterprise POS'}
             onSaveCustomer={handleAddCustomer}
@@ -8129,6 +8385,8 @@ export default function App() {
             activeUser={activeUser}
             onSaveExpense={handleSaveExpense}
             onDeleteExpense={handleDeleteExpense}
+            initialPrefill={expensePrefill}
+            onClearPrefill={() => setExpensePrefill(null)}
             apiUrl={settings.apiUrl}
             storeName={settings.StoreName || 'Enterprise POS'}
             storeAddress={settings.Address || settings.StoreAddress || ''}
@@ -8408,13 +8666,53 @@ export default function App() {
           />
         )}
 
-        {isPosQuickExpenseModalOpen && (
+        {isPosQuickExpenseModalOpen && canAccessView(activeUser, 'quick_expense', isPinAuthorizedSession) && (
           <PosQuickExpenseModal
             isOpen={isPosQuickExpenseModalOpen}
             onClose={() => setIsPosQuickExpenseModalOpen(false)}
             onSaveExpense={handleSaveExpense}
             currencySymbol={settings.CurrencySymbol || '৳'}
             activeUser={activeUser}
+          />
+        )}
+
+        {isStaffSelfServiceModalOpen && isStaffUser(activeUser) && (
+          <StaffSelfServiceModal
+            isOpen={isStaffSelfServiceModalOpen}
+            onClose={() => setIsStaffSelfServiceModalOpen(false)}
+            activeUser={activeUser}
+            attendance={staffAttendance}
+            salesHistory={salesHistory}
+            currencySymbol={settings.CurrencySymbol || '৳'}
+            onClockIn={async (u) => {
+              await ensureTodayAutoClockIn(u, 'স্টাফ সেলফ-সার্ভিস ক্লক-ইন');
+              showToast('আজকের হাজিরা (Clock-In) সম্পন্ন হয়েছে!', 'success');
+            }}
+            onClockOut={async (u) => {
+              const todayStr = getLocalDateYYYYMMDD();
+              const nowIso = new Date().toISOString();
+              const updatedAtt = clockOutStaffLocally(u.UserID, 'স্টাফ সেলফ-ক্লক-আউট');
+              setStaffAttendance(updatedAtt);
+              const payload = { userId: u.UserID, date: todayStr, clockOut: nowIso, notes: 'স্টাফ সেলফ-ক্লক-আউট' };
+              if (settings.apiUrl && settings.apiUrl.trim()) {
+                try {
+                  const res = await postClockOutStaff(settings.apiUrl, payload);
+                  if (res && res.success && res.data) {
+                    setStaffAttendance(syncAttendanceWithRemote([res.data]));
+                  } else if (!res || res.offline) {
+                    addToOfflineQueue({ _queueType: 'CLOCK_OUT_STAFF', payload });
+                  }
+                } catch {
+                  addToOfflineQueue({ _queueType: 'CLOCK_OUT_STAFF', payload });
+                }
+              } else {
+                addToOfflineQueue({ _queueType: 'CLOCK_OUT_STAFF', payload });
+              }
+              showToast('শিফট প্রস্থান (Clock-Out) সম্পন্ন হয়েছে!', 'success');
+            }}
+            onUpdatePin={async (u, newPin) => {
+              await handleUpdateUser({ UserID: u.UserID, PIN: newPin });
+            }}
           />
         )}
       </Suspense>
@@ -8505,7 +8803,7 @@ export default function App() {
                   <ChevronRight className="w-4 h-4 text-[#525252] group-hover:translate-x-0.5 transition-transform" />
                 </button>
 
-                {/* অপশন ২: পদ্ধতি ২ - শুধু সাময়িক লগআউট */}
+                {/* অপশন ২: পদ্ধতি ২ - শুধু সাময়িক লগআউট / স্টাফ সুইচ */}
                 <button
                   type="button"
                   onClick={() => executeLogout(false)}
@@ -8516,8 +8814,8 @@ export default function App() {
                       <Clock className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="font-semibold text-xs text-[#111111]">পদ্ধতি ২: শুধু সাময়িক লগআউট (শিফট চালু থাকবে)</p>
-                      <p className="text-[11px] text-[#525252] mt-0.5">বিরতি বা অন্য কর্মীর বসার জন্য (হাজিরা ডিউটিতে থাকবে)</p>
+                      <p className="font-semibold text-xs text-[#111111]">পদ্ধতি ২: শিফট চালু রেখে স্টাফ সুইচ / লগআউট</p>
+                      <p className="text-[11px] text-[#525252] mt-0.5">ক্লক-আউট ছাড়াই অন্য স্টাফ লগইন করবে (আপনার হাজিরা চালু থাকবে)</p>
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-[#525252] group-hover:translate-x-0.5 transition-transform" />
@@ -8526,7 +8824,18 @@ export default function App() {
             </div>
 
             {/* ফুটার */}
-            <div className="p-3 bg-[#FAFAFA] border-t border-neutral-200/80 flex justify-end">
+            <div className="p-3 bg-[#FAFAFA] border-t border-neutral-200/80 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLogoutConfirmModalOpen(false);
+                  setPendingLogoutShift(null);
+                  setIsAuthModalOpen(true);
+                }}
+                className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-md bg-[#0F172A] hover:bg-slate-800 text-xs font-medium text-white transition-colors cursor-pointer"
+              >
+                সরাসরি স্টাফ সুইচ করুন
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -8548,20 +8857,24 @@ export default function App() {
         onClose={() => setIsCommandPaletteOpen(false)}
         onNavigate={handleSecureNavigate}
         onOpenModal={(key) => {
-          if (key === 'addProduct') setIsProductModalOpen(true);
-          else if (key === 'expenses') setIsExpensesModalOpen(true);
-          else if (key === 'wholesale') setIsWholesaleModalOpen(true);
-          else if (key === 'ledger') setIsCustomerLedgerModalOpen(true);
-          else if (key === 'bank') setIsBankModalOpen(true);
+          if (key === 'addProduct') handleSecureOpenModal('add_product', () => setIsProductModalOpen(true), 'নতুন পণ্য যোগ করতে');
+          else if (key === 'expenses') handleSecureOpenModal('expenses', () => setIsExpensesModalOpen(true), 'খরচের খাতা দেখতে');
+          else if (key === 'wholesale') handleSecureOpenModal('wholesale', () => setIsWholesaleModalOpen(true), 'পাইকারি হাব দেখতে');
+          else if (key === 'ledger') handleSecureOpenModal('customer_ledger', () => setIsCustomerLedgerModalOpen(true), 'গ্রাহক লেজার দেখতে');
+          else if (key === 'bank') handleSecureOpenModal('bank', () => setIsBankModalOpen(true), 'ব্যাংক ও MFS হিসাব দেখতে');
           else if (key === 'tailoring') {
-            setTailoringPreloadData(null);
-            setCurrentView('tailoring');
+            handleSecureOpenModal('tailoring', () => {
+              setTailoringPreloadData(null);
+              setCurrentView('tailoring');
+            }, 'টেইলারিং মডিউল খুলতে');
           }
         }}
         onSync={() => handleSync(true)}
         onToggleTheme={toggleTheme}
         isDark={isDark}
         isAdmin={isAdmin}
+        activeUser={activeUser}
+        isPinAuthorized={isPinAuthorizedSession}
         products={products}
         salesHistory={salesHistory}
         currencySymbol={settings.CurrencySymbol || '৳'}

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { StatusBadge, TableSkeletonRows, EmptyState, ConfirmDialog, ActionMenu } from './ui';
 import ProductDrawer from './ProductDrawer';
-import { isAdminUser } from '../utils/permissionUtils';
+import { isAdminUser, canViewCostPrice, canManageProducts, canTransferStock } from '../utils/permissionUtils';
 
 /**
  * InventoryView - High-Density Enterprise Inventory Management Table
@@ -50,10 +50,9 @@ export default function InventoryView({
   const [visibleMobileCount, setVisibleMobileCount] = useState(50);
   const tableParentRef = useRef(null);
 
-  const canSeeCost =
-    isAdminUser(activeUser) ||
-    isPinAuthorized ||
-    (Array.isArray(activeUser?.Permissions) && activeUser.Permissions.includes('canViewBuyingPrice'));
+  const canSeeCost = canViewCostPrice(activeUser, isPinAuthorized);
+  const canEditInventoryProducts = canManageProducts(activeUser, isPinAuthorized);
+  const canMoveGodownStock = canTransferStock(activeUser, isPinAuthorized);
 
   const categoryList = useMemo(() => {
     const set = new Set();
@@ -135,7 +134,7 @@ export default function InventoryView({
         </div>
 
         <div className="flex items-center gap-2">
-          {onNavigate && (
+          {onNavigate && canMoveGodownStock && (
             <button
               type="button"
               onClick={() => onNavigate('godown_stock')}
@@ -146,17 +145,19 @@ export default function InventoryView({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingProduct(null);
-              setDrawerOpen(true);
-            }}
-            className="min-h-[44px] md:min-h-[36px] px-3.5 py-1.5 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Product</span>
-          </button>
+          {canEditInventoryProducts && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(null);
+                setDrawerOpen(true);
+              }}
+              className="min-h-[44px] md:min-h-[36px] px-3.5 py-1.5 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Product</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -233,11 +234,15 @@ export default function InventoryView({
           icon={Package}
           title="কোনো পণ্য পাওয়া যায়নি"
           description="অনুসন্ধান বা ফিল্টার পরিবর্তন করুন অথবা নতুন পণ্য যোগ করুন।"
-          actionLabel="Add New Product"
-          onAction={() => {
-            setEditingProduct(null);
-            setDrawerOpen(true);
-          }}
+          actionLabel={canEditInventoryProducts ? 'Add New Product' : ''}
+          onAction={
+            canEditInventoryProducts
+              ? () => {
+                  setEditingProduct(null);
+                  setDrawerOpen(true);
+                }
+              : undefined
+          }
         />
       ) : (
         <>
@@ -358,27 +363,29 @@ export default function InventoryView({
                                 <span>Restock</span>
                               </button>
                             )}
-                            <ActionMenu
-                              label="পণ্য অ্যাকশন"
-                              items={[
-                                {
-                                  id: 'edit',
-                                  label: 'সম্পাদনা করুন',
-                                  icon: Edit3,
-                                  onClick: () => {
-                                    setEditingProduct(prod);
-                                    setDrawerOpen(true);
+                            {canEditInventoryProducts && (
+                              <ActionMenu
+                                label="পণ্য অ্যাকশন"
+                                items={[
+                                  {
+                                    id: 'edit',
+                                    label: 'সম্পাদনা করুন',
+                                    icon: Edit3,
+                                    onClick: () => {
+                                      setEditingProduct(prod);
+                                      setDrawerOpen(true);
+                                    },
                                   },
-                                },
-                                {
-                                  id: 'delete',
-                                  label: 'মুছে ফেলুন',
-                                  icon: Trash2,
-                                  destructive: true,
-                                  onClick: () => setDeleteTarget(prod),
-                                },
-                              ]}
-                            />
+                                  {
+                                    id: 'delete',
+                                    label: 'মুছে ফেলুন',
+                                    icon: Trash2,
+                                    destructive: true,
+                                    onClick: () => setDeleteTarget(prod),
+                                  },
+                                ]}
+                              />
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -439,17 +446,19 @@ export default function InventoryView({
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingProduct(prod);
-                        setDrawerOpen(true);
-                      }}
-                      className="min-h-[44px] rounded-md border border-neutral-200/80 bg-white text-xs font-medium text-[#111111] inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
+                    {canEditInventoryProducts && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingProduct(prod);
+                          setDrawerOpen(true);
+                        }}
+                        className="min-h-[44px] rounded-md border border-neutral-200/80 bg-white text-xs font-medium text-[#111111] inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    )}
                     {onQuickRestock && (
                       <button
                         type="button"
@@ -460,14 +469,16 @@ export default function InventoryView({
                         <span>Restock</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(prod)}
-                      className="min-h-[44px] rounded-md border border-red-200 bg-red-50 text-xs font-medium text-[#B91C1C] inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
+                    {canEditInventoryProducts && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(prod)}
+                        className="min-h-[44px] rounded-md border border-red-200 bg-red-50 text-xs font-medium text-[#B91C1C] inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );

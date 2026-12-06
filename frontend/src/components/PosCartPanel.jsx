@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { isFabricUnit, formatFabricQuantity } from '../utils/fabricUtils';
 import { StatusBadge, EmptyState, ConfirmDialog } from './ui';
+import { canGiveDiscount as checkCanGiveDiscount, canAccessView } from '../utils/permissionUtils';
 
 /**
  * PosCartPanel - High-Speed Sticky POS Billing Terminal Cart (Utilitarian Minimalism)
@@ -47,7 +48,10 @@ export default function PosCartPanel({
   posPriceMode = 'retail',
   onSwitchPriceMode,
   isStaff = false,
+  activeUser = null,
 }) {
+  const allowManualDiscount = activeUser ? checkCanGiveDiscount(activeUser) : true;
+  const allowWholesaleSwitch = activeUser ? canAccessView(activeUser, 'wholesale') : true;
   const [couponCodeInput, setCouponCodeInput] = useState('');
   const [couponError, setCouponError] = useState('');
   const [appliedCouponCode, setAppliedCouponCode] = useState('');
@@ -202,7 +206,7 @@ export default function PosCartPanel({
           </div>
         </div>
 
-        {isStaff && onSwitchPriceMode && (
+        {isStaff && allowWholesaleSwitch && onSwitchPriceMode && (
           <div className="flex items-center justify-between gap-2 pt-0.5">
             <span className="text-[11px] font-medium text-[#525252]">বিক্রয় দর:</span>
             <div className="inline-flex bg-[#F5F5F5] p-0.5 rounded-md border border-neutral-200/80">
@@ -376,28 +380,30 @@ export default function PosCartPanel({
               </div>
               {couponError && <p className="text-[11px] text-[#B91C1C]">{couponError}</p>}
 
-              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-neutral-200/80">
-                <label className="text-[11px] font-medium text-[#525252]">Flat Discount ({currencySymbol}):</label>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    value={discountAmount || ''}
-                    onChange={(e) => setDiscountAmount && setDiscountAmount(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-24 h-8 px-2 text-xs font-mono tabular-nums font-medium bg-white border border-neutral-200/80 rounded-sm focus:outline-none focus:border-[#0F172A] text-right"
-                  />
-                  {effectiveDiscount > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleRemoveCoupon}
-                      className="text-[11px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
+              {allowManualDiscount && (
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-neutral-200/80">
+                  <label className="text-[11px] font-medium text-[#525252]">Flat Discount ({currencySymbol}):</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={discountAmount || ''}
+                      onChange={(e) => setDiscountAmount && setDiscountAmount(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-24 h-8 px-2 text-xs font-mono tabular-nums font-medium bg-white border border-neutral-200/80 rounded-sm focus:outline-none focus:border-[#0F172A] text-right"
+                    />
+                    {effectiveDiscount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveCoupon}
+                        className="text-[11px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>

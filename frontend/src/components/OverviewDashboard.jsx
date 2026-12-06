@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { StatusBadge, KpiSkeletonStrip, TableSkeletonRows, EmptyState } from './ui';
 import { normalizeSale } from '../services/storage';
-import { isAdminUser } from '../utils/permissionUtils';
+import { isAdminUser, canViewProfit, canAccessView } from '../utils/permissionUtils';
 
 /**
  * Executive Overview Dashboard (Linear & Stripe Utilitarian Minimalism)
@@ -36,6 +36,7 @@ export default function OverviewDashboard({
   onReprintInvoice,
 }) {
   const isAdmin = isAdminUser(activeUser) || isPinAuthorized;
+  const canSeeProfit = canViewProfit(activeUser, isPinAuthorized);
   const [isChecklistDismissed, setIsChecklistDismissed] = useState(() => {
     try {
       return localStorage.getItem('ux_onboarding_dismissed') === '1';
@@ -50,12 +51,12 @@ export default function OverviewDashboard({
     const hasProduct = Array.isArray(products) && products.length > 0;
     const hasSaleOrOrder = (Array.isArray(salesHistory) && salesHistory.length > 0) || (Array.isArray(orders) && orders.length > 0);
     return [
-      { id: 'store', label: 'দোকানের নাম ও লোগো সেটআপ', done: hasStoreName, action: () => onNavigate?.('settings') },
-      { id: 'api', label: 'Google Sheet API সংযোগ', done: hasApi, action: () => onNavigate?.('settings') },
-      { id: 'prod', label: 'প্রথম পণ্য ক্যাটালগে যুক্ত করুন', done: hasProduct, action: () => onNavigate?.('inventory') },
+      { id: 'store', label: 'দোকানের নাম ও লোগো সেটআপ', done: hasStoreName, action: () => (isAdmin ? onNavigate?.('settings') : onRequestAdminUnlock?.()) },
+      { id: 'api', label: 'Google Sheet API সংযোগ', done: hasApi, action: () => (isAdmin ? onNavigate?.('settings') : onRequestAdminUnlock?.()) },
+      { id: 'prod', label: 'প্রথম পণ্য ক্যাটালগে যুক্ত করুন', done: hasProduct, action: () => (canAccessView(activeUser, 'inventory', isPinAuthorized) ? onNavigate?.('inventory') : onRequestAdminUnlock?.()) },
       { id: 'sale', label: 'POS টার্মিনালে প্রথম বিক্রয় সম্পন্ন করুন', done: hasSaleOrOrder, action: () => onNavigate?.('pos') },
     ];
-  }, [settings, products, salesHistory, orders, onNavigate]);
+  }, [settings, products, salesHistory, orders, onNavigate, isAdmin, activeUser, isPinAuthorized, onRequestAdminUnlock]);
 
   const completedOnboardingCount = onboardingSteps.filter((s) => s.done).length;
   const showOnboardingCard = isAdmin && !isChecklistDismissed && completedOnboardingCount < onboardingSteps.length;
@@ -309,9 +310,9 @@ export default function OverviewDashboard({
           <div className="bg-white border border-neutral-200/80 rounded-lg p-5 space-y-2">
             <div className="flex items-center justify-between text-xs font-medium text-[#525252]">
               <span>Net Profit</span>
-              {!isAdmin && <Lock className="w-3.5 h-3.5 text-[#737373]" />}
+              {!canSeeProfit && <Lock className="w-3.5 h-3.5 text-[#737373]" />}
             </div>
-            {isAdmin ? (
+            {canSeeProfit ? (
               <>
                 <div className="text-2xl font-semibold font-mono tabular-nums tracking-tight text-[#111111]">
                   {formatMoney(kpi.todayNetProfit)}
