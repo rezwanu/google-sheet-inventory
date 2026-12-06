@@ -489,6 +489,11 @@ export default function App() {
     setIsStockTransferModalOpen(true);
   };
 
+  // স্ট্যাকড নোটিফিকেশন টোস্ট প্রদর্শন (Undo ও aria-live সাপোর্টসহ)
+  const showToast = useCallback((message, type = 'success', options = {}) => {
+    notifyToast(message, type, options);
+  }, []);
+
   // ইনভেন্টরি ও স্টক হাব গ্যাপ ১ ও ২ হ্যান্ডলার (Gap 1 & Gap 2 Inter-module Actions)
   const handleRequestStockTransferFromAlert = (product, deficitQty = 5) => {
     setIsLowStockModalOpen(false);
@@ -557,64 +562,6 @@ export default function App() {
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
   }, [isPinAuthorizedSession]);
-
-  // অ্যাডমিন অনুমতি যাচাই ও পিন শিল্ড প্রোটেকশন
-  const executeAdminAction = useCallback((actionCallback, actionName = 'এই সুরক্ষিত সেকশনটি ব্যবহার করতে') => {
-    if (isAdminUser(activeUser) || isPinAuthorizedSession) {
-      if (typeof actionCallback === 'function') actionCallback();
-    } else {
-      setAdminPinActionDescription(actionName);
-      setPendingAdminAction(() => actionCallback);
-      setIsAdminPinModalOpen(true);
-    }
-  }, [activeUser, isPinAuthorizedSession]);
-
-  const handleSecureOpenModal = useCallback((permOrViewKey, openCallback, actionLabel = 'এই মডিউলটি ব্যবহার করতে') => {
-    if (!isStaffUser(activeUser)) {
-      setIsAuthModalOpen(true);
-      showToast('স্টাফ বা অ্যাডমিন অ্যাকাউন্টে লগইন করুন।', 'warning');
-      return;
-    }
-    if (canAccessView(activeUser, permOrViewKey, isPinAuthorizedSession)) {
-      if (typeof openCallback === 'function') openCallback();
-    } else {
-      executeAdminAction(openCallback, `${actionLabel} অ্যাডমিন অনুমতি প্রয়োজন`);
-    }
-  }, [activeUser, isPinAuthorizedSession, executeAdminAction, showToast]);
-
-  const handleSecureNavigate = useCallback((view) => {
-    const publicViews = ['pos', 'cart', 'checkout'];
-    if (!isStaffUser(activeUser)) {
-      if (publicViews.includes(view)) {
-        setCurrentView(view);
-      } else {
-        setCurrentView('pos');
-        setIsAuthModalOpen(true);
-      }
-      return;
-    }
-    if (view === 'settings') {
-      executeAdminAction(() => setCurrentView('settings'), 'সিস্টেম সেটিংস ও কনফিগারেশন পরিবর্তন করতে');
-      return;
-    }
-    if (view === 'analytics') {
-      handleSecureOpenModal('analytics', () => setCurrentView('analytics'), 'লাভ-ক্ষতি ও P&L অ্যানালিটিক্স রিপোর্ট দেখতে');
-      return;
-    }
-    if (view === 'users') {
-      executeAdminAction(() => setCurrentView('users'), 'ইউজার ও স্টাফ একাউন্ট ম্যানেজ করতে');
-      return;
-    }
-    if (view === 'backup') {
-      executeAdminAction(() => setCurrentView('backup'), '১-ক্লিক সম্পূর্ণ ডাটা ব্যাকআপ ও এক্সেল ডাউনলোড করতে');
-      return;
-    }
-    if (canAccessView(activeUser, view, isPinAuthorizedSession)) {
-      setCurrentView(view);
-    } else {
-      executeAdminAction(() => setCurrentView(view), `এই মডিউলে (${view}) প্রবেশ করতে অ্যাডমিন অনুমতি প্রয়োজন`);
-    }
-  }, [activeUser, isPinAuthorizedSession, executeAdminAction, handleSecureOpenModal]);
 
   const [isCustomersModalOpen, setIsCustomersModalOpen] = useState(false);
   const [isCustomerLedgerModalOpen, setIsCustomerLedgerModalOpen] = useState(false);
@@ -880,10 +827,63 @@ export default function App() {
     setIsStockModalOpen(true);
   };
 
-  // স্ট্যাকড নোটিফিকেশন টোস্ট প্রদর্শন (Undo ও aria-live সাপোর্টসহ)
-  const showToast = (message, type = 'success', options = {}) => {
-    notifyToast(message, type, options);
-  };
+  // অ্যাডমিন অনুমতি যাচাই ও পিন শিল্ড প্রোটেকশন (সব স্টেট ও showToast এর পর ডিক্লেয়ার্ড)
+  const executeAdminAction = useCallback((actionCallback, actionName = 'এই সুরক্ষিত সেকশনটি ব্যবহার করতে') => {
+    if (isAdminUser(activeUser) || isPinAuthorizedSession) {
+      if (typeof actionCallback === 'function') actionCallback();
+    } else {
+      setAdminPinActionDescription(actionName);
+      setPendingAdminAction(() => actionCallback);
+      setIsAdminPinModalOpen(true);
+    }
+  }, [activeUser, isPinAuthorizedSession]);
+
+  const handleSecureOpenModal = useCallback((permOrViewKey, openCallback, actionLabel = 'এই মডিউলটি ব্যবহার করতে') => {
+    if (!isStaffUser(activeUser)) {
+      setIsAuthModalOpen(true);
+      showToast('স্টাফ বা অ্যাডমিন অ্যাকাউন্টে লগইন করুন।', 'warning');
+      return;
+    }
+    if (canAccessView(activeUser, permOrViewKey, isPinAuthorizedSession)) {
+      if (typeof openCallback === 'function') openCallback();
+    } else {
+      executeAdminAction(openCallback, `${actionLabel} অ্যাডমিন অনুমতি প্রয়োজন`);
+    }
+  }, [activeUser, isPinAuthorizedSession, executeAdminAction, showToast]);
+
+  const handleSecureNavigate = useCallback((view) => {
+    const publicViews = ['pos', 'cart', 'checkout'];
+    if (!isStaffUser(activeUser)) {
+      if (publicViews.includes(view)) {
+        setCurrentView(view);
+      } else {
+        setCurrentView('pos');
+        setIsAuthModalOpen(true);
+      }
+      return;
+    }
+    if (view === 'settings') {
+      executeAdminAction(() => setCurrentView('settings'), 'সিস্টেম সেটিংস ও কনফিগারেশন পরিবর্তন করতে');
+      return;
+    }
+    if (view === 'analytics') {
+      handleSecureOpenModal('analytics', () => setCurrentView('analytics'), 'লাভ-ক্ষতি ও P&L অ্যানালিটিক্স রিপোর্ট দেখতে');
+      return;
+    }
+    if (view === 'users') {
+      executeAdminAction(() => setCurrentView('users'), 'ইউজার ও স্টাফ একাউন্ট ম্যানেজ করতে');
+      return;
+    }
+    if (view === 'backup') {
+      executeAdminAction(() => setCurrentView('backup'), '১-ক্লিক সম্পূর্ণ ডাটা ব্যাকআপ ও এক্সেল ডাউনলোড করতে');
+      return;
+    }
+    if (canAccessView(activeUser, view, isPinAuthorizedSession)) {
+      setCurrentView(view);
+    } else {
+      executeAdminAction(() => setCurrentView(view), `এই মডিউলে (${view}) প্রবেশ করতে অ্যাডমিন অনুমতি প্রয়োজন`);
+    }
+  }, [activeUser, isPinAuthorizedSession, executeAdminAction, handleSecureOpenModal]);
 
   // স্টাফের আজকের স্বয়ংক্রিয় হাজিরা (Clock-In) নিশ্চিত করার শেয়ার্ড হেল্পার
   const ensureTodayAutoClockIn = useCallback(async (targetUser, reasonNote = 'স্বয়ংক্রিয় লগইন শিফট শুরু') => {
