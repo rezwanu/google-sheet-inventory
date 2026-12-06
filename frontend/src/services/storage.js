@@ -1803,39 +1803,60 @@ export function saveOrUpdateUserLocally(userData) {
   if (!userData) return null;
   const users = getLocalUsers();
   const userId = String(userData.UserID || userData.userId || '').trim();
-  const phone = String(userData.Phone || userData.phone || '').trim();
-  const email = String(userData.Email || userData.email || '').trim().toLowerCase();
+  const hasPhone = userData.Phone !== undefined || userData.phone !== undefined;
+  const hasEmail = userData.Email !== undefined || userData.email !== undefined;
+  const rawPhone = hasPhone ? String((userData.Phone !== undefined ? userData.Phone : userData.phone) ?? '').trim() : '';
+  const rawEmail = hasEmail ? String((userData.Email !== undefined ? userData.Email : userData.email) ?? '').trim().toLowerCase() : '';
   const now = new Date().toISOString();
 
   const existingIndex = users.findIndex((u) => {
     if (userId && String(u.UserID || '').trim() === userId) return true;
-    if (phone && u.Phone && String(u.Phone).trim() === phone) return true;
-    if (email && u.Email && String(u.Email).trim().toLowerCase() === email) return true;
+    if (rawPhone && u.Phone && String(u.Phone).trim() === rawPhone) return true;
+    if (rawEmail && u.Email && String(u.Email).trim().toLowerCase() === rawEmail) return true;
     return false;
   });
 
+  const existingUser = existingIndex >= 0 ? users[existingIndex] : null;
+  const hasFullName = userData.FullName !== undefined || userData.fullName !== undefined;
+  const hasRole = userData.Role !== undefined || userData.role !== undefined;
+  const hasAddress = userData.Address !== undefined || userData.address !== undefined;
+  const hasStatus = userData.Status !== undefined || userData.status !== undefined;
+
+  const phone = hasPhone ? rawPhone : String(existingUser?.Phone || '').trim();
+  const email = hasEmail ? rawEmail : String(existingUser?.Email || '').trim().toLowerCase();
+  const resolvedRole = hasRole
+    ? (String((userData.Role !== undefined ? userData.Role : userData.role) ?? '').trim() || existingUser?.Role || 'Customer')
+    : String(existingUser?.Role || 'Customer').trim();
+  const resolvedStatus = hasStatus
+    ? (String((userData.Status !== undefined ? userData.Status : userData.status) ?? '').trim() || existingUser?.Status || 'Active')
+    : String(existingUser?.Status || 'Active').trim();
+
   const updatedRecord = {
-    UserID: userId || `USER-${(userData.Role || 'CUST').toUpperCase().slice(0, 4)}-${Date.now().toString().slice(-6)}`,
-    FullName: String(userData.FullName || userData.fullName || '').trim(),
+    UserID: userId || existingUser?.UserID || `USER-${(resolvedRole || 'CUST').toUpperCase().slice(0, 4)}-${Date.now().toString().slice(-6)}`,
+    FullName: hasFullName
+      ? String((userData.FullName !== undefined ? userData.FullName : userData.fullName) ?? '').trim()
+      : String(existingUser?.FullName || '').trim(),
     Phone: phone,
     Email: email,
-    Role: String(userData.Role || userData.role || 'Customer').trim(),
+    Role: resolvedRole,
     PIN: String(
       userData.PIN !== undefined
         ? userData.PIN
-        : (userData.pin !== undefined ? userData.pin : (existingIndex >= 0 ? users[existingIndex].PIN : ''))
+        : (userData.pin !== undefined ? userData.pin : (existingUser?.PIN ?? ''))
     ).trim(),
-    Address: String(userData.Address || userData.address || '').trim(),
-    AvatarUrl: String(userData.AvatarUrl !== undefined ? userData.AvatarUrl : (userData.avatarUrl !== undefined ? userData.avatarUrl : (existingIndex >= 0 ? users[existingIndex].AvatarUrl : '')) || '').trim(),
-    Status: String(userData.Status || userData.status || 'Active').trim(),
-    NID: String(userData.NID || userData.nid || (existingIndex >= 0 ? users[existingIndex].NID : '') || '').trim(),
-    EmergencyContact: String(userData.EmergencyContact || userData.emergencyContact || (existingIndex >= 0 ? users[existingIndex].EmergencyContact : '') || '').trim(),
-    EmergencyPhone: String(userData.EmergencyPhone || userData.emergencyPhone || (existingIndex >= 0 ? users[existingIndex].EmergencyPhone : '') || '').trim(),
-    BloodGroup: String(userData.BloodGroup || userData.bloodGroup || (existingIndex >= 0 ? users[existingIndex].BloodGroup : '') || '').trim(),
-    BaseSalary: Number(userData.BaseSalary !== undefined ? userData.BaseSalary : (userData.baseSalary !== undefined ? userData.baseSalary : (existingIndex >= 0 ? users[existingIndex].BaseSalary : 0))) || 0,
-    CommissionRate: Number(userData.CommissionRate !== undefined ? userData.CommissionRate : (userData.commissionRate !== undefined ? userData.commissionRate : (existingIndex >= 0 ? users[existingIndex].CommissionRate : 0))) || 0,
-    Permissions: Array.isArray(userData.Permissions || userData.permissions) ? (userData.Permissions || userData.permissions) : (existingIndex >= 0 && Array.isArray(users[existingIndex].Permissions) ? users[existingIndex].Permissions : null),
-    CreatedAt: userData.CreatedAt || (existingIndex >= 0 ? users[existingIndex].CreatedAt : now),
+    Address: hasAddress
+      ? String((userData.Address !== undefined ? userData.Address : userData.address) ?? '').trim()
+      : String(existingUser?.Address || '').trim(),
+    AvatarUrl: String(userData.AvatarUrl !== undefined ? userData.AvatarUrl : (userData.avatarUrl !== undefined ? userData.avatarUrl : (existingUser?.AvatarUrl ?? '')) || '').trim(),
+    Status: resolvedStatus,
+    NID: String(userData.NID !== undefined ? userData.NID : (userData.nid !== undefined ? userData.nid : (existingUser?.NID ?? '')) || '').trim(),
+    EmergencyContact: String(userData.EmergencyContact !== undefined ? userData.EmergencyContact : (userData.emergencyContact !== undefined ? userData.emergencyContact : (existingUser?.EmergencyContact ?? '')) || '').trim(),
+    EmergencyPhone: String(userData.EmergencyPhone !== undefined ? userData.EmergencyPhone : (userData.emergencyPhone !== undefined ? userData.emergencyPhone : (existingUser?.EmergencyPhone ?? '')) || '').trim(),
+    BloodGroup: String(userData.BloodGroup !== undefined ? userData.BloodGroup : (userData.bloodGroup !== undefined ? userData.bloodGroup : (existingUser?.BloodGroup ?? '')) || '').trim(),
+    BaseSalary: Number(userData.BaseSalary !== undefined ? userData.BaseSalary : (userData.baseSalary !== undefined ? userData.baseSalary : (existingUser?.BaseSalary ?? 0))) || 0,
+    CommissionRate: Number(userData.CommissionRate !== undefined ? userData.CommissionRate : (userData.commissionRate !== undefined ? userData.commissionRate : (existingUser?.CommissionRate ?? 0))) || 0,
+    Permissions: Array.isArray(userData.Permissions || userData.permissions) ? (userData.Permissions || userData.permissions) : (Array.isArray(existingUser?.Permissions) ? existingUser.Permissions : null),
+    CreatedAt: userData.CreatedAt || existingUser?.CreatedAt || now,
     UpdatedAt: now,
   };
 

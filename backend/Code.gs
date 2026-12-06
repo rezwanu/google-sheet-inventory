@@ -5928,13 +5928,13 @@ function handleUpdateUser(spreadsheet, payload) {
     usersSheet.getRange(target._rowIndex, colMap.Phone + 1).setNumberFormat('@').setValue(String(newPhone).trim());
   }
   if (newEmail !== undefined && colMap.Email !== -1) usersSheet.getRange(target._rowIndex, colMap.Email + 1).setValue(String(newEmail).trim().toLowerCase());
-  if (role !== undefined && colMap.Role !== -1) usersSheet.getRange(target._rowIndex, colMap.Role + 1).setValue(String(role).trim());
+  if (role !== undefined && String(role).trim() && colMap.Role !== -1) usersSheet.getRange(target._rowIndex, colMap.Role + 1).setValue(String(role).trim());
   if (pin !== undefined && String(pin).trim() && colMap.PIN !== -1) {
     usersSheet.getRange(target._rowIndex, colMap.PIN + 1).setNumberFormat('@').setValue(String(pin).trim());
   }
   if (address !== undefined && colMap.Address !== -1) usersSheet.getRange(target._rowIndex, colMap.Address + 1).setValue(String(address).trim());
   if (avatarUrl !== undefined && colMap.AvatarUrl !== -1) usersSheet.getRange(target._rowIndex, colMap.AvatarUrl + 1).setValue(String(avatarUrl).trim());
-  if (status !== undefined && colMap.Status !== -1) usersSheet.getRange(target._rowIndex, colMap.Status + 1).setValue(String(status).trim());
+  if (status !== undefined && String(status).trim() && colMap.Status !== -1) usersSheet.getRange(target._rowIndex, colMap.Status + 1).setValue(String(status).trim());
   if (baseSalary !== undefined && colMap.BaseSalary !== -1) usersSheet.getRange(target._rowIndex, colMap.BaseSalary + 1).setValue(Number(baseSalary) || 0);
   if (commissionRate !== undefined && colMap.CommissionRate !== -1) usersSheet.getRange(target._rowIndex, colMap.CommissionRate + 1).setValue(Number(commissionRate) || 0);
   if (nid !== undefined && colMap.NID !== -1) usersSheet.getRange(target._rowIndex, colMap.NID + 1).setValue(String(nid).trim());

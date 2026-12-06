@@ -1124,7 +1124,11 @@ export default function App() {
         }
       }
 
-      const updated = saveOrUpdateUserLocally(userData);
+      const payloadToSave = (!targetExisting && activeUser && targetUserId && String(activeUser.UserID || '').trim() === targetUserId)
+        ? { ...activeUser, ...userData }
+        : userData;
+
+      const updated = saveOrUpdateUserLocally(payloadToSave);
       if (activeUser && updated && (activeUser.UserID === updated.UserID || (activeUser.Phone && activeUser.Phone === updated.Phone))) {
         setActiveUser(updated);
       }
@@ -8711,7 +8715,16 @@ export default function App() {
               showToast('শিফট প্রস্থান (Clock-Out) সম্পন্ন হয়েছে!', 'success');
             }}
             onUpdatePin={async (u, newPin) => {
-              await handleUpdateUser({ UserID: u.UserID, PIN: newPin });
+              await handleUpdateUser({
+                UserID: u.UserID,
+                FullName: u.FullName,
+                Phone: u.Phone,
+                Email: u.Email,
+                Role: u.Role,
+                Address: u.Address,
+                Status: u.Status,
+                PIN: newPin
+              });
             }}
           />
         )}
