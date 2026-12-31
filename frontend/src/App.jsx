@@ -172,6 +172,10 @@ import {
   saveLocalExpenses,
   saveOrUpdateExpenseLocally,
   deleteExpenseLocally,
+  getLocalDailySales,
+  saveLocalDailySales,
+  saveOrUpdateDailySaleLocally,
+  deleteDailySaleLocally,
   getLocalBankAccounts,
   saveLocalBankAccounts,
   addBankAccountLocally,
@@ -276,6 +280,8 @@ import {
   postRecordSupplierPayment,
   postSaveExpense,
   postDeleteExpense,
+  postSaveDailySale,
+  postDeleteDailySale,
   postOpenCashRegister,
   postCloseCashRegister,
   postLogAuditEvent,
@@ -431,6 +437,14 @@ export default function App() {
     try {
       const exp = getLocalExpenses();
       return Array.isArray(exp) ? exp : [];
+    } catch {
+      return [];
+    }
+  });
+  const [dailySales, setDailySales] = useState(() => {
+    try {
+      const ds = getLocalDailySales();
+      return Array.isArray(ds) ? ds : [];
     } catch {
       return [];
     }
@@ -1332,6 +1346,12 @@ export default function App() {
               case 'SAVE_EXPENSE':
                 res = await postSaveExpense(effectiveApiUrl, item.payload);
                 break;
+              case 'SAVE_DAILY_SALE':
+                res = await postSaveDailySale(effectiveApiUrl, item.payload);
+                break;
+              case 'DELETE_DAILY_SALE':
+                res = await postDeleteDailySale(effectiveApiUrl, item.payload?.dailySaleId);
+                break;
               case 'SAVE_BANK_ACCOUNT':
                 res = await postAddBankAccount(effectiveApiUrl, item.payload);
                 break;
@@ -1656,6 +1676,39 @@ export default function App() {
       if (data && data.expenses && Array.isArray(data.expenses)) {
         setExpenses(data.expenses);
         saveLocalExpenses(data.expenses);
+      }
+
+      // দৈনিক বিক্রির খাতা ডাটাবেস আপডেট (গুগল শিট DailySales ট্যাব, পেন্ডিং অফলাইন কিউ সুরক্ষাসহ)
+      if (data && Array.isArray(data.dailySales)) {
+        const pendingDailySalesOps = getOfflineQueue().filter((q) =>
+          q && ['SAVE_DAILY_SALE', 'DELETE_DAILY_SALE'].includes(q._queueType)
+        );
+        const pendingDeleteDsIds = new Set(
+          pendingDailySalesOps
+            .filter((q) => q._queueType === 'DELETE_DAILY_SALE')
+            .map((q) => String(q.payload?.dailySaleId || '').trim())
+        );
+        const localDailySalesBeforeSync = getLocalDailySales();
+        let mergedDailySales = data.dailySales.filter(
+          (ds) => !pendingDeleteDsIds.has(String(ds.DailySaleID || '').trim())
+        );
+        pendingDailySalesOps.forEach((op) => {
+          if (op._queueType !== 'SAVE_DAILY_SALE') return;
+          const dsId = String(op.payload?.DailySaleID || op.payload?.dailySaleId || '').trim();
+          if (!dsId) return;
+          const localMatch = localDailySalesBeforeSync.find(
+            (lds) => String(lds.DailySaleID || '').trim() === dsId
+          );
+          if (!localMatch) return;
+          const idx = mergedDailySales.findIndex((ds) => String(ds.DailySaleID || '').trim() === dsId);
+          if (idx >= 0) {
+            mergedDailySales[idx] = { ...mergedDailySales[idx], ...localMatch };
+          } else {
+            mergedDailySales.unshift(localMatch);
+          }
+        });
+        saveLocalDailySales(mergedDailySales);
+        setDailySales(getLocalDailySales());
       }
 
       // ফেজ ৫: ক্যাশ রেজিস্টার ডাটাবেস আপডেট (গুগল শিট CashRegister ট্যাব)
@@ -5112,6 +5165,98 @@ export default function App() {
     }
   };
 
+  // দৈনিক বিক্রির খাতা এন্ট্রি সংরক্ষণ (লোকাল + গুগল শিট সিঙ্ক)
+  const handleSaveDailySale = async (saleData) => {
+    try {
+      const prepared = {
+        ...saleData,
+        DailySaleID: saleData.DailySaleID || saleData.dailySaleId || `DS-${Date.now().toString().slice(-6)}`,
+      };
+      const updatedList = saveOrUpdateDailySaleLocally(prepared);
+      setDailySales(updatedList);
+      const savedRecord = updatedList.find(
+        (item) => String(item.DailySaleID || '').trim() === String(prepared.DailySaleID).trim()
+      ) || prepared;
+
+      const logEntry = logAuditEventLocally({
+        userId: activeUser?.UserID || 'ADMIN',
+        userName: activeUser?.FullName || 'Admin',
+        userRole: activeUser?.Role || 'Admin',
+        actionType: 'SALE_BOOK',
+        module: 'Expenses',
+        description: `দৈনিক বিক্রির খাতা এন্ট্রি (${savedRecord.Date}): মোট ৳${(Number(savedRecord.TotalSales) || 0).toLocaleString('en-IN')}`,
+        details: savedRecord,
+      });
+      setAuditLogs(getLocalAuditLogs());
+
+      if (settings.apiUrl && settings.apiUrl.trim()) {
+        try {
+          const apiRes = await postSaveDailySale(settings.apiUrl, savedRecord);
+          if (apiRes && apiRes.success) {
+            showToast(`দৈনিক বিক্রি ৳${(Number(savedRecord.TotalSales) || 0).toLocaleString('en-IN')} গুগল শিটে সংরক্ষিত হয়েছে!`, 'success');
+          } else {
+            addToOfflineQueue({ _queueType: 'SAVE_DAILY_SALE', payload: savedRecord });
+            showToast(
+              apiRes?.message && apiRes.message.includes('অজানা অ্যাকশন')
+                ? 'লোকাল স্টোরেজে সংরক্ষিত হয়েছে (গুগল শিটে সেভ করতে নতুন Apps Script ডিপ্লয় করুন)।'
+                : 'দৈনিক বিক্রি লোকাল স্টোরেজে সংরক্ষিত হয়েছে (অনলাইন হলে সিঙ্ক হবে)।',
+              'warning'
+            );
+          }
+          postLogAuditEvent(settings.apiUrl, logEntry).catch(() => {});
+        } catch (apiErr) {
+          addToOfflineQueue({ _queueType: 'SAVE_DAILY_SALE', payload: savedRecord });
+          showToast('দৈনিক বিক্রি লোকাল স্টোরেজে সংরক্ষিত হয়েছে (সিঙ্ক কিউতে রাখা হয়েছে)।', 'warning');
+        }
+      } else {
+        showToast(`দৈনিক বিক্রি ৳${(Number(savedRecord.TotalSales) || 0).toLocaleString('en-IN')} লোকাল স্টোরেজে সংরক্ষিত হয়েছে!`, 'success');
+      }
+      return savedRecord;
+    } catch (err) {
+      showToast(getFriendlyErrorMessage(err, 'দৈনিক বিক্রি সংরক্ষণ ব্যর্থ হয়েছে।'), 'error');
+      throw err;
+    }
+  };
+
+  // দৈনিক বিক্রির খাতা এন্ট্রি মুছে ফেলা
+  const handleDeleteDailySale = async (dailySaleId) => {
+    try {
+      const updatedList = deleteDailySaleLocally(dailySaleId);
+      setDailySales(updatedList);
+
+      const logEntry = logAuditEventLocally({
+        userId: activeUser?.UserID || 'ADMIN',
+        userName: activeUser?.FullName || 'Admin',
+        userRole: activeUser?.Role || 'Admin',
+        actionType: 'DELETE',
+        module: 'Expenses',
+        description: `দৈনিক বিক্রির খাতা এন্ট্রি অপসারণ: ${dailySaleId}`,
+        details: { dailySaleId },
+      });
+      setAuditLogs(getLocalAuditLogs());
+
+      if (settings.apiUrl && settings.apiUrl.trim()) {
+        try {
+          const apiRes = await postDeleteDailySale(settings.apiUrl, dailySaleId);
+          if (apiRes && apiRes.success) {
+            showToast('বিক্রি এন্ট্রিটি লোকাল ও গুগল শিট থেকে মুছে ফেলা হয়েছে!', 'success');
+          } else {
+            addToOfflineQueue({ _queueType: 'DELETE_DAILY_SALE', payload: { dailySaleId } });
+            showToast('লোকাল থেকে মুছেছে (ক্লাউড সিঙ্ক কিউতে রাখা হয়েছে)।', 'warning');
+          }
+          postLogAuditEvent(settings.apiUrl, logEntry).catch(() => {});
+        } catch (apiErr) {
+          addToOfflineQueue({ _queueType: 'DELETE_DAILY_SALE', payload: { dailySaleId } });
+          showToast('লোকাল থেকে মুছেছে (ক্লাউড সিঙ্ক বিলম্বিত)।', 'warning');
+        }
+      } else {
+        showToast('বিক্রি এন্ট্রিটি লোকাল স্টোরেজ থেকে মুছে ফেলা হয়েছে!', 'info');
+      }
+    } catch (err) {
+      showToast(getFriendlyErrorMessage(err, 'দৈনিক বিক্রি ডিলিট ব্যর্থ হয়েছে।'), 'error');
+    }
+  };
+
   // ব্যাংক হিসাব ও ডিপোজিট লেনদেন হ্যান্ডলার (ক্লাউড সিঙ্ক ও অফলাইন কিউ সহ)
   const handleSaveBankTransaction = async (txData) => {
     try {
@@ -7636,6 +7781,8 @@ export default function App() {
               isOpen={true}
               onClose={() => setCurrentView('pos')}
               expenses={expenses}
+              dailySales={dailySales}
+              salesHistory={salesHistory}
               bankAccounts={bankAccounts}
               users={users}
               attendance={staffAttendance}
@@ -7643,6 +7790,8 @@ export default function App() {
               activeUser={activeUser}
               onSaveExpense={handleSaveExpense}
               onDeleteExpense={handleDeleteExpense}
+              onSaveDailySale={handleSaveDailySale}
+              onDeleteDailySale={handleDeleteDailySale}
               initialPrefill={expensePrefill}
               onClearPrefill={() => setExpensePrefill(null)}
               apiUrl={settings.apiUrl}
@@ -8390,6 +8539,8 @@ export default function App() {
             isOpen={isExpensesModalOpen}
             onClose={() => setIsExpensesModalOpen(false)}
             expenses={expenses}
+            dailySales={dailySales}
+            salesHistory={salesHistory}
             bankAccounts={bankAccounts}
             users={users}
             attendance={getLocalStaffAttendance()}
@@ -8397,6 +8548,8 @@ export default function App() {
             activeUser={activeUser}
             onSaveExpense={handleSaveExpense}
             onDeleteExpense={handleDeleteExpense}
+            onSaveDailySale={handleSaveDailySale}
+            onDeleteDailySale={handleDeleteDailySale}
             initialPrefill={expensePrefill}
             onClearPrefill={() => setExpensePrefill(null)}
             apiUrl={settings.apiUrl}

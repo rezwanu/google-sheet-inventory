@@ -75,6 +75,8 @@ export default function ExpensesModal({
   onClose,
   embedded = false,
   expenses = [],
+  dailySales = [],
+  salesHistory = [],
   bankAccounts = [],
   users = [],
   attendance = [],
@@ -82,6 +84,8 @@ export default function ExpensesModal({
   activeUser = null,
   onSaveExpense,
   onDeleteExpense,
+  onSaveDailySale,
+  onDeleteDailySale,
   initialPrefill = null,
   onClearPrefill,
   apiUrl = '',
@@ -89,7 +93,7 @@ export default function ExpensesModal({
   storeAddress = '',
   storePhone = ''
 }) {
-  const [activeTab, setActiveTab] = useState('list'); // 'list' | 'add' | 'recurring'
+  const [activeTab, setActiveTab] = useState('list'); // 'list' | 'add' | 'recurring' | 'sales'
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('all');
   const [selectedMethodFilter, setSelectedMethodFilter] = useState('all');
@@ -123,6 +127,23 @@ export default function ExpensesModal({
   const [directAmount, setDirectAmount] = useState('');
   const [directCategory, setDirectCategory] = useState('Refreshments');
   const [directNote, setDirectNote] = useState('');
+
+  // দৈনিক বিক্রির খাতা (Daily Sales) স্টেট
+  const [dailySaleSearch, setDailySaleSearch] = useState('');
+  const [dailySaleFilter, setDailySaleFilter] = useState('month'); // 'today' | 'month' | 'all' | 'custom'
+  const [dailySaleStartDate, setDailySaleStartDate] = useState('');
+  const [dailySaleEndDate, setDailySaleEndDate] = useState('');
+  const [editingDailySaleId, setEditingDailySaleId] = useState(null);
+  const [dailySaleSubmitting, setDailySaleSubmitting] = useState(false);
+  const [dailySaleStatus, setDailySaleStatus] = useState(null);
+  const [dailySaleForm, setDailySaleForm] = useState({
+    date: getLocalDateYYYYMMDD(),
+    cashSales: '',
+    digitalSales: '',
+    bankAccountId: '',
+    dueSales: '',
+    description: ''
+  });
 
   // ১-ক্লিক এক্সপ্রেস প্রিসেটস
   const QUICK_PRESETS = [
@@ -347,6 +368,152 @@ export default function ExpensesModal({
     const month = (formData.date || new Date().toISOString().split('T')[0]).slice(0, 7);
     return getStaffKhurakiSummary(formData.staffId, month);
   }, [formData.staffId, formData.date, expenses]);
+
+  // তারিখ অনুযায়ী খরচের যোগফল ম্যাপ (বিক্রি বনাম খরচ তুলনার জন্য)
+  const expenseByDateMap = useMemo(() => {
+    const map = {};
+    (Array.isArray(expenses) ? expenses : []).forEach((item) => {
+      const d = String(item.Date || item.date || '').slice(0, 10);
+      if (!d) return;
+      map[d] = (map[d] || 0) + (Number(item.Amount !== undefined ? item.Amount : item.amount) || 0);
+    });
+    return map;
+  }, [expenses]);
+
+  // আজকের POS ইনভয়েস বিক্রির রেফারেন্স সারাংশ
+  const posTodaySummary = useMemo(() => {
+    const todayDhaka = getLocalDateYYYYMMDD();
+    let count = 0;
+    let cashTotal = 0;
+    let digitalTotal = 0;
+    let total = 0;
+
+    (Array.isArray(salesHistory) ? salesHistory : []).forEach((sale) => {
+      const rawTs = sale.Timestamp || sale.timestamp || sale.Date || sale.date || sale.CreatedAt;
+      if (!rawTs) return;
+      const saleDate = /^\d{4}-\d{2}-\d{2}$/.test(String(rawTs).trim())
+        ? String(rawTs).trim()
+        : getLocalDateYYYYMMDD(rawTs);
+      if (saleDate !== todayDhaka) return;
+
+      const grand = Number(sale.GrandTotal !== undefined ? sale.GrandTotal : (sale.grandTotal ?? sale.FinalTotal ?? sale.TotalAmount ?? 0)) || 0;
+      const method = String(sale.PaymentMethod || sale.paymentMethod || 'Cash').toLowerCase();
+      count++;
+      total += grand;
+      if (method === 'cash') {
+        cashTotal += grand;
+      } else {
+        digitalTotal += grand;
+      }
+    });
+
+    return { todayDhaka, count, cashTotal, digitalTotal, total };
+  }, [salesHistory]);
+
+  // দৈনিক বিক্রির খাতার ফিল্টারকৃত তালিকা
+  const filteredDailySales = useMemo(() => {
+    const list = Array.isArray(dailySales) ? dailySales : [];
+    const todayDhaka = getLocalDateYYYYMMDD();
+    const currentMonth = todayDhaka.slice(0, 7);
+
+    return list
+      .filter((item) => {
+        const d = String(item.Date || item.date || '').slice(0, 10);
+        if (dailySaleFilter === 'today' && d !== todayDhaka) return false;
+        if (dailySaleFilter === 'month' && !d.startsWith(currentMonth)) return false;
+        if (dailySaleFilter === 'custom') {
+          if (dailySaleStartDate && d < dailySaleStartDate) return false;
+          if (dailySaleEndDate && d > dailySaleEndDate) return false;
+        }
+        if (dailySaleSearch.trim()) {
+          const q = dailySaleSearch.trim().toLowerCase();
+          return (
+            String(item.DailySaleID || '').toLowerCase().includes(q) ||
+            d.toLowerCase().includes(q) ||
+            String(item.Description || '').toLowerCase().includes(q) ||
+            String(item.CreatedBy || '').toLowerCase().includes(q) ||
+            String(item.BankAccountName || '').toLowerCase().includes(q)
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const da = String(a.Date || a.date || '');
+        const db = String(b.Date || b.date || '');
+        if (da !== db) return db.localeCompare(da);
+        return String(b.DailySaleID || '').localeCompare(String(a.DailySaleID || ''));
+      });
+  }, [dailySales, dailySaleFilter, dailySaleStartDate, dailySaleEndDate, dailySaleSearch]);
+
+  // দৈনিক বিক্রির খাতা পরিসংখ্যান (আজ + মাস + ফিল্টার)
+  const dailySalesStats = useMemo(() => {
+    const list = Array.isArray(dailySales) ? dailySales : [];
+    const todayDhaka = getLocalDateYYYYMMDD();
+    const currentMonth = todayDhaka.slice(0, 7);
+
+    let todaySalesTotal = 0;
+    let todayCashSales = 0;
+    let todayDigitalSales = 0;
+    let todayDueSales = 0;
+    let monthSalesTotal = 0;
+    let monthCashSales = 0;
+    let monthDigitalSales = 0;
+    let monthDueSales = 0;
+
+    list.forEach((item) => {
+      const d = String(item.Date || item.date || '').slice(0, 10);
+      const cash = Number(item.CashSales !== undefined ? item.CashSales : item.cashSales) || 0;
+      const digital = Number(item.DigitalSales !== undefined ? item.DigitalSales : item.digitalSales) || 0;
+      const due = Number(item.DueSales !== undefined ? item.DueSales : item.dueSales) || 0;
+      const tot = Number(item.TotalSales !== undefined ? item.TotalSales : item.totalSales) || (cash + digital + due);
+
+      if (d === todayDhaka) {
+        todaySalesTotal += tot;
+        todayCashSales += cash;
+        todayDigitalSales += digital;
+        todayDueSales += due;
+      }
+      if (d.startsWith(currentMonth)) {
+        monthSalesTotal += tot;
+        monthCashSales += cash;
+        monthDigitalSales += digital;
+        monthDueSales += due;
+      }
+    });
+
+    const todayExpenseTotal = expenseByDateMap[todayDhaka] || 0;
+    const todayNetBalance = todaySalesTotal - todayExpenseTotal;
+
+    const filteredTotals = filteredDailySales.reduce(
+      (acc, item) => {
+        const cash = Number(item.CashSales !== undefined ? item.CashSales : item.cashSales) || 0;
+        const digital = Number(item.DigitalSales !== undefined ? item.DigitalSales : item.digitalSales) || 0;
+        const due = Number(item.DueSales !== undefined ? item.DueSales : item.dueSales) || 0;
+        const tot = Number(item.TotalSales !== undefined ? item.TotalSales : item.totalSales) || (cash + digital + due);
+        return {
+          cash: acc.cash + cash,
+          digital: acc.digital + digital,
+          due: acc.due + due,
+          total: acc.total + tot,
+        };
+      },
+      { cash: 0, digital: 0, due: 0, total: 0 }
+    );
+
+    return {
+      todaySalesTotal,
+      todayCashSales,
+      todayDigitalSales,
+      todayDueSales,
+      todayExpenseTotal,
+      todayNetBalance,
+      monthSalesTotal,
+      monthCashSales,
+      monthDigitalSales,
+      monthDueSales,
+      filteredTotals,
+    };
+  }, [dailySales, filteredDailySales, expenseByDateMap]);
 
   // ১-ক্লিক এক্সপ্রেস প্রিসেট হ্যান্ডলার
   const handleQuickPresetSave = async (preset) => {
@@ -694,6 +861,182 @@ export default function ExpensesModal({
     window.print();
   };
 
+  // দৈনিক বিক্রি ফর্ম মোট হিসাব
+  const dailySaleComputedTotal =
+    (Number(dailySaleForm.cashSales) || 0) +
+    (Number(dailySaleForm.digitalSales) || 0) +
+    (Number(dailySaleForm.dueSales) || 0);
+
+  const resetDailySaleForm = () => {
+    setEditingDailySaleId(null);
+    setDailySaleForm({
+      date: getLocalDateYYYYMMDD(),
+      cashSales: '',
+      digitalSales: '',
+      bankAccountId: '',
+      dueSales: '',
+      description: ''
+    });
+    setDailySaleStatus(null);
+  };
+
+  const handleDailySaleSubmit = async (e) => {
+    e.preventDefault();
+    const cash = Number(dailySaleForm.cashSales) || 0;
+    const digital = Number(dailySaleForm.digitalSales) || 0;
+    const due = Number(dailySaleForm.dueSales) || 0;
+    const total = cash + digital + due;
+
+    if (cash < 0 || digital < 0 || due < 0 || total <= 0) {
+      setDailySaleStatus({ type: 'error', text: 'অনুগ্রহ করে অন্তত একটি খাতে ০-এর বেশি বিক্রির পরিমাণ লিখুন।' });
+      return;
+    }
+
+    setDailySaleSubmitting(true);
+    setDailySaleStatus(null);
+    try {
+      const selectedBank = (bankAccounts || []).find((b) => b.AccountID === dailySaleForm.bankAccountId);
+      const payload = {
+        DailySaleID: editingDailySaleId || undefined,
+        Date: dailySaleForm.date || getLocalDateYYYYMMDD(),
+        CashSales: cash,
+        DigitalSales: digital,
+        BankAccountId: digital > 0 ? (dailySaleForm.bankAccountId || '') : '',
+        BankAccountName: digital > 0 && selectedBank ? `${selectedBank.BankName} (${selectedBank.AccountNumber})` : '',
+        DueSales: due,
+        TotalSales: total,
+        PaymentMethod: digital > 0 && cash === 0 ? 'Digital' : (cash > 0 && digital > 0 ? 'Mixed' : 'Cash'),
+        Description: dailySaleForm.description.trim() || `${dailySaleForm.date} তারিখের দৈনিক বিক্রির হিসাব`,
+        CreatedBy: activeUser?.FullName || activeUser?.UserName || 'Admin',
+      };
+
+      if (typeof onSaveDailySale === 'function') {
+        await onSaveDailySale(payload);
+      }
+
+      setDailySaleStatus({
+        type: 'success',
+        text: editingDailySaleId
+          ? `বিক্রি এন্ট্রি #${editingDailySaleId} সফলভাবে আপডেট হয়েছে!`
+          : `৳${total.toLocaleString('en-IN')} দৈনিক বিক্রি সফলভাবে ডাটাবেসে সংরক্ষিত হয়েছে!`,
+      });
+      setEditingDailySaleId(null);
+      setDailySaleForm({
+        date: getLocalDateYYYYMMDD(),
+        cashSales: '',
+        digitalSales: '',
+        bankAccountId: '',
+        dueSales: '',
+        description: ''
+      });
+      setTimeout(() => setDailySaleStatus(null), 3000);
+    } catch (err) {
+      setDailySaleStatus({ type: 'error', text: getFriendlyErrorMessage(err, 'দৈনিক বিক্রি সংরক্ষণ করা যায়নি।') });
+    } finally {
+      setDailySaleSubmitting(false);
+    }
+  };
+
+  const handleStartEditDailySale = (record) => {
+    setEditingDailySaleId(record.DailySaleID);
+    setDailySaleForm({
+      date: String(record.Date || record.date || getLocalDateYYYYMMDD()).slice(0, 10),
+      cashSales: String(record.CashSales ?? ''),
+      digitalSales: String(record.DigitalSales ?? ''),
+      bankAccountId: String(record.BankAccountId || ''),
+      dueSales: String(record.DueSales ?? ''),
+      description: String(record.Description || '')
+    });
+    setDailySaleStatus(null);
+    setActiveTab('sales');
+  };
+
+  const handleDeleteDailySaleRecord = async (record) => {
+    const id = typeof record === 'object' ? record.DailySaleID : record;
+    const totalTxt = typeof record === 'object' ? ` (৳${(Number(record.TotalSales) || 0).toLocaleString('en-IN')})` : '';
+    const confirmed = await askConfirm({
+      title: 'দৈনিক বিক্রি এন্ট্রি মুছে ফেলুন',
+      message: `আপনি কি নিশ্চিত যে বিক্রি এন্ট্রি #${id}${totalTxt} মুছে ফেলতে চান?\n\nএটি লোকাল স্টোরেজ ও গুগল শিট ডাটাবেস উভয় স্থান থেকেই মুছে যাবে।`,
+      confirmLabel: 'মুছে ফেলুন',
+      isDestructive: true,
+    });
+    if (confirmed && typeof onDeleteDailySale === 'function') {
+      await onDeleteDailySale(id);
+    }
+  };
+
+  const handleFillFromPosToday = () => {
+    setDailySaleForm((prev) => ({
+      ...prev,
+      date: posTodaySummary.todayDhaka,
+      cashSales: posTodaySummary.cashTotal > 0 ? String(posTodaySummary.cashTotal) : prev.cashSales,
+      digitalSales: posTodaySummary.digitalTotal > 0 ? String(posTodaySummary.digitalTotal) : prev.digitalSales,
+      description: prev.description || `POS থেকে প্রাপ্ত আজকের ${posTodaySummary.count}টি বিলের বিক্রি`
+    }));
+  };
+
+  const handleExportDailySalesCSV = () => {
+    if (filteredDailySales.length === 0) {
+      notifyToast('এক্সপোর্ট করার মতো কোনো দৈনিক বিক্রির রেকর্ড পাওয়া যায়নি।', 'error');
+      return;
+    }
+    const headers = ['বিক্রি আইডি', 'তারিখ', 'নগদ বিক্রি', 'ডিজিটাল/ব্যাংক বিক্রি', 'অ্যাকাউন্ট', 'বাকি বিক্রি', 'মোট বিক্রি', 'বিবরণ', 'এন্ট্রি করেছেন'];
+    const rows = filteredDailySales.map((item) => [
+      `"${item.DailySaleID || ''}"`,
+      `"${item.Date || ''}"`,
+      `"${Number(item.CashSales) || 0}"`,
+      `"${Number(item.DigitalSales) || 0}"`,
+      `"${(item.BankAccountName || '').replace(/"/g, '""')}"`,
+      `"${Number(item.DueSales) || 0}"`,
+      `"${Number(item.TotalSales) || 0}"`,
+      `"${(item.Description || '').replace(/"/g, '""')}"`,
+      `"${(item.CreatedBy || 'Admin').replace(/"/g, '""')}"`
+    ]);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `দৈনিক_বিক্রির_হিসাব_${getLocalDateYYYYMMDD()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const buildWhatsAppDailySummaryText = () => {
+    const today = getLocalDateYYYYMMDD();
+    const todayList = (expenses || []).filter(e => String(e.Date || e.date || '') === today);
+    const catBreakdown = {};
+    todayList.forEach(e => {
+      const c = e.Category || 'Other';
+      catBreakdown[c] = (catBreakdown[c] || 0) + (Number(e.Amount) || 0);
+    });
+    const catLines = Object.entries(catBreakdown).map(([cat, amt]) => {
+      const found = EXPENSE_CATEGORIES.find(c => c.id === cat);
+      const name = found ? found.name.split(' ')[0] : cat;
+      return `• ${name}: ৳${amt.toLocaleString('en-IN')}`;
+    }).join('\n');
+
+    return `${storeName || 'Enterprise POS'} — দৈনিক আয়-ব্যয়ের সারাংশ
+তারিখ: ${new Date().toLocaleDateString('bn-BD')}
+------------------------------------
+আজকের বিক্রি (খাতা): ৳${dailySalesStats.todaySalesTotal.toLocaleString('en-IN')}
+• নগদ বিক্রি: ৳${dailySalesStats.todayCashSales.toLocaleString('en-IN')}
+• ডিজিটাল/ব্যাংক: ৳${dailySalesStats.todayDigitalSales.toLocaleString('en-IN')}
+• বাকি বিক্রি: ৳${dailySalesStats.todayDueSales.toLocaleString('en-IN')}
+------------------------------------
+মোট ব্যয়: ৳${dailySalesStats.todayExpenseTotal.toLocaleString('en-IN')} (মোট ${todayList.length}টি ভাউচার)
+• ক্যাশ ড্রয়ার থেকে: ৳${stats.cashToday.toLocaleString('en-IN')}
+• ব্যাংক/ডিজিটাল: ৳${(dailySalesStats.todayExpenseTotal - stats.cashToday).toLocaleString('en-IN')}
+------------------------------------
+নিট জমা (বিক্রি − খরচ): ${dailySalesStats.todayNetBalance < 0 ? '-' : ''}৳${Math.abs(dailySalesStats.todayNetBalance).toLocaleString('en-IN')}
+------------------------------------
+খাতভিত্তিক ব্যয়ের বিবরণ:
+${catLines || '• আজ কোনো খরচ হয়নি'}
+------------------------------------
+রিপোর্ট প্রস্তুতকারী: ${activeUser?.FullName || 'Admin'}`;
+  };
+
   if (!isOpen && !embedded) return null;
 
   return (
@@ -759,6 +1102,14 @@ export default function ExpensesModal({
                   <span>এক্সপোর্ট CSV</span>
                 </button>
                 <button
+                  type="button"
+                  onClick={() => setActiveTab('sales')}
+                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#15803D] text-xs font-medium border border-emerald-200/80 transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px]"
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>বিক্রির হিসাব</span>
+                </button>
+                <button
                   onClick={() => {
                     handleCancelEdit();
                     setActiveTab('add');
@@ -769,6 +1120,17 @@ export default function ExpensesModal({
                   <span>নতুন খরচ</span>
                 </button>
               </>
+            )}
+            {activeTab === 'sales' && (
+              <button
+                type="button"
+                onClick={handleExportDailySalesCSV}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-white hover:bg-[#F5F5F5] text-[#111111] text-xs font-medium border border-neutral-200/80 transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px]"
+                title="দৈনিক বিক্রির হিসাব CSV ফাইলে ডাউনলোড করুন"
+              >
+                <Download className="w-3.5 h-3.5 text-[#15803D]" />
+                <span>বিক্রি CSV</span>
+              </button>
             )}
 
             <button
@@ -943,6 +1305,21 @@ export default function ExpensesModal({
             >
               <CalendarDays className="w-4 h-4" />
               <span>মাসিক ফিক্সড বিল (<span className="font-mono tabular-nums">{recurringBills.length}</span>)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('sales');
+                setEditingExpenseId(null);
+              }}
+              className={`py-2.5 px-4 font-medium text-xs sm:text-sm transition-colors border-b-2 flex items-center space-x-2 cursor-pointer whitespace-nowrap min-h-[44px] sm:min-h-[36px] ${
+                activeTab === 'sales'
+                  ? 'border-[#15803D] text-[#15803D] font-semibold'
+                  : 'border-transparent text-[#525252] hover:text-[#15803D]'
+              }`}
+            >
+              <TrendingUp className="w-4 h-4" />
+              <span>বিক্রির খাতা (<span className="font-mono tabular-nums">{(dailySales || []).length}</span>)</span>
             </button>
           </div>
 
@@ -2028,6 +2405,490 @@ export default function ExpensesModal({
             </div>
           )}
 
+          {/* ট্যাব ৪: প্রতিদিনের বিক্রির খাতা (Daily Sales Book) */}
+          {activeTab === 'sales' && (
+            <div className="space-y-4 max-w-5xl mx-auto">
+
+              {/* ১. আজকের বিক্রি বনাম খরচ সামারি কার্ড */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                <div className="bg-white p-3.5 rounded-lg border border-neutral-200/80">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#525252]">আজকের বিক্রি (খাতা)</span>
+                    <div className="w-6 h-6 rounded-md bg-emerald-50 text-[#15803D] flex items-center justify-center">
+                      <TrendingUp className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <p className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-[#15803D] mt-1">
+                    {currencySymbol}{dailySalesStats.todaySalesTotal.toLocaleString('en-IN')}
+                  </p>
+                  <div className="text-[11px] text-[#525252] mt-1 pt-1 border-t border-neutral-200/80 flex items-center justify-between font-mono tabular-nums">
+                    <span>নগদ: {currencySymbol}{dailySalesStats.todayCashSales.toLocaleString('en-IN')}</span>
+                    <span>অন্যান্য: {currencySymbol}{(dailySalesStats.todayDigitalSales + dailySalesStats.todayDueSales).toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-lg border border-neutral-200/80">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#525252]">আজকের মোট খরচ</span>
+                    <div className="w-6 h-6 rounded-md bg-red-50 text-[#B91C1C] flex items-center justify-center">
+                      <Receipt className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <p className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-[#B91C1C] mt-1">
+                    {currencySymbol}{dailySalesStats.todayExpenseTotal.toLocaleString('en-IN')}
+                  </p>
+                  <p className="text-[11px] text-[#525252] mt-1 pt-1 border-t border-neutral-200/80">
+                    খরচের খাতার আজকের এন্ট্রি
+                  </p>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-lg border border-neutral-200/80">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#525252]">আজকের নিট (বিক্রি − খরচ)</span>
+                    <div className={`w-6 h-6 rounded-md flex items-center justify-center ${
+                      dailySalesStats.todayNetBalance >= 0 ? 'bg-emerald-50 text-[#15803D]' : 'bg-red-50 text-[#B91C1C]'
+                    }`}>
+                      <Wallet className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <p className={`text-lg sm:text-xl font-semibold font-mono tabular-nums mt-1 ${
+                    dailySalesStats.todayNetBalance >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                  }`}>
+                    {dailySalesStats.todayNetBalance < 0 ? '-' : ''}{currencySymbol}{Math.abs(dailySalesStats.todayNetBalance).toLocaleString('en-IN')}
+                  </p>
+                  <p className="text-[11px] text-[#525252] mt-1 pt-1 border-t border-neutral-200/80">
+                    আজকের বিক্রি ও ব্যয়ের পার্থক্য
+                  </p>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-lg border border-neutral-200/80">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#525252]">চলতি মাসের বিক্রি</span>
+                    <div className="w-6 h-6 rounded-md bg-[#F5F5F5] text-[#0F172A] flex items-center justify-center">
+                      <Calendar className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <p className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-[#111111] mt-1">
+                    {currencySymbol}{dailySalesStats.monthSalesTotal.toLocaleString('en-IN')}
+                  </p>
+                  <div className="text-[11px] text-[#525252] mt-1 pt-1 border-t border-neutral-200/80 flex items-center justify-between font-mono tabular-nums">
+                    <span>নগদ: {currencySymbol}{dailySalesStats.monthCashSales.toLocaleString('en-IN')}</span>
+                    <span>বাকি: {currencySymbol}{dailySalesStats.monthDueSales.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* ২. আজকের POS বিলিং রেফারেন্স ব্যানার */}
+              {posTodaySummary.count > 0 && (
+                <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-start sm:items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-md bg-white border border-emerald-200 text-[#15803D] flex items-center justify-center shrink-0">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="text-xs text-[#111111]">
+                      <p className="font-semibold">
+                        আজ POS টার্মিনালে <span className="font-mono tabular-nums">{posTodaySummary.count}</span>টি বিলে মোট{' '}
+                        <span className="font-mono tabular-nums text-[#15803D]">{currencySymbol}{posTodaySummary.total.toLocaleString('en-IN')}</span> বিক্রি হয়েছে
+                      </p>
+                      <p className="text-[11px] text-[#525252] font-mono tabular-nums mt-0.5">
+                        নগদ: {currencySymbol}{posTodaySummary.cashTotal.toLocaleString('en-IN')} • ডিজিটাল/অন্যান্য: {currencySymbol}{posTodaySummary.digitalTotal.toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleFillFromPosToday}
+                    className="px-3 py-1.5 rounded-md bg-white hover:bg-emerald-100 text-[#15803D] border border-emerald-300 text-xs font-semibold transition-colors cursor-pointer shrink-0 min-h-[44px] sm:min-h-[36px]"
+                  >
+                    POS হিসাব ফর্মে বসান
+                  </button>
+                </div>
+              )}
+
+              {/* ৩. দৈনিক বিক্রি এন্ট্রি ও সংশোধন ফর্ম */}
+              <div className="bg-white p-4 sm:p-5 rounded-lg border border-neutral-200/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3.5 border-b border-neutral-200/80">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-7 h-7 rounded-md bg-[#0F172A] text-white flex items-center justify-center">
+                      <PlusCircle className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs sm:text-sm font-semibold text-[#111111]">
+                        {editingDailySaleId ? `বিক্রি এন্ট্রি সংশোধন (#${editingDailySaleId})` : 'প্রতিদিনের বিক্রির হিসাব এন্ট্রি করুন'}
+                      </h3>
+                      <p className="text-[11px] text-[#525252]">
+                        এন্ট্রি করার সাথে সাথে আপনার লোকাল ডাটাবেস ও গুগল শিট (DailySales) এ সংরক্ষিত থাকবে
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-3 py-1.5 rounded-md bg-emerald-50 border border-emerald-200/80 text-xs font-semibold text-[#15803D] font-mono tabular-nums">
+                    মোট বিক্রি: {currencySymbol}{dailySaleComputedTotal.toLocaleString('en-IN')}
+                  </div>
+                </div>
+
+                {dailySaleStatus && (
+                  <div
+                    className={`mb-3.5 p-3 rounded-md text-xs font-medium flex items-center space-x-2 border ${
+                      dailySaleStatus.type === 'success'
+                        ? 'bg-emerald-50 text-[#15803D] border-emerald-200'
+                        : 'bg-red-50 text-[#B91C1C] border-red-200'
+                    }`}
+                  >
+                    {dailySaleStatus.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{dailySaleStatus.text}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleDailySaleSubmit} className="space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">
+                        তারিখ *
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={dailySaleForm.date}
+                        onChange={(e) => setDailySaleForm((prev) => ({ ...prev, date: e.target.value }))}
+                        className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:border-[#0F172A] font-mono tabular-nums text-[#111111] min-h-[44px] sm:min-h-[36px]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">
+                        নগদ বিক্রি (Cash)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="0"
+                        value={dailySaleForm.cashSales}
+                        onChange={(e) => setDailySaleForm((prev) => ({ ...prev, cashSales: e.target.value }))}
+                        className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:border-[#0F172A] font-mono tabular-nums text-[#111111] min-h-[44px] sm:min-h-[36px]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">
+                        বিকাশ / নগদ / ব্যাংক বিক্রি
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="0"
+                        value={dailySaleForm.digitalSales}
+                        onChange={(e) => setDailySaleForm((prev) => ({ ...prev, digitalSales: e.target.value }))}
+                        className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:border-[#0F172A] font-mono tabular-nums text-[#111111] min-h-[44px] sm:min-h-[36px]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">
+                        বাকি বিক্রি (Due)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="0"
+                        value={dailySaleForm.dueSales}
+                        onChange={(e) => setDailySaleForm((prev) => ({ ...prev, dueSales: e.target.value }))}
+                        className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:border-[#0F172A] font-mono tabular-nums text-[#111111] min-h-[44px] sm:min-h-[36px]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {Number(dailySaleForm.digitalSales) > 0 && Array.isArray(bankAccounts) && bankAccounts.length > 0 && (
+                      <div>
+                        <label className="block text-xs font-semibold text-[#111111] mb-1">
+                          ডিজিটাল/ব্যাংক অ্যাকাউন্ট (ঐচ্ছিক)
+                        </label>
+                        <select
+                          value={dailySaleForm.bankAccountId}
+                          onChange={(e) => setDailySaleForm((prev) => ({ ...prev, bankAccountId: e.target.value }))}
+                          className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:border-[#0F172A] text-[#111111] min-h-[44px] sm:min-h-[36px]"
+                        >
+                          <option value="">সাধারণ (নির্দিষ্ট অ্যাকাউন্ট ছাড়া)</option>
+                          {bankAccounts.map((acc) => (
+                            <option key={acc.AccountID} value={acc.AccountID}>
+                              {acc.BankName} - {acc.AccountNumber}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className={Number(dailySaleForm.digitalSales) > 0 && Array.isArray(bankAccounts) && bankAccounts.length > 0 ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">
+                        বিবরণ / নোট (ঐচ্ছিক)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="যেমন: আজকের সকাল-রাত মোট বিক্রি, মেমো নং বা বিশেষ নোট..."
+                        value={dailySaleForm.description}
+                        onChange={(e) => setDailySaleForm((prev) => ({ ...prev, description: e.target.value }))}
+                        className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:border-[#0F172A] text-[#111111] min-h-[44px] sm:min-h-[36px]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-neutral-200/80">
+                    {editingDailySaleId && (
+                      <button
+                        type="button"
+                        onClick={resetDailySaleForm}
+                        className="px-4 py-2 text-xs font-medium text-[#525252] bg-white border border-neutral-200/80 hover:bg-[#F5F5F5] rounded-md cursor-pointer min-h-[44px] sm:min-h-[36px]"
+                      >
+                        বাতিল
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={dailySaleSubmitting || dailySaleComputedTotal <= 0}
+                      className="px-5 py-2 bg-[#15803D] hover:bg-emerald-800 text-white font-semibold text-xs sm:text-sm rounded-md transition-colors flex items-center space-x-2 cursor-pointer disabled:opacity-50 min-h-[44px] sm:min-h-[36px]"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>
+                        {dailySaleSubmitting
+                          ? 'সংরক্ষণ হচ্ছে...'
+                          : (editingDailySaleId ? 'বিক্রি আপডেট করুন' : 'বিক্রি সেভ করুন')}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              {/* ৪. ফিল্টার ও সার্চ বার */}
+              <div className="bg-white p-3.5 rounded-lg border border-neutral-200/80 space-y-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { id: 'today', label: 'আজকের' },
+                      { id: 'month', label: 'এই মাস' },
+                      { id: 'all', label: 'সব সময়' },
+                      { id: 'custom', label: 'কাস্টম তারিখ' }
+                    ].map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setDailySaleFilter(chip.id)}
+                        className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] ${
+                          dailySaleFilter === chip.id
+                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                            : 'bg-[#FAFAFA] text-[#525252] border-neutral-200/80 hover:text-[#111111]'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative w-full md:w-64">
+                    <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="তারিখ, আইডি বা নোট দিয়ে খুঁজুন..."
+                      value={dailySaleSearch}
+                      onChange={(e) => setDailySaleSearch(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-neutral-200/80 bg-[#FAFAFA] focus:bg-white focus:outline-none focus:border-[#0F172A] text-[#111111] min-h-[44px] sm:min-h-[36px]"
+                    />
+                  </div>
+                </div>
+
+                {dailySaleFilter === 'custom' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-neutral-200/80">
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#525252] mb-1">শুরুর তারিখ</label>
+                      <input
+                        type="date"
+                        value={dailySaleStartDate}
+                        onChange={(e) => setDailySaleStartDate(e.target.value)}
+                        className="w-full px-3 py-1.5 text-xs rounded-md border border-neutral-200/80 bg-[#FAFAFA] font-mono tabular-nums min-h-[44px] sm:min-h-[36px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#525252] mb-1">শেষ তারিখ</label>
+                      <input
+                        type="date"
+                        value={dailySaleEndDate}
+                        onChange={(e) => setDailySaleEndDate(e.target.value)}
+                        className="w-full px-3 py-1.5 text-xs rounded-md border border-neutral-200/80 bg-[#FAFAFA] font-mono tabular-nums min-h-[44px] sm:min-h-[36px]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-[#525252] font-mono tabular-nums">
+                  <span>রেকর্ড: <strong className="text-[#111111]">{filteredDailySales.length}</strong> টি</span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span>নগদ: <strong className="text-[#111111]">{currencySymbol}{dailySalesStats.filteredTotals.cash.toLocaleString('en-IN')}</strong></span>
+                    <span>ডিজিটাল: <strong className="text-[#111111]">{currencySymbol}{dailySalesStats.filteredTotals.digital.toLocaleString('en-IN')}</strong></span>
+                    <span>বাকি: <strong className="text-[#B45309]">{currencySymbol}{dailySalesStats.filteredTotals.due.toLocaleString('en-IN')}</strong></span>
+                    <span>মোট বিক্রি: <strong className="text-[#15803D]">{currencySymbol}{dailySalesStats.filteredTotals.total.toLocaleString('en-IN')}</strong></span>
+                  </div>
+                </div>
+              </div>
+
+              {/* ৫. দৈনিক বিক্রির তালিকা */}
+              {filteredDailySales.length === 0 ? (
+                <div className="bg-white rounded-lg border border-neutral-200/80 p-6">
+                  <EmptyState
+                    icon={TrendingUp}
+                    title="কোনো দৈনিক বিক্রির হিসাব পাওয়া যায়নি"
+                    description="উপরের ফর্মে আজকের নগদ, ডিজিটাল বা বাকি বিক্রি লিখে সেভ করুন।"
+                  />
+                </div>
+              ) : (
+                <div className="bg-white rounded-lg border border-neutral-200/80 overflow-hidden">
+                  {/* ডেস্কটপ টেবিল */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-[#FAFAFA] border-b border-neutral-200/80 text-[11px] font-semibold text-[#525252]">
+                          <th className="py-2.5 px-3.5">তারিখ ও আইডি</th>
+                          <th className="py-2.5 px-3.5 text-right">নগদ</th>
+                          <th className="py-2.5 px-3.5 text-right">ডিজিটাল/ব্যাংক</th>
+                          <th className="py-2.5 px-3.5 text-right">বাকি</th>
+                          <th className="py-2.5 px-3.5 text-right">মোট বিক্রি</th>
+                          <th className="py-2.5 px-3.5 text-right">ঐ দিনের খরচ</th>
+                          <th className="py-2.5 px-3.5">বিবরণ ও এন্ট্রি</th>
+                          <th className="py-2.5 px-3.5 text-right">অ্যাকশন</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-200/80 text-xs">
+                        {filteredDailySales.map((item) => {
+                          const d = String(item.Date || '').slice(0, 10);
+                          const dayExpense = expenseByDateMap[d] || 0;
+                          return (
+                            <tr key={item.DailySaleID} className="hover:bg-[#FAFAFA] transition-colors">
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                <div className="font-semibold font-mono tabular-nums text-[#111111]">{d}</div>
+                                <div className="text-[10px] font-mono text-[#737373]">{item.DailySaleID}</div>
+                              </td>
+                              <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-[#111111]">
+                                {currencySymbol}{(Number(item.CashSales) || 0).toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-[#111111]">
+                                <div>{currencySymbol}{(Number(item.DigitalSales) || 0).toLocaleString('en-IN')}</div>
+                                {item.BankAccountName && (
+                                  <div className="text-[10px] font-sans text-[#525252] truncate max-w-[140px] ml-auto" title={item.BankAccountName}>
+                                    {item.BankAccountName}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-[#B45309]">
+                                {currencySymbol}{(Number(item.DueSales) || 0).toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-right font-mono tabular-nums font-semibold text-[#15803D]">
+                                {currencySymbol}{(Number(item.TotalSales) || 0).toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-[#B91C1C]">
+                                {dayExpense > 0 ? `${currencySymbol}${dayExpense.toLocaleString('en-IN')}` : '—'}
+                              </td>
+                              <td className="py-2.5 px-3.5 max-w-[220px]">
+                                <div className="text-[#111111] truncate" title={item.Description}>
+                                  {item.Description || 'দৈনিক বিক্রির হিসাব'}
+                                </div>
+                                <div className="text-[10px] text-[#737373]">{item.CreatedBy || 'Admin'}</div>
+                              </td>
+                              <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditDailySale(item)}
+                                    className="p-1.5 rounded-md border border-neutral-200/80 hover:bg-[#F5F5F5] text-[#111111] cursor-pointer"
+                                    title="সংশোধন করুন"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteDailySaleRecord(item)}
+                                    className="p-1.5 rounded-md border border-red-200/80 hover:bg-red-50 text-[#B91C1C] cursor-pointer"
+                                    title="মুছে ফেলুন"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* মোবাইল কার্ড ভিউ */}
+                  <div className="md:hidden divide-y divide-neutral-200/80">
+                    {filteredDailySales.map((item) => {
+                      const d = String(item.Date || '').slice(0, 10);
+                      const dayExpense = expenseByDateMap[d] || 0;
+                      return (
+                        <div key={item.DailySaleID} className="p-3.5 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <span className="text-xs font-semibold font-mono tabular-nums text-[#111111]">{d}</span>
+                              <span className="block text-[10px] font-mono text-[#737373]">{item.DailySaleID} • {item.CreatedBy || 'Admin'}</span>
+                            </div>
+                            <span className="text-sm font-semibold font-mono tabular-nums text-[#15803D]">
+                              {currencySymbol}{(Number(item.TotalSales) || 0).toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#FAFAFA] p-2 rounded-md border border-neutral-200/80 font-mono tabular-nums">
+                            <div>
+                              <span className="text-[#737373] block font-sans">নগদ</span>
+                              <span className="font-semibold text-[#111111]">{currencySymbol}{(Number(item.CashSales) || 0).toLocaleString('en-IN')}</span>
+                            </div>
+                            <div>
+                              <span className="text-[#737373] block font-sans">ডিজিটাল</span>
+                              <span className="font-semibold text-[#111111]">{currencySymbol}{(Number(item.DigitalSales) || 0).toLocaleString('en-IN')}</span>
+                            </div>
+                            <div>
+                              <span className="text-[#737373] block font-sans">বাকি</span>
+                              <span className="font-semibold text-[#B45309]">{currencySymbol}{(Number(item.DueSales) || 0).toLocaleString('en-IN')}</span>
+                            </div>
+                          </div>
+                          {item.Description && (
+                            <p className="text-xs text-[#525252]">{item.Description}</p>
+                          )}
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="text-[11px] text-[#B91C1C] font-mono tabular-nums">
+                              ঐ দিনের খরচ: {currencySymbol}{dayExpense.toLocaleString('en-IN')}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditDailySale(item)}
+                                className="min-h-[44px] px-3 py-1.5 rounded-md border border-neutral-200/80 text-xs font-medium text-[#111111] bg-white cursor-pointer"
+                              >
+                                এডিট
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDailySaleRecord(item)}
+                                className="min-h-[44px] px-3 py-1.5 rounded-md border border-red-200/80 text-xs font-medium text-[#B91C1C] bg-red-50 cursor-pointer"
+                              >
+                                ডিলিট
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+            </div>
+          )}
+
         </div>
 
         {/* =========================================================================
@@ -2229,33 +3090,7 @@ export default function ExpensesModal({
 
               {/* টেক্সট এরিয়া */}
               <div className="p-3 bg-white border border-neutral-200/80 rounded-md font-mono tabular-nums text-xs text-[#111111] whitespace-pre-wrap leading-relaxed select-all">
-{(() => {
-  const today = new Date().toISOString().split('T')[0];
-  const todayList = (expenses || []).filter(e => String(e.Date || e.date || '') === today);
-  const catBreakdown = {};
-  todayList.forEach(e => {
-    const c = e.Category || 'Other';
-    catBreakdown[c] = (catBreakdown[c] || 0) + (Number(e.Amount) || 0);
-  });
-
-  const catLines = Object.entries(catBreakdown).map(([cat, amt]) => {
-    const found = EXPENSE_CATEGORIES.find(c => c.id === cat);
-    const name = found ? found.name.split(' ')[0] : cat;
-    return `• ${name}: ৳${amt.toLocaleString('en-IN')}`;
-  }).join('\n');
-
-  return `${storeName || 'Enterprise POS'} — দৈনিক ব্যয়ের সারাংশ
-তারিখ: ${new Date().toLocaleDateString('bn-BD')}
-------------------------------------
-মোট ব্যয়: ৳${stats.totalToday.toLocaleString('en-IN')} (মোট ${todayList.length}টি ভাউচার)
-• ক্যাশ ড্রয়ার থেকে: ৳${stats.cashToday.toLocaleString('en-IN')}
-• ব্যাংক/ডিজিটাল: ৳${(stats.totalToday - stats.cashToday).toLocaleString('en-IN')}
-------------------------------------
-খাতভিত্তিক বিবরণ:
-${catLines || '• আজ কোনো খরচ হয়নি'}
-------------------------------------
-রিপোর্ট প্রস্তুতকারী: ${activeUser?.FullName || 'Admin'}`;
-})()}
+                {buildWhatsAppDailySummaryText()}
               </div>
             </div>
 
@@ -2273,20 +3108,7 @@ ${catLines || '• আজ কোনো খরচ হয়নি'}
               <button
                 type="button"
                 onClick={() => {
-                  const today = new Date().toISOString().split('T')[0];
-                  const todayList = (expenses || []).filter(e => String(e.Date || e.date || '') === today);
-                  const catBreakdown = {};
-                  todayList.forEach(e => {
-                    const c = e.Category || 'Other';
-                    catBreakdown[c] = (catBreakdown[c] || 0) + (Number(e.Amount) || 0);
-                  });
-                  const catLines = Object.entries(catBreakdown).map(([cat, amt]) => {
-                    const found = EXPENSE_CATEGORIES.find(c => c.id === cat);
-                    const name = found ? found.name.split(' ')[0] : cat;
-                    return `• ${name}: ৳${amt.toLocaleString('en-IN')}`;
-                  }).join('\n');
-                  const text = `${storeName || 'Enterprise POS'} — দৈনিক ব্যয়ের সারাংশ\nতারিখ: ${new Date().toLocaleDateString('bn-BD')}\n------------------------------------\nমোট ব্যয়: ৳${stats.totalToday.toLocaleString('en-IN')} (মোট ${todayList.length}টি ভাউচার)\n• ক্যাশ ড্রয়ার থেকে: ৳${stats.cashToday.toLocaleString('en-IN')}\n• ব্যাংক/ডিজিটাল: ৳${(stats.totalToday - stats.cashToday).toLocaleString('en-IN')}\n------------------------------------\nখাতভিত্তিক বিবরণ:\n${catLines || '• আজ কোনো খরচ হয়নি'}\n------------------------------------\nরিপোর্ট প্রস্তুতকারী: ${activeUser?.FullName || 'Admin'}`;
-                  navigator.clipboard.writeText(text);
+                  navigator.clipboard.writeText(buildWhatsAppDailySummaryText());
                   setCopiedWhatsApp(true);
                   setTimeout(() => setCopiedWhatsApp(false), 2000);
                 }}

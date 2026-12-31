@@ -1774,6 +1774,86 @@ export async function postDeleteExpense(apiUrl, expenseId) {
 }
 
 /**
+ * দৈনিক বিক্রির খাতা এন্ট্রি ক্লাউড ডাটাবেসে সংরক্ষণ (action: 'saveDailySale')
+ */
+export async function postSaveDailySale(apiUrl, saleData) {
+  if (!apiUrl || !apiUrl.trim()) {
+    return {
+      success: true,
+      offline: true,
+      message: 'অফলাইন মোড: দৈনিক বিক্রি লোকাল স্টোরেজে সংরক্ষিত হয়েছে।',
+    };
+  }
+
+  const payload = {
+    action: 'saveDailySale',
+    ...saleData,
+  };
+
+  try {
+    const response = await fetch(apiUrl.trim(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify(payload),
+      redirect: 'follow',
+    });
+
+    const result = await response.json();
+    if (result && result.success) {
+      invalidateApiCache();
+    }
+    return result;
+  } catch (err) {
+    return {
+      success: false,
+      message: getFriendlyErrorMessage(err, 'দৈনিক বিক্রি সিঙ্ক ব্যর্থ।'),
+    };
+  }
+}
+
+/**
+ * দৈনিক বিক্রির খাতা এন্ট্রি ক্লাউড ডাটাবেস থেকে মুছে ফেলা (action: 'deleteDailySale')
+ */
+export async function postDeleteDailySale(apiUrl, dailySaleId) {
+  if (!apiUrl || !apiUrl.trim()) {
+    return {
+      success: true,
+      offline: true,
+      message: 'অফলাইন মোড: দৈনিক বিক্রি লোকাল স্টোরেজ থেকে মুছে ফেলা হয়েছে।',
+    };
+  }
+
+  const payload = {
+    action: 'deleteDailySale',
+    dailySaleId: dailySaleId,
+  };
+
+  try {
+    const response = await fetch(apiUrl.trim(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify(payload),
+      redirect: 'follow',
+    });
+
+    const result = await response.json();
+    if (result && result.success) {
+      invalidateApiCache();
+    }
+    return result;
+  } catch (err) {
+    return {
+      success: false,
+      message: getFriendlyErrorMessage(err, 'দৈনিক বিক্রি ডিলিট ব্যর্থ।'),
+    };
+  }
+}
+
+/**
  * ============================================================================
  * Phase 5: ক্যাশ রেজিস্টার ও ইওডি API মেথডসমূহ
  * ============================================================================

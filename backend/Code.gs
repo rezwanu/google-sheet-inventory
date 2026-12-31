@@ -38,7 +38,8 @@ const SHEETS = {
   CAMPAIGNS: 'Campaigns',
   RECURRING_BILLS: 'RecurringBills',
   EXPENSE_BUDGETS: 'ExpenseBudgets',
-  CUSTOM_EXPENSE_CATEGORIES: 'CustomExpenseCategories'
+  CUSTOM_EXPENSE_CATEGORIES: 'CustomExpenseCategories',
+  DAILY_SALES: 'DailySales'
 };
 
 /**
@@ -211,7 +212,7 @@ function getSheetRowsAsObjects(sheetName) {
         if (sheetName === SHEETS.USERS && (headerName === 'Phone' || headerName === 'PIN' || headerName === 'EmergencyPhone')) {
           const disp = displayValues ? String(displayValues[i][j] || '').trim() : '';
           cellVal = disp || String(cellVal !== undefined && cellVal !== null ? cellVal : '').trim();
-        } else if (sheetName === SHEETS.ATTENDANCE && headerName === 'Date') {
+        } else if ((sheetName === SHEETS.ATTENDANCE || sheetName === SHEETS.EXPENSES || sheetName === SHEETS.DAILY_SALES) && headerName === 'Date') {
           cellVal = formatAttendanceDateValue(cellVal);
         }
         rowObj[headerName] = cellVal;
@@ -1298,6 +1299,14 @@ function ensureCustomExpenseCategoriesSheet(spreadsheet) {
   ]);
 }
 
+function ensureDailySalesSheet(spreadsheet) {
+  return ensureSheetWithHeaders(spreadsheet, SHEETS.DAILY_SALES, [
+    'DailySaleID', 'Date', 'CashSales', 'DigitalSales', 'BankAccountId',
+    'BankAccountName', 'DueSales', 'TotalSales', 'PaymentMethod',
+    'Description', 'CreatedBy', 'Timestamp', 'UpdatedAt'
+  ]);
+}
+
 
 /**
  * Customers শিট থেকে পূর্বে তৈরি হওয়া সমস্ত ডামি/নমুনা গ্রাহক সারি মুছে ফেলা
@@ -1728,6 +1737,7 @@ function ensureDatabaseSchema(spreadsheet) {
   ensureRecurringBillsSheet(spreadsheet);
   ensureExpenseBudgetsSheet(spreadsheet);
   ensureCustomExpenseCategoriesSheet(spreadsheet);
+  ensureDailySalesSheet(spreadsheet);
 
   // ৩. Products শিটের সকল কলাম (SellingPrice সহ) নিশ্চিত করা
   const productsSheet = getSheetCaseInsensitive(spreadsheet, SHEETS.PRODUCTS);
@@ -3742,6 +3752,8 @@ function doGet(e) {
       const expenseBudgets = getSheetRowsAsObjects(SHEETS.EXPENSE_BUDGETS);
       ensureCustomExpenseCategoriesSheet(spreadsheet);
       const customExpenseCategories = getSheetRowsAsObjects(SHEETS.CUSTOM_EXPENSE_CATEGORIES);
+      ensureDailySalesSheet(spreadsheet);
+      const dailySales = getSheetRowsAsObjects(SHEETS.DAILY_SALES);
 
       const users = getSheetRowsAsObjects(SHEETS.USERS).map(user => {
         let perms = [];
@@ -3814,7 +3826,8 @@ function doGet(e) {
           campaigns: campaigns,
           recurringBills: recurringBills,
           expenseBudgets: expenseBudgets,
-          customExpenseCategories: customExpenseCategories
+          customExpenseCategories: customExpenseCategories,
+          dailySales: dailySales
         }
       });
 
@@ -4025,6 +4038,17 @@ function doGet(e) {
       return createJsonResponse({
         success: true,
         data: reports
+      });
+    }
+
+    // ৮.২ দৈনিক বিক্রির খাতা তালিকা আনা (getDailySales)
+    if (action === 'getDailySales') {
+      const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+      ensureDailySalesSheet(spreadsheet);
+      const records = getSheetRowsAsObjects(SHEETS.DAILY_SALES);
+      return createJsonResponse({
+        success: true,
+        data: records
       });
     }
 
@@ -4294,6 +4318,14 @@ function doPost(e) {
 
       case 'deleteExpense':
         result = handleDeleteExpense(spreadsheet, payload);
+        break;
+
+      case 'saveDailySale':
+        result = handleSaveDailySale(spreadsheet, payload);
+        break;
+
+      case 'deleteDailySale':
+        result = handleDeleteDailySale(spreadsheet, payload);
         break;
 
       case 'openCashRegister':
@@ -7822,6 +7854,94 @@ function handleDeleteExpense(spreadsheet, payload) {
   }
 
   return { success: false, message: `ভাউচার #${expenseId} গুগল শিটে খুঁজে পাওয়া যায়নি।` };
+}
+
+/**
+ * দৈনিক বিক্রির খাতা এন্ট্রি সংরক্ষণ বা আপডেট করা (handleSaveDailySale)
+ * @param {Spreadsheet} spreadsheet - অ্যাক্টিভ স্প্রেডশিট
+ * @param {Object} payload - দৈনিক বিক্রির ডাটা
+ * @return {Object} ফলাফল
+ */
+function handleSaveDailySale(spreadsheet, payload) {
+  const sheet = ensureDailySalesSheet(spreadsheet);
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const dateStr = formatAttendanceDateValue(payload.date || payload.Date || getDhakaDateYYYYMMDD(now));
+  const dailySaleId = String(payload.dailySaleId || payload.DailySaleID || generateUniqueId('DS')).trim();
+
+  const cashSales = Number(payload.cashSales !== undefined ? payload.cashSales : payload.CashSales) || 0;
+  const digitalSales = Number(payload.digitalSales !== undefined ? payload.digitalSales : payload.DigitalSales) || 0;
+  const dueSales = Number(payload.dueSales !== undefined ? payload.dueSales : payload.DueSales) || 0;
+  const rawTotal = payload.totalSales !== undefined ? payload.totalSales : payload.TotalSales;
+  const totalSales = rawTotal !== undefined && Number(rawTotal) > 0
+    ? Number(rawTotal)
+    : (cashSales + digitalSales + dueSales);
+
+  const bankAccountId = String(payload.bankAccountId || payload.BankAccountId || '').trim();
+  const bankAccountName = String(payload.bankAccountName || payload.BankAccountName || '').trim();
+  const paymentMethod = String(payload.paymentMethod || payload.PaymentMethod || (digitalSales > 0 && cashSales === 0 ? 'Digital' : (cashSales > 0 && digitalSales > 0 ? 'Mixed' : 'Cash'))).trim();
+  const description = String(payload.description || payload.Description || '').trim();
+  const createdBy = String(payload.createdBy || payload.CreatedBy || 'Admin').trim();
+  const timestampStr = String(payload.timestamp || payload.Timestamp || nowIso).trim();
+
+  const record = {
+    DailySaleID: dailySaleId,
+    Date: dateStr,
+    CashSales: cashSales,
+    DigitalSales: digitalSales,
+    BankAccountId: bankAccountId,
+    BankAccountName: bankAccountName,
+    DueSales: dueSales,
+    TotalSales: totalSales,
+    PaymentMethod: paymentMethod,
+    Description: description,
+    CreatedBy: createdBy,
+    Timestamp: timestampStr,
+    UpdatedAt: nowIso
+  };
+
+  upsertSheetRowById(sheet, ['DailySaleID', 'ID'], dailySaleId, record);
+
+  // Date কলামকে টেক্সট ফরম্যাটে রাখা যেন গুগল শিট স্বয়ংক্রিয়ভাবে Date রূপান্তর না করে
+  try {
+    const rows = getSheetRowsAsObjects(SHEETS.DAILY_SALES);
+    const saved = rows.find(r => String(r.DailySaleID || '').trim() === dailySaleId);
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const dateCol = findCol(headers, 'Date');
+    if (saved && saved._rowIndex && dateCol !== -1) {
+      sheet.getRange(saved._rowIndex, dateCol + 1).setNumberFormat('@').setValue(dateStr);
+    }
+  } catch (fmtErr) {}
+
+  SpreadsheetApp.flush();
+
+  return {
+    success: true,
+    message: `দৈনিক বিক্রি সফলভাবে সংরক্ষিত হয়েছে: ৳${totalSales.toLocaleString('en-IN')}`,
+    data: record
+  };
+}
+
+/**
+ * দৈনিক বিক্রির খাতা এন্ট্রি মুছে ফেলা (handleDeleteDailySale)
+ * @param {Spreadsheet} spreadsheet - অ্যাক্টিভ স্প্রেডশিট
+ * @param {Object} payload - { dailySaleId }
+ * @return {Object} ফলাফল
+ */
+function handleDeleteDailySale(spreadsheet, payload) {
+  const sheet = ensureDailySalesSheet(spreadsheet);
+  const dailySaleId = String(payload.dailySaleId || payload.DailySaleID || payload.id || '').trim();
+  if (!dailySaleId) {
+    return { success: false, message: 'দৈনিক বিক্রির এন্ট্রি আইডি প্রদান করা হয়নি।' };
+  }
+
+  const deleted = deleteSheetRowById(sheet, ['DailySaleID', 'ID'], dailySaleId);
+  SpreadsheetApp.flush();
+
+  if (deleted) {
+    return { success: true, message: `বিক্রি এন্ট্রি #${dailySaleId} গুগল শিট থেকে মুছে ফেলা হয়েছে।` };
+  }
+  return { success: false, message: `বিক্রি এন্ট্রি #${dailySaleId} গুগল শিটে খুঁজে পাওয়া যায়নি।` };
 }
 
 /**

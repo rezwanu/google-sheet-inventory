@@ -69,6 +69,7 @@ const STORAGE_KEYS = {
   RECURRING_BILLS: 'pos_recurring_bills',
   EXPENSE_BUDGETS: 'pos_expense_budgets',
   CUSTOM_EXPENSE_CATEGORIES: 'pos_custom_expense_categories',
+  DAILY_SALES: 'pos_daily_sales',
 };
 
 import {
@@ -3629,6 +3630,98 @@ export function deleteExpenseLocally(expenseId) {
   return filtered;
 }
 
+// ============================================================================
+// দৈনিক বিক্রির খাতা (Daily Sales Book) লোকাল স্টোরেজ ও অফলাইন সিঙ্ক হেল্পার
+// ============================================================================
+
+function normalizeDailySaleDate(rawDate) {
+  const str = String(rawDate || '').trim();
+  if (!str) return getLocalDateYYYYMMDD();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  return getLocalDateYYYYMMDD(str);
+}
+
+export function normalizeDailySaleRecord(saleData) {
+  if (!saleData || typeof saleData !== 'object') return null;
+  const now = new Date().toISOString();
+  const dailySaleId = String(saleData.DailySaleID || saleData.dailySaleId || saleData.id || `DS-${Date.now().toString().slice(-6)}`).trim();
+  const cashSales = Number(saleData.CashSales !== undefined ? saleData.CashSales : saleData.cashSales) || 0;
+  const digitalSales = Number(saleData.DigitalSales !== undefined ? saleData.DigitalSales : saleData.digitalSales) || 0;
+  const dueSales = Number(saleData.DueSales !== undefined ? saleData.DueSales : saleData.dueSales) || 0;
+  const rawTotal = saleData.TotalSales !== undefined ? saleData.TotalSales : saleData.totalSales;
+  const totalSales = rawTotal !== undefined && Number(rawTotal) > 0
+    ? Number(rawTotal)
+    : (cashSales + digitalSales + dueSales);
+
+  const paymentMethod = String(
+    saleData.PaymentMethod ||
+    saleData.paymentMethod ||
+    (digitalSales > 0 && cashSales === 0 ? 'Digital' : (cashSales > 0 && digitalSales > 0 ? 'Mixed' : 'Cash'))
+  ).trim();
+
+  return {
+    DailySaleID: dailySaleId,
+    Date: normalizeDailySaleDate(saleData.Date || saleData.date),
+    CashSales: cashSales,
+    DigitalSales: digitalSales,
+    BankAccountId: String(saleData.BankAccountId || saleData.bankAccountId || '').trim(),
+    BankAccountName: String(saleData.BankAccountName || saleData.bankAccountName || '').trim(),
+    DueSales: dueSales,
+    TotalSales: totalSales,
+    PaymentMethod: paymentMethod,
+    Description: String(saleData.Description || saleData.description || '').trim(),
+    CreatedBy: String(saleData.CreatedBy || saleData.createdBy || 'Admin').trim(),
+    Timestamp: String(saleData.Timestamp || saleData.timestamp || now).trim(),
+    UpdatedAt: String(saleData.UpdatedAt || saleData.updatedAt || now).trim(),
+  };
+}
+
+export function getLocalDailySales() {
+  try {
+    const data = getSecureStorageItem(STORAGE_KEYS.DAILY_SALES);
+    if (!Array.isArray(data)) return [];
+    return data.map(normalizeDailySaleRecord).filter(Boolean);
+  } catch (e) {
+    return [];
+  }
+}
+
+export function saveLocalDailySales(records) {
+  const normalized = (Array.isArray(records) ? records : [])
+    .map(normalizeDailySaleRecord)
+    .filter(Boolean);
+  setSecureStorageItem(STORAGE_KEYS.DAILY_SALES, normalized);
+}
+
+export function saveOrUpdateDailySaleLocally(saleData) {
+  if (!saleData) return getLocalDailySales();
+  const list = getLocalDailySales();
+  const record = normalizeDailySaleRecord(saleData);
+  if (!record) return list;
+
+  const existingIdx = list.findIndex(
+    (s) => String(s.DailySaleID || '').trim() === String(record.DailySaleID || '').trim()
+  );
+  if (existingIdx !== -1) {
+    list[existingIdx] = { ...list[existingIdx], ...record };
+  } else {
+    list.unshift(record);
+  }
+
+  saveLocalDailySales(list);
+  return list;
+}
+
+export function deleteDailySaleLocally(dailySaleId) {
+  if (!dailySaleId) return getLocalDailySales();
+  const list = getLocalDailySales();
+  const filtered = list.filter(
+    (s) => String(s.DailySaleID || '').trim() !== String(dailySaleId).trim()
+  );
+  saveLocalDailySales(filtered);
+  return filtered;
+}
+
 // পুনরাবৃত্ত বিল বেসলাইন (কোনো ডামি বিল অটো-সিড হবে না)
 export const DEFAULT_RECURRING_BILLS = [];
 
@@ -5643,6 +5736,7 @@ export function exportDatabaseBackupJSON(storeName = 'Enterprise POS') {
         purchaseOrders: getLocalPurchaseOrders(),
         supplierLedger: getLocalSupplierLedger(),
         expenses: getLocalExpenses(),
+        dailySales: getLocalDailySales(),
         cashRegisters: getLocalCashRegisters(),
         auditLogs: getLocalAuditLogs(),
         salesReturns: getLocalSalesReturns(),
@@ -5738,6 +5832,10 @@ export function restoreDatabaseFromJSON(jsonString) {
     if (Array.isArray(collections.expenses)) {
       saveLocalExpenses(collections.expenses);
       counts.expenses = collections.expenses.length;
+    }
+    if (Array.isArray(collections.dailySales)) {
+      saveLocalDailySales(collections.dailySales);
+      counts.dailySales = collections.dailySales.length;
     }
     if (Array.isArray(collections.cashRegisters)) {
       saveLocalCashRegisters(collections.cashRegisters);
