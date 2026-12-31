@@ -1301,8 +1301,8 @@ function ensureCustomExpenseCategoriesSheet(spreadsheet) {
 
 function ensureDailySalesSheet(spreadsheet) {
   return ensureSheetWithHeaders(spreadsheet, SHEETS.DAILY_SALES, [
-    'DailySaleID', 'Date', 'CashSales', 'DigitalSales', 'BankAccountId',
-    'BankAccountName', 'DueSales', 'TotalSales', 'PaymentMethod',
+    'DailySaleID', 'Date', 'ItemName', 'CashSales', 'DigitalSales', 'BankAccountId',
+    'BankAccountName', 'DueSales', 'TotalSales', 'PaymentMethod', 'SourceType',
     'Description', 'CreatedBy', 'Timestamp', 'UpdatedAt'
   ]);
 }
@@ -7879,6 +7879,8 @@ function handleSaveDailySale(spreadsheet, payload) {
 
   const bankAccountId = String(payload.bankAccountId || payload.BankAccountId || '').trim();
   const bankAccountName = String(payload.bankAccountName || payload.BankAccountName || '').trim();
+  const itemName = String(payload.itemName || payload.ItemName || '').trim();
+  const sourceType = String(payload.sourceType || payload.SourceType || 'MANUAL').trim();
   const paymentMethod = String(payload.paymentMethod || payload.PaymentMethod || (digitalSales > 0 && cashSales === 0 ? 'Digital' : (cashSales > 0 && digitalSales > 0 ? 'Mixed' : 'Cash'))).trim();
   const description = String(payload.description || payload.Description || '').trim();
   const createdBy = String(payload.createdBy || payload.CreatedBy || 'Admin').trim();
@@ -7887,6 +7889,7 @@ function handleSaveDailySale(spreadsheet, payload) {
   const record = {
     DailySaleID: dailySaleId,
     Date: dateStr,
+    ItemName: itemName,
     CashSales: cashSales,
     DigitalSales: digitalSales,
     BankAccountId: bankAccountId,
@@ -7894,6 +7897,7 @@ function handleSaveDailySale(spreadsheet, payload) {
     DueSales: dueSales,
     TotalSales: totalSales,
     PaymentMethod: paymentMethod,
+    SourceType: sourceType,
     Description: description,
     CreatedBy: createdBy,
     Timestamp: timestampStr,

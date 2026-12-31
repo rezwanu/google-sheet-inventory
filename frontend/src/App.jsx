@@ -7783,6 +7783,7 @@ export default function App() {
               expenses={expenses}
               dailySales={dailySales}
               salesHistory={salesHistory}
+              activeRegister={activeRegister}
               bankAccounts={bankAccounts}
               users={users}
               attendance={staffAttendance}
@@ -7809,6 +7810,7 @@ export default function App() {
               activeRegister={activeRegister}
               cashRegisters={cashRegisters}
               salesHistory={salesHistory}
+              dailySales={dailySales}
               customerLedger={customerLedger}
               supplierLedger={supplierLedger}
               expenses={expenses}
@@ -8541,6 +8543,7 @@ export default function App() {
             expenses={expenses}
             dailySales={dailySales}
             salesHistory={salesHistory}
+            activeRegister={activeRegister}
             bankAccounts={bankAccounts}
             users={users}
             attendance={getLocalStaffAttendance()}
@@ -8566,6 +8569,7 @@ export default function App() {
             activeRegister={activeRegister}
             cashRegisters={cashRegisters}
             salesHistory={salesHistory}
+            dailySales={dailySales}
             customerLedger={customerLedger}
             supplierLedger={supplierLedger}
             expenses={expenses}

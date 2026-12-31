@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { getFriendlyErrorMessage } from '../utils/uxFeedback';
 import {
   X,
@@ -27,6 +27,7 @@ import {
   Eye,
   RefreshCw
 } from 'lucide-react';
+import { getLocalDateYYYYMMDD } from '../services/storage';
 
 export default function CashRegisterModal({
   isOpen = false,
@@ -35,6 +36,7 @@ export default function CashRegisterModal({
   activeRegister = null,
   cashRegisters = [],
   salesHistory = [],
+  dailySales = [],
   customerLedger = [],
   supplierLedger = [],
   expenses = [],
@@ -89,6 +91,16 @@ export default function CashRegisterModal({
     setActualCashInput(total > 0 ? String(total) : '');
   };
 
+  const isRegisterOpen = activeRegister && activeRegister.Status === 'Open';
+
+  useEffect(() => {
+    if (isRegisterOpen && activeTab === 'open') {
+      setActiveTab('live');
+    } else if (!isRegisterOpen && activeTab === 'live') {
+      setActiveTab('open');
+    }
+  }, [isRegisterOpen, activeTab]);
+
   // সক্রিয় রেজিস্টার সেশনের রিয়েল-টাইম ক্যাশ ক্যালকুলেশন
   const liveSessionMetrics = useMemo(() => {
     if (!activeRegister || activeRegister.Status !== 'Open') {
@@ -96,6 +108,10 @@ export default function CashRegisterModal({
         opening: 0,
         cashSales: 0,
         cashSalesCount: 0,
+        posCashSales: 0,
+        posCashSalesCount: 0,
+        manualDailyCashSales: 0,
+        manualDailyCashSalesCount: 0,
         cashIn: 0,
         cashTailoring: 0,
         cashTailoringCount: 0,
@@ -252,14 +268,55 @@ export default function CashRegisterModal({
       }
     });
 
+    const openingDhakaDate = getLocalDateYYYYMMDD(activeRegister.OpeningDate || activeRegister.Timestamp);
+    const hasClosedSessionOnOpeningDate = (Array.isArray(cashRegisters) ? cashRegisters : []).some((r) => {
+      if (!r || r.Status !== 'Closed') return false;
+      if (String(r.RegisterID || '') === String(activeRegister.RegisterID || '')) return false;
+      return getLocalDateYYYYMMDD(r.OpeningDate || r.Timestamp) === openingDhakaDate;
+    });
+
+    // ১.২ বিক্রির খাতা (DailySales) থেকে ম্যানুয়াল নগদ বিক্রি (সক্রিয় সেশনে ও POS_SYNC বাদে)
+    let manualDailyCashSales = 0;
+    let manualDailyCashSalesCount = 0;
+    (Array.isArray(dailySales) ? dailySales : []).forEach((ds) => {
+      if (!ds) return;
+      if (String(ds.SourceType || ds.sourceType || '').trim().toUpperCase() === 'POS_SYNC') return;
+      const rawDate = String(ds.Date || ds.date || '').trim();
+      const entryDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+        ? rawDate
+        : (rawDate ? getLocalDateYYYYMMDD(rawDate) : '');
+      if (entryDate && openingDhakaDate && entryDate < openingDhakaDate) return;
+      if (hasClosedSessionOnOpeningDate && !isNaN(sessionStart)) {
+        const rawTs = ds.Timestamp || ds.timestamp;
+        if (rawTs) {
+          const dsTime = new Date(rawTs).getTime();
+          if (!isNaN(dsTime) && dsTime < sessionStart) return;
+        }
+      }
+      const cashAmt = Number(ds.CashSales !== undefined ? ds.CashSales : ds.cashSales) || 0;
+      if (cashAmt > 0) {
+        manualDailyCashSales += cashAmt;
+        manualDailyCashSalesCount++;
+      }
+    });
+
+    const posCashSales = cashSales;
+    const posCashSalesCount = cashSalesCount;
+    const combinedCashSales = posCashSales + manualDailyCashSales;
+    const combinedCashSalesCount = posCashSalesCount + manualDailyCashSalesCount;
+
     const totalCashIn = cashIn + cashInBankWithdrawal;
     const totalCashOut = cashOutExpenses + cashOutSuppliers + cashOutBankDeposit;
-    const expectedCash = Math.max(0, opening + cashSales + totalCashIn - totalCashOut);
+    const expectedCash = Math.max(0, opening + combinedCashSales + totalCashIn - totalCashOut);
 
     return {
       opening,
-      cashSales,
-      cashSalesCount,
+      cashSales: combinedCashSales,
+      cashSalesCount: combinedCashSalesCount,
+      posCashSales,
+      posCashSalesCount,
+      manualDailyCashSales,
+      manualDailyCashSalesCount,
       cashIn,
       cashTailoring,
       cashTailoringCount,
@@ -277,7 +334,7 @@ export default function CashRegisterModal({
       expectedCash,
       sessionStartTime: activeRegister.OpeningDate || activeRegister.Timestamp
     };
-  }, [activeRegister, salesHistory, customerLedger, expenses, supplierLedger, tailoringOrders, bankTransactions]);
+  }, [activeRegister, cashRegisters, salesHistory, dailySales, customerLedger, expenses, supplierLedger, tailoringOrders, bankTransactions]);
 
   // ফিল্টার করা পূর্ববর্তী ক্লোজিং রেকর্ডসমূহ
   const filteredRegisters = useMemo(() => {
@@ -405,6 +462,10 @@ export default function CashRegisterModal({
           opening: liveSessionMetrics.opening,
           cashSales: liveSessionMetrics.cashSales,
           cashSalesCount: liveSessionMetrics.cashSalesCount,
+          posCashSales: liveSessionMetrics.posCashSales,
+          posCashSalesCount: liveSessionMetrics.posCashSalesCount,
+          manualDailyCashSales: liveSessionMetrics.manualDailyCashSales,
+          manualDailyCashSalesCount: liveSessionMetrics.manualDailyCashSalesCount,
           cashIn: liveSessionMetrics.cashIn,
           dueCollectionCount: liveSessionMetrics.dueCollectionCount,
           totalExpenses: liveSessionMetrics.cashOutExpenses,
@@ -529,8 +590,6 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
   };
 
   if (!isOpen && !embedded) return null;
-
-  const isRegisterOpen = activeRegister && activeRegister.Status === 'Open';
 
   return (
     <div
@@ -794,7 +853,9 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                   <p className="text-xl font-semibold font-mono tabular-nums text-[#15803D] mt-1">
                     +{currencySymbol}{liveSessionMetrics.cashSales.toLocaleString('en-IN')}
                   </p>
-                  <p className="text-[10.5px] text-[#737373] font-mono tabular-nums mt-0.5">{liveSessionMetrics.cashSalesCount}টি ক্যাশ অর্ডারে</p>
+                  <p className="text-[10.5px] text-[#737373] font-mono tabular-nums mt-0.5">
+                    {liveSessionMetrics.posCashSalesCount} POS + {liveSessionMetrics.manualDailyCashSalesCount} খাতা এন্ট্রি
+                  </p>
                 </div>
 
                 <div className="bg-white p-4 rounded-lg border border-neutral-200/80">
@@ -841,8 +902,12 @@ _Enterprise POS দ্বারা স্বয়ংক্রিয়ভাবে �
                       </span>
                       <div className="space-y-1.5 pt-1">
                         <div className="flex justify-between py-1 border-b border-neutral-100">
-                          <span className="text-[#525252] flex items-center gap-1.5"><ShoppingCart className="w-3.5 h-3.5 text-[#737373]" /> কাউন্টার ক্যাশ সেলস:</span>
-                          <strong className="font-mono tabular-nums text-[#15803D]">+{currencySymbol}{liveSessionMetrics.cashSales.toLocaleString('en-IN')}</strong>
+                          <span className="text-[#525252] flex items-center gap-1.5"><ShoppingCart className="w-3.5 h-3.5 text-[#737373]" /> কাউন্টার ক্যাশ সেলস (POS):</span>
+                          <strong className="font-mono tabular-nums text-[#15803D]">+{currencySymbol}{liveSessionMetrics.posCashSales.toLocaleString('en-IN')}</strong>
+                        </div>
+                        <div className="flex justify-between py-1 border-b border-neutral-100">
+                          <span className="text-[#525252] flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-[#737373]" /> বিক্রির খাতা (নগদ {liveSessionMetrics.manualDailyCashSalesCount}টি):</span>
+                          <strong className="font-mono tabular-nums text-[#15803D]">+{currencySymbol}{liveSessionMetrics.manualDailyCashSales.toLocaleString('en-IN')}</strong>
                         </div>
                         <div className="flex justify-between py-1 border-b border-neutral-100">
                           <span className="text-[#525252] flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-[#737373]" /> টেইলারিং অগ্রিম ও কালেকশন:</span>

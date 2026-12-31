@@ -3662,6 +3662,7 @@ export function normalizeDailySaleRecord(saleData) {
   return {
     DailySaleID: dailySaleId,
     Date: normalizeDailySaleDate(saleData.Date || saleData.date),
+    ItemName: String(saleData.ItemName || saleData.itemName || '').trim(),
     CashSales: cashSales,
     DigitalSales: digitalSales,
     BankAccountId: String(saleData.BankAccountId || saleData.bankAccountId || '').trim(),
@@ -3669,6 +3670,7 @@ export function normalizeDailySaleRecord(saleData) {
     DueSales: dueSales,
     TotalSales: totalSales,
     PaymentMethod: paymentMethod,
+    SourceType: String(saleData.SourceType || saleData.sourceType || 'MANUAL').trim(),
     Description: String(saleData.Description || saleData.description || '').trim(),
     CreatedBy: String(saleData.CreatedBy || saleData.createdBy || 'Admin').trim(),
     Timestamp: String(saleData.Timestamp || saleData.timestamp || now).trim(),
