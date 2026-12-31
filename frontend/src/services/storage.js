@@ -1623,22 +1623,96 @@ export function clearOfflineQueue() {
 // ইউজার ও অথেনটিকেশন মেথডসমূহ (Authentication & Users)
 // ==========================================
 
+function normalizePhoneKey(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('880') && digits.length >= 13) return '0' + digits.slice(3);
+  if (digits.length === 10 && digits.startsWith('1')) return '0' + digits;
+  return digits;
+}
+
+function buildFallbackUserId(user) {
+  if (!user || typeof user !== 'object') return '';
+  const existingId = String(user.UserID || user.userId || '').trim();
+  if (existingId) return existingId;
+  const rawRole = String(user.Role || user.role || 'CUST').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const prefix = rawRole.slice(0, 4) || 'USER';
+  const normPhone = normalizePhoneKey(user.Phone || user.phone || '');
+  if (normPhone) return `USER-${prefix}-${normPhone}`;
+  const cleanEmail = String(user.Email || user.email || '').trim().toLowerCase();
+  if (cleanEmail) return `USER-${prefix}-${cleanEmail}`;
+  const cleanName = String(user.FullName || user.fullName || '').trim().toLowerCase().replace(/\s+/g, '-');
+  if (cleanName) return `USER-${prefix}-${cleanName}`;
+  return '';
+}
+
+/**
+ * ইউজার রেকর্ডের UserID অনুপস্থিত থাকলে ফোন/ইমেইলের ভিত্তিতে অপরিবর্তনীয় আইডি নিশ্চিত করে
+ */
+export function normalizeUserRecord(user) {
+  if (!user || typeof user !== 'object') return null;
+  const resolvedId = buildFallbackUserId(user);
+  if (resolvedId === user.UserID) return user;
+  return {
+    ...user,
+    UserID: resolvedId,
+  };
+}
+
+/**
+ * UserID, নরমালাইজড ফোন নম্বর অথবা ইমেইলের মাধ্যমে তালিকা থেকে ইউজার খুঁজে বের করে
+ */
+export function findMatchingUser(usersList, targetUser) {
+  if (!Array.isArray(usersList) || !targetUser) return null;
+  const targetId = String(targetUser.UserID || targetUser.userId || '').trim();
+  const targetPhone = normalizePhoneKey(targetUser.Phone || targetUser.phone || '');
+  const targetEmail = String(targetUser.Email || targetUser.email || '').trim().toLowerCase();
+
+  if (targetId && targetId !== 'USER-GUEST' && targetId !== 'GUEST-CUSTOMER') {
+    const byId = usersList.find((u) => u && String(u.UserID || u.userId || '').trim() === targetId);
+    if (byId) return byId;
+  }
+
+  if (targetPhone) {
+    const byPhone = usersList.find((u) => u && normalizePhoneKey(u.Phone || u.phone || '') === targetPhone);
+    if (byPhone) return byPhone;
+  }
+
+  if (targetEmail) {
+    const byEmail = usersList.find((u) => u && String(u.Email || u.email || '').trim().toLowerCase() === targetEmail);
+    if (byEmail) return byEmail;
+  }
+
+  return null;
+}
+
 export function getLocalUsers() {
   try {
     const parsed = getSecureStorageItem(STORAGE_KEYS.USERS);
     if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
       return DEFAULT_USERS;
     }
-    const cleaned = parsed.filter(u => {
-      if (!u) return false;
-      const email = String(u.Email || '').trim().toLowerCase();
-      const pin = String(u.PIN || '').trim();
-      if ((email === 'admin@pos.local' && pin === '1234') || (email === 'cashier@pos.local' && pin === '1122')) {
-        return false;
-      }
-      return true;
-    });
-    if (cleaned.length !== parsed.length) {
+    let changed = false;
+    const cleaned = parsed
+      .filter(u => {
+        if (!u) {
+          changed = true;
+          return false;
+        }
+        const email = String(u.Email || '').trim().toLowerCase();
+        const pin = String(u.PIN || '').trim();
+        if ((email === 'admin@pos.local' && pin === '1234') || (email === 'cashier@pos.local' && pin === '1122')) {
+          changed = true;
+          return false;
+        }
+        return true;
+      })
+      .map((u) => {
+        const normalized = normalizeUserRecord(u);
+        if (normalized !== u) changed = true;
+        return normalized;
+      });
+    if (changed) {
       saveLocalUsers(cleaned);
     }
     return cleaned;
@@ -1649,7 +1723,8 @@ export function getLocalUsers() {
 
 export function saveLocalUsers(users) {
   if (!Array.isArray(users)) return;
-  setSecureStorageItem(STORAGE_KEYS.USERS, users);
+  const normalized = users.map(normalizeUserRecord).filter(Boolean);
+  setSecureStorageItem(STORAGE_KEYS.USERS, normalized);
 }
 
 // বর্তমান সক্রিয় ইউজার (লগইন করা অ্যাকাউন্ট, লগআউট থাকলে null)
@@ -1657,7 +1732,13 @@ export function getActiveUser() {
   try {
     const parsed = getSecureStorageItem(STORAGE_KEYS.ACTIVE_USER);
     if (!parsed) return null;
-    if (parsed && parsed.Role && parsed.UserID !== 'USER-GUEST') return parsed;
+    if (parsed && parsed.Role && parsed.UserID !== 'USER-GUEST') {
+      const normalized = normalizeUserRecord(parsed);
+      if (normalized && normalized !== parsed) {
+        setSecureStorageItem(STORAGE_KEYS.ACTIVE_USER, normalized);
+      }
+      return normalized;
+    }
     return null;
   } catch (e) {
     return null;
@@ -1668,7 +1749,8 @@ export function saveActiveUser(user) {
   if (!user || user.UserID === 'USER-GUEST') {
     removeSecureStorageItem(STORAGE_KEYS.ACTIVE_USER);
   } else {
-    setSecureStorageItem(STORAGE_KEYS.ACTIVE_USER, user);
+    const normalized = normalizeUserRecord(user);
+    setSecureStorageItem(STORAGE_KEYS.ACTIVE_USER, normalized);
   }
 }
 
@@ -1738,14 +1820,6 @@ export function registerCustomerLocally({ FullName, Phone, Email, PIN, Address, 
   return newUser;
 }
 
-function normalizePhoneKey(rawPhone) {
-  const digits = String(rawPhone || '').replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('880') && digits.length >= 13) return '0' + digits.slice(3);
-  if (digits.length === 10 && digits.startsWith('1')) return '0' + digits;
-  return digits;
-}
-
 /**
  * লগইন ভেরিফিকেশন (ফোন/ইমেইল এবং পিন/পাসওয়ার্ড)
  */
@@ -1809,9 +1883,10 @@ export function saveOrUpdateUserLocally(userData) {
   const rawEmail = hasEmail ? String((userData.Email !== undefined ? userData.Email : userData.email) ?? '').trim().toLowerCase() : '';
   const now = new Date().toISOString();
 
+  const normRawPhone = normalizePhoneKey(rawPhone);
   const existingIndex = users.findIndex((u) => {
     if (userId && String(u.UserID || '').trim() === userId) return true;
-    if (rawPhone && u.Phone && String(u.Phone).trim() === rawPhone) return true;
+    if (normRawPhone && u.Phone && normalizePhoneKey(u.Phone) === normRawPhone) return true;
     if (rawEmail && u.Email && String(u.Email).trim().toLowerCase() === rawEmail) return true;
     return false;
   });
@@ -1831,8 +1906,14 @@ export function saveOrUpdateUserLocally(userData) {
     ? (String((userData.Status !== undefined ? userData.Status : userData.status) ?? '').trim() || existingUser?.Status || 'Active')
     : String(existingUser?.Status || 'Active').trim();
 
+  const resolvedUserId =
+    userId ||
+    existingUser?.UserID ||
+    buildFallbackUserId({ Phone: phone, Email: email, Role: resolvedRole, FullName: hasFullName ? (userData.FullName ?? userData.fullName) : existingUser?.FullName }) ||
+    `USER-${(resolvedRole || 'CUST').toUpperCase().slice(0, 4)}-${Date.now().toString().slice(-6)}`;
+
   const updatedRecord = {
-    UserID: userId || existingUser?.UserID || `USER-${(resolvedRole || 'CUST').toUpperCase().slice(0, 4)}-${Date.now().toString().slice(-6)}`,
+    UserID: resolvedUserId,
     FullName: hasFullName
       ? String((userData.FullName !== undefined ? userData.FullName : userData.fullName) ?? '').trim()
       : String(existingUser?.FullName || '').trim(),
@@ -1878,8 +1959,8 @@ export function saveOrUpdateUserLocally(userData) {
 
   // যদি আপডেট হওয়া ব্যবহারকারী বর্তমান সক্রিয় ইউজার হন, সক্রিয় প্রোফাইলও আপডেট রাখা
   const active = getActiveUser();
-  if (active && (active.UserID === updatedRecord.UserID || (phone && active.Phone === phone))) {
-    saveActiveUser({ ...active, ...updatedRecord });
+  if (active && findMatchingUser([updatedRecord], active)) {
+    saveActiveUser({ ...active, ...updatedRecord, UserID: updatedRecord.UserID || active.UserID });
   }
 
   // যদি গ্রাহক রোল হয়, কাস্টমার ডাটাবেসেও রিফ্লেক্ট করা

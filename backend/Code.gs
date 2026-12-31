@@ -150,6 +150,21 @@ function normalizePhoneForMatch(rawPhone) {
 }
 
 /**
+ * Users শিটে UserID ফাঁকা থাকলে ফোন বা ইমেইল থেকে অপরিবর্তনীয় ফলব্যাক UserID তৈরি করে
+ */
+function buildStableUserId_(user) {
+  const existingId = String((user && (user.UserID || user.userId)) || '').trim();
+  if (existingId) return existingId;
+  const rawRole = String((user && (user.Role || user.role)) || 'CUST').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const prefix = rawRole.slice(0, 4) || 'USER';
+  const normPhone = normalizePhoneForMatch(user && (user.Phone || user.phone || ''));
+  if (normPhone) return 'USER-' + prefix + '-' + normPhone;
+  const cleanEmail = String((user && (user.Email || user.email)) || '').trim().toLowerCase();
+  if (cleanEmail) return 'USER-' + prefix + '-' + cleanEmail;
+  return '';
+}
+
+/**
  * Attendance.Date সেলের JS Date অবজেক্ট বা টেক্সটকে নিরাপদ yyyy-MM-dd স্ট্রিংয়ে রূপান্তর করে
  */
 function formatAttendanceDateValue(val) {
@@ -3736,7 +3751,7 @@ function doGet(e) {
         } catch (e) {}
 
         return {
-          UserID: user.UserID,
+          UserID: buildStableUserId_(user),
           FullName: user.FullName,
           Phone: String(user.Phone !== undefined && user.Phone !== null ? user.Phone : '').trim(),
           Email: user.Email || '',
@@ -3942,7 +3957,7 @@ function doGet(e) {
         } catch (e) {}
 
         return {
-          UserID: user.UserID,
+          UserID: buildStableUserId_(user),
           FullName: user.FullName,
           Phone: String(user.Phone !== undefined && user.Phone !== null ? user.Phone : '').trim(),
           Email: user.Email || '',
@@ -6085,7 +6100,7 @@ function handleLoginUser(spreadsheet, payload) {
     success: true,
     message: `স্বাগতম, ${user.FullName || 'ইউজার'}! লগইন সফল হয়েছে।`,
     data: {
-      UserID: user.UserID,
+      UserID: buildStableUserId_(user),
       FullName: user.FullName,
       Phone: user.Phone || '',
       Email: user.Email || '',

@@ -134,6 +134,8 @@ import {
   deleteCouponLocally,
   getActiveUser,
   saveActiveUser,
+  normalizeUserRecord,
+  findMatchingUser,
   getLocalUsers,
   saveLocalUsers,
   saveOrUpdateUserLocally,
@@ -1129,7 +1131,7 @@ export default function App() {
         : userData;
 
       const updated = saveOrUpdateUserLocally(payloadToSave);
-      if (activeUser && updated && (activeUser.UserID === updated.UserID || (activeUser.Phone && activeUser.Phone === updated.Phone))) {
+      if (activeUser && updated && findMatchingUser([updated], activeUser)) {
         setActiveUser(updated);
       }
       setUsers(getLocalUsers());
@@ -1578,15 +1580,14 @@ export default function App() {
           }
         });
 
+        mergedUsers = mergedUsers.map(normalizeUserRecord).filter(Boolean);
         setUsers(mergedUsers);
         saveLocalUsers(mergedUsers);
 
         // বর্তমানে লগইন করা activeUser সেশন লাইভ রিফ্রেশ ও Inactive হলে ফোর্স-লগআউট
         const curActive = getActiveUser();
-        if (curActive && curActive.UserID && curActive.UserID !== 'USER-GUEST' && curActive.UserID !== 'GUEST-CUSTOMER') {
-          const matchedRemote = mergedUsers.find(
-            (u) => String(u.UserID || '').trim() === String(curActive.UserID || '').trim()
-          );
+        if (curActive && curActive.Role && curActive.UserID !== 'USER-GUEST' && curActive.UserID !== 'GUEST-CUSTOMER') {
+          const matchedRemote = findMatchingUser(mergedUsers, curActive);
           if (matchedRemote) {
             if (String(matchedRemote.Status || 'Active').trim().toLowerCase() === 'inactive') {
               const guest = logoutUser();
@@ -1596,7 +1597,12 @@ export default function App() {
               setIsAuthModalOpen(true);
               showToast('অ্যাডমিন আপনার অ্যাকাউন্টটি নিষ্ক্রিয় করেছেন।', 'warning');
             } else {
-              const refreshedActive = { ...curActive, ...matchedRemote };
+              const resolvedUserId = String(matchedRemote.UserID || '').trim() || String(curActive.UserID || '').trim();
+              const refreshedActive = normalizeUserRecord({
+                ...curActive,
+                ...matchedRemote,
+                UserID: resolvedUserId,
+              });
               saveActiveUser(refreshedActive);
               setActiveUser(refreshedActive);
             }
@@ -1847,18 +1853,20 @@ export default function App() {
     try {
       const freshUsers = await fetchUsers(settings.apiUrl);
       if (Array.isArray(freshUsers)) {
-        setUsers(freshUsers);
-        saveLocalUsers(freshUsers);
+        const normalizedUsers = freshUsers.map(normalizeUserRecord).filter(Boolean);
+        setUsers(normalizedUsers);
+        saveLocalUsers(normalizedUsers);
         const curActive = getActiveUser();
-        if (curActive && curActive.UserID && curActive.UserID !== 'USER-GUEST' && curActive.UserID !== 'GUEST-CUSTOMER') {
-          const matched = freshUsers.find((u) => String(u.UserID || '').trim() === String(curActive.UserID || '').trim());
+        if (curActive && curActive.Role && curActive.UserID !== 'USER-GUEST' && curActive.UserID !== 'GUEST-CUSTOMER') {
+          const matched = findMatchingUser(normalizedUsers, curActive);
           if (matched && String(matched.Status || 'Active').trim().toLowerCase() !== 'inactive') {
-            const refreshedActive = { ...curActive, ...matched };
+            const resolvedUserId = String(matched.UserID || '').trim() || String(curActive.UserID || '').trim();
+            const refreshedActive = normalizeUserRecord({ ...curActive, ...matched, UserID: resolvedUserId });
             saveActiveUser(refreshedActive);
             setActiveUser(refreshedActive);
           }
         }
-        showToast(`গুগল শিট থেকে ${freshUsers.length} জন ব্যবহারকারীর তথ্য সিঙ্ক হয়েছে!`, 'success');
+        showToast(`গুগল শিট থেকে ${normalizedUsers.length} জন ব্যবহারকারীর তথ্য সিঙ্ক হয়েছে!`, 'success');
       }
     } catch (err) {
       showToast(getFriendlyErrorMessage(err, 'ইউজার ডাটা সিঙ্ক ব্যর্থ ব্যর্থ হয়েছে।'), 'error');
